@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" fill="none" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="skyBase" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#DF92F2" />
+      <stop offset="48%" stop-color="#EDA8F5" />
+      <stop offset="100%" stop-color="#F3C2F7" />
+    </linearGradient>
+
+    <radialGradient id="glowViolet" cx="0.86" cy="0.18" r="0.55">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.42" />
+      <stop offset="55%" stop-color="#A855F7" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="glowCoral" cx="0.15" cy="0.62" r="0.52">
+      <stop offset="0%" stop-color="#FB7185" stop-opacity="0.34" />
+      <stop offset="50%" stop-color="#F472B6" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#F472B6" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="glowGold" cx="0.62" cy="0.48" r="0.42">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.38" />
+      <stop offset="55%" stop-color="#FBCFE8" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FAF7FC" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="ribbonOne" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32" />
+      <stop offset="50%" stop-color="#F472B6" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0.12" />
+    </linearGradient>
+
+    <linearGradient id="ribbonTwo" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#C084FC" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#FB7185" stop-opacity="0.08" />
+    </linearGradient>
+
+    <linearGradient id="bottomFade" x1="0" y1="0.76" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAF7FC" stop-opacity="0" />
+      <stop offset="45%" stop-color="#FAF7FC" stop-opacity="0.35" />
+      <stop offset="80%" stop-color="#FAF7FC" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#FAF7FC" stop-opacity="1" />
+    </linearGradient>
+
+    <linearGradient id="cloudGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62" />
+      <stop offset="100%" stop-color="#F6CEFA" stop-opacity="0.18" />
+    </linearGradient>
+
+    <filter id="softBlur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="22" />
+    </filter>
+    <filter id="bokehBlur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10" />
+    </filter>
+  </defs>
+
+  <rect width="800" height="520" fill="url(#skyBase)" />
+  <rect width="800" height="520" fill="url(#glowViolet)" />
+  <rect width="800" height="520" fill="url(#glowCoral)" />
+  <rect width="800" height="520" fill="url(#glowGold)" />
+
+  <!-- Layered luminous ribbons for depth -->
+  <path
+    d="M-60 300 C150 155, 340 340, 530 195 C670 95, 765 140, 860 85 L860 520 L-60 520 Z"
+    fill="url(#ribbonOne)"
+    filter="url(#softBlur)"
+  />
+  <path
+    d="M-40 155 C175 275, 390 85, 610 225 C715 290, 785 245, 850 195 L850 520 L-40 520 Z"
+    fill="url(#ribbonTwo)"
+    filter="url(#softBlur)"
+  />
+
+  <!-- Small dreamy clouds for airy sky depth -->
+  <g filter="url(#bokehBlur)" opacity="0.85">
+    <path
+      d="M540 128 C540 116 551 108 562 110 C567 99 581 95 592 102 C601 97 615 103 617 114 C626 115 632 122 630 130 C629 136 623 139 616 139 L552 139 C545 139 540 134 540 128 Z"
+      fill="url(#cloudGrad)"
+    />
+    <path
+      d="M275 88 C275 80 283 74 291 76 C295 68 305 66 313 71 C320 68 329 73 330 81 C336 82 340 87 338 92 C337 96 333 98 328 98 L284 98 C279 98 275 94 275 88 Z"
+      fill="url(#cloudGrad)"
+    />
+    <path
+      d="M655 210 C655 201 664 195 673 197 C678 188 690 185 699 191 C706 187 717 192 718 201 C725 202 730 208 728 214 C727 219 722 221 716 221 L665 221 C659 221 655 216 655 210 Z"
+      fill="url(#cloudGrad)"
+    />
+  </g>
+
+  <!-- Crisp luminous bokeh & ambient sparkles -->
+  <circle cx="645" cy="110" r="38" fill="#FFFFFF" fill-opacity="0.34" filter="url(#bokehBlur)" />
+  <circle cx="535" cy="170" r="22" fill="#FDE68A" fill-opacity="0.42" filter="url(#bokehBlur)" />
+  <circle cx="255" cy="115" r="28" fill="#FFFFFF" fill-opacity="0.28" filter="url(#bokehBlur)" />
+  <circle cx="705" cy="285" r="46" fill="#A855F7" fill-opacity="0.2" filter="url(#softBlur)" />
+  <circle cx="480" cy="92" r="3" fill="#FFFFFF" fill-opacity="0.7" />
+  <circle cx="685" cy="165" r="2.5" fill="#FFFFFF" fill-opacity="0.65" />
+  <circle cx="385" cy="145" r="2" fill="#FFFFFF" fill-opacity="0.55" />
+
+  <!-- Seamless fade into canvas at the very bottom beneath the search bar -->
+  <rect width="800" height="520" fill="url(#bottomFade)" />
+</svg>
