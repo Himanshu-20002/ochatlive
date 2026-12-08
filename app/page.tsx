@@ -26,15 +26,15 @@ export default function Home() {
       <main id="main" className="overflow-x-clip">
         <HeroSection />
         <ExperienceCards />
-        <DiscoverySection />
+        {/* <DiscoverySection /> */}
         <HostRoomSection />
-        <BlindDateSection />
+        {/* <BlindDateSection /> */}
         <GamesSection />
         <ChatCallSection />
         <GiftSection />
         <SafetySection />
         <HowItWorks />
-        <FAQSection />
+        {/* <FAQSection /> */}
         <FinalCTA />
       </main>
       <Footer />
