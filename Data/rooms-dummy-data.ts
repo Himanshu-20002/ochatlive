@@ -60,6 +60,15 @@ export const roomEventBanners: RoomEventBanner[] = [
     icon: 'sparkles',
   },
   {
+    id: 'evt-cafe-date',
+    tag: 'EVENING SOCIAL',
+    title: 'Twilight Café Lounge',
+    description: 'Meet new faces over cozy conversations and warm city lights.',
+    ctaLabel: 'Join lounge',
+    image: '/images/events/event-cafe-date.jpg',
+    icon: 'heart',
+  },
+  {
     id: 'evt-royale',
     tag: 'WEEKEND PRIZES',
     title: 'Weekend Gift Royale',

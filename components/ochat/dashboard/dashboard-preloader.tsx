@@ -19,6 +19,7 @@ const PRELOAD_IMAGES = [
   '/images/gift-showcase.png',
   '/images/events/event-security.jpg',
   '/images/events/event-blind-date.jpg',
+  '/images/events/event-cafe-date.jpg',
   '/images/rooms/official-chat-room.jpg',
   '/images/rooms/game-party-room.jpg',
   '/images/rooms/blind-date-room.jpg',
