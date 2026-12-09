@@ -7,7 +7,6 @@ import { HomeFeed } from './home/home-feed'
 import { HomeHotGames } from './home/home-hot-games'
 import { HomeLiveStage } from './home/home-live-stage'
 import { HomeSearchBar } from './home/home-search-bar'
-import { HomeStories } from './home/home-stories'
 
 export function DashboardHome() {
   const [searchQuery, setSearchQuery] = useState('')
@@ -48,7 +47,6 @@ export function DashboardHome() {
       />
       <div className="relative z-10 flex flex-col">
         <HomeHotGames />
-        <HomeStories />
         <HomeFeed searchQuery={searchQuery} />
       </div>
     </div>

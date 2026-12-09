@@ -13,7 +13,7 @@ export function HomeHotGames() {
       <div className="mt-3 grid grid-cols-12 gap-3 px-4">
         <Link
           href="/dashboard/rooms"
-          className="relative col-span-7 row-span-2 flex min-h-44 flex-col justify-between overflow-hidden rounded-3xl bg-night-room p-4 text-surface shadow-lavender transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="relative col-span-7 row-span-2 flex min-h-44 flex-col justify-between overflow-hidden rounded-3xl border-2 border-white/35 bg-night-room p-4 text-surface shadow-[0_5px_0_rgba(30,27,75,0.42),0_10px_18px_rgba(30,27,75,0.2)] transition-all active:translate-y-0.5 active:shadow-[0_1px_0_rgba(30,27,75,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <Image
             src="/images/blind-date-bg.jpg"

@@ -398,6 +398,37 @@
     0 0 18px rgb(244 63 94 / 0.8);
 }
 
+.bg-reel-fab {
+  background-image: linear-gradient(135deg, #8a8bc4 0%, #c084fc 48%, #f43f5e 100%);
+  box-shadow:
+    inset 0 2px 2px rgb(255 255 255 / 0.65),
+    0 10px 24px -6px rgb(192 132 252 / 0.75);
+}
+
+.bg-game-party-velvet {
+  background-image:
+    radial-gradient(70% 42% at 50% 8%, rgb(251 191 36 / 0.22), transparent 68%),
+    radial-gradient(60% 45% at 15% 35%, rgb(168 85 247 / 0.32), transparent 70%),
+    radial-gradient(60% 45% at 88% 38%, rgb(244 114 182 / 0.28), transparent 70%),
+    linear-gradient(180deg, #1b1130 0%, #2c1847 45%, #231438 100%);
+}
+
+@keyframes reel-pan {
+  0% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.09) translate3d(-1.5%, -1.5%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+}
+
+.animate-reel-pan {
+  animation: reel-pan 16s ease-in-out infinite;
+}
+
 @keyframes td-glow {
   0%,
   100% {

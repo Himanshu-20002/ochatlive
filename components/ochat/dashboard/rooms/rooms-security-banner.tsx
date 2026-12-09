@@ -73,74 +73,74 @@ export function RoomsSecurityBanner() {
         isPausedRef.current = false
       }}
     >
-      <div
-        ref={trackRef}
-        onScroll={handleScroll}
-        className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {roomEventBanners.map((banner, idx) => (
-          <article
-            key={banner.id}
-            className="group relative flex min-h-40 w-full shrink-0 snap-center flex-col justify-between overflow-hidden rounded-[24px] border-2 border-white/40 bg-night-deep p-4 text-surface shadow-[0_6px_0_rgba(33,26,54,0.28),0_14px_24px_rgba(33,26,54,0.18)]"
-          >
-            <Image
-              src={banner.image}
-              alt={banner.title}
-              fill
-              priority={idx === 0}
-              sizes="(max-width: 767px) 100vw, 420px"
-              className="object-cover contrast-[1.06] saturate-[1.12] transition-transform duration-700 group-hover:scale-105"
-            />
-            {/* Tighter directional scrim so the poster artwork stays luminous */}
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-linear-to-r from-night-deep/85 via-night-deep/35 to-transparent"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-1/3 bg-linear-to-b from-white/15 to-transparent"
-            />
-            <div
-              aria-hidden="true"
-              style={{ animationDelay: `${idx * 1.2}s` }}
-              className="animate-card-shine pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-linear-to-r from-transparent via-white/20 to-transparent"
-            />
-
-            <div className="relative z-10 flex flex-col gap-1.5">
-              <span
-                className={cn(
-                  'inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider uppercase backdrop-blur-md',
-                  tagAccentByIcon[banner.icon],
-                )}
-              >
-                <BannerIcon icon={banner.icon} />
-                {banner.tag}
-              </span>
-              <h2 className="text-lg font-black leading-tight tracking-tight text-surface drop-shadow-sm">
-                {banner.title}
-              </h2>
-            </div>
-
-            <div className="relative z-10 mt-3 flex items-end justify-between gap-3">
-              <p className="max-w-[195px] text-xs leading-snug font-medium text-surface/90 drop-shadow-xs">
-                {banner.description}
-              </p>
-              <button
-                type="button"
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/80 bg-surface/95 px-3.5 py-1.5 text-[11px] font-extrabold text-ink shadow-[0_3px_0_rgba(33,26,54,0.22)] backdrop-blur-md transition-all hover:bg-surface active:translate-y-0.5 active:shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface"
-              >
-                {banner.ctaLabel}
-                <ChevronRight className="size-3.5 stroke-[2.5]" aria-hidden="true" />
-              </button>
-            </div>
-          </article>
-        ))}
-      </div>
-
-      {/* Frosted pagination pill */}
-      <div className="mt-1.5 flex justify-center">
+      <div className="relative">
         <div
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/50 bg-white/35 px-2.5 py-1.5 shadow-xs backdrop-blur-md"
+          ref={trackRef}
+          onScroll={handleScroll}
+          className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {roomEventBanners.map((banner, idx) => (
+            <article
+              key={banner.id}
+              className="group relative flex min-h-40 w-full shrink-0 snap-center flex-col justify-between overflow-hidden rounded-[24px] border-2 border-white/40 bg-night-deep p-4 pb-6 text-surface shadow-[0_6px_0_rgba(33,26,54,0.28),0_14px_24px_rgba(33,26,54,0.18)]"
+            >
+              <Image
+                src={banner.image}
+                alt={banner.title}
+                fill
+                priority={idx === 0}
+                sizes="(max-width: 767px) 100vw, 420px"
+                className="object-cover contrast-[1.06] saturate-[1.12] transition-transform duration-700 group-hover:scale-105"
+              />
+              {/* Tighter directional scrim so the poster artwork stays luminous */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-linear-to-r from-night-deep/85 via-night-deep/35 to-transparent"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-1/3 bg-linear-to-b from-white/15 to-transparent"
+              />
+              <div
+                aria-hidden="true"
+                style={{ animationDelay: `${idx * 1.2}s` }}
+                className="animate-card-shine pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-linear-to-r from-transparent via-white/20 to-transparent"
+              />
+
+              <div className="relative z-10 flex flex-col gap-1.5">
+                <span
+                  className={cn(
+                    'inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider uppercase backdrop-blur-md',
+                    tagAccentByIcon[banner.icon],
+                  )}
+                >
+                  <BannerIcon icon={banner.icon} />
+                  {banner.tag}
+                </span>
+                <h2 className="text-lg font-black leading-tight tracking-tight text-surface drop-shadow-sm">
+                  {banner.title}
+                </h2>
+              </div>
+
+              <div className="relative z-10 mt-3 flex items-end justify-between gap-3">
+                <p className="max-w-[195px] text-xs leading-snug font-medium text-surface/90 drop-shadow-xs">
+                  {banner.description}
+                </p>
+                <button
+                  type="button"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/80 bg-surface/95 px-3.5 py-1.5 text-[11px] font-extrabold text-ink shadow-[0_3px_0_rgba(33,26,54,0.22)] backdrop-blur-md transition-all hover:bg-surface active:translate-y-0.5 active:shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface"
+                >
+                  {banner.ctaLabel}
+                  <ChevronRight className="size-3.5 stroke-[2.5]" aria-hidden="true" />
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        {/* Bare pagination dots overlaid on the bottom of the carousel */}
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex items-center justify-center gap-1.5"
           role="tablist"
           aria-label="Event slides"
         >
@@ -155,8 +155,8 @@ export function RoomsSecurityBanner() {
                 aria-label={`Show ${banner.title}`}
                 onClick={() => scrollToSlide(idx)}
                 className={cn(
-                  'h-1.5 rounded-full transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                  isCurrent ? 'w-5 bg-ink' : 'w-1.5 bg-ink/30 hover:bg-ink/55',
+                  'pointer-events-auto h-1.5 rounded-full transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface',
+                  isCurrent ? 'w-4 bg-surface shadow-xs' : 'w-1.5 bg-surface/45 hover:bg-surface/75',
                 )}
               />
             )

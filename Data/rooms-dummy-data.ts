@@ -16,6 +16,9 @@ export type PopularRoomItem = {
   experienceTag: 'blind-date' | 'truth-dare' | 'voice'
   backdropGradient: string
   backdropImage?: string
+  rawBackdrop?: boolean
+  isOfficial?: boolean
+  href?: string
 }
 
 export type RoomEventBanner = {
@@ -77,12 +80,12 @@ export const popularRooms: PopularRoomItem[] = [
   {
     id: 'room-1',
     roomId: '20000',
-    level: 'LVL 18',
-    vibeEmoji: '🔥',
-    hostName: 'Neo Sultan',
-    hostAvatar: '/images/stories/jonah.jpg',
-    meta: '24 min ago · Games',
-    roomTitle: 'Official chat room',
+    level: 'OFFICIAL',
+    vibeEmoji: '✨',
+    hostName: 'OChat Official',
+    hostAvatar: '/images/ochat-logo.png',
+    meta: 'Platform Lounge · Always Live',
+    roomTitle: 'Ochat official room',
     liveCount: '1,248',
     totalMembers: '15K',
     listeners: [
@@ -94,15 +97,18 @@ export const popularRooms: PopularRoomItem[] = [
     category: 'room',
     experienceTag: 'truth-dare',
     backdropGradient: 'bg-room-crimson',
+    backdropImage: '/images/rooms/official-chat-room.jpg',
+    rawBackdrop: true,
+    isOfficial: true,
   },
   {
     id: 'room-2',
     roomId: '20001',
-    level: 'LVL 24',
+    level: 'OFFICIAL',
     vibeEmoji: '🎮',
-    hostName: 'Neo Sultan',
-    hostAvatar: '/images/stories/jonah.jpg',
-    meta: '24 min ago · Games',
+    hostName: 'OChat Official',
+    hostAvatar: '/images/ochat-logo.png',
+    meta: 'Multiplayer Lobbies · Always Live',
     roomTitle: 'Game party room',
     liveCount: '1,248',
     totalMembers: '15K',
@@ -115,16 +121,19 @@ export const popularRooms: PopularRoomItem[] = [
     category: 'room',
     experienceTag: 'voice',
     backdropGradient: 'bg-room-blue',
-    backdropImage: '/images/live-room.png',
+    backdropImage: '/images/rooms/game-party-room.jpg',
+    rawBackdrop: true,
+    isOfficial: true,
+    href: '/dashboard/rooms/game-party',
   },
   {
     id: 'room-3',
     roomId: '20002',
-    level: 'LVL 15',
+    level: 'OFFICIAL',
     vibeEmoji: '💘',
-    hostName: 'Neo Sultan',
-    hostAvatar: '/images/stories/jonah.jpg',
-    meta: '24 min ago · Games',
+    hostName: 'OChat Official',
+    hostAvatar: '/images/ochat-logo.png',
+    meta: 'Voice First Dating · Always Live',
     roomTitle: 'Blind date room',
     liveCount: '1,248',
     totalMembers: '15K',
@@ -137,6 +146,8 @@ export const popularRooms: PopularRoomItem[] = [
     category: 'live',
     experienceTag: 'blind-date',
     backdropGradient: 'bg-room-rose',
-    backdropImage: '/images/gift-showcase.png',
+    backdropImage: '/images/rooms/blind-date-room.jpg',
+    rawBackdrop: true,
+    isOfficial: true,
   },
 ]
