@@ -14,7 +14,7 @@ const navLinkClassName =
   "relative text-sm font-medium text-ink transition-colors after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-gold after:transition-transform after:duration-300 after:content-[''] hover:text-plum-text hover:after:scale-x-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
 
 const iconButtonClassName =
-  'grid size-11 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-cream/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+  'grid size-9 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-cream/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:size-11'
 
 export function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false)
@@ -53,11 +53,11 @@ export function Navbar() {
           isScrolled ? 'border-line bg-surface/90 shadow-card' : 'border-transparent bg-surface/70',
         )}
       >
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-6 px-5 sm:h-20 sm:px-8">
+        <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-4 px-4 sm:h-20 sm:gap-6 sm:px-8">
           <Link
             href="/"
             aria-label="OChat home"
-            className="flex items-center gap-3 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+            className="flex items-center gap-2.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:gap-3"
           >
             <Image
               src="/images/ochat-logo.png"
@@ -65,9 +65,9 @@ export function Navbar() {
               width={44}
               height={44}
               priority
-              className="size-10 rounded-xl sm:size-11"
+              className="size-8 rounded-lg sm:size-11 sm:rounded-xl"
             />
-            <span className="font-serif text-2xl font-semibold tracking-wide text-ink">OChat</span>
+            <span className="font-serif text-xl font-semibold tracking-wide text-ink sm:text-2xl">OChat</span>
           </Link>
 
           <nav aria-label="Primary" className="hidden items-center gap-8 xl:flex">
@@ -78,14 +78,8 @@ export function Navbar() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-3">
-            <Link
-              href="/dashboard"
-              className="hidden text-sm font-semibold text-plum-text transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring md:inline-flex"
-            >
-              Log In
-            </Link>
-            <CtaButton href="/signup" className="px-5 py-2.5">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <CtaButton href="/dashboard" className="px-4 py-2 text-xs sm:px-5 sm:py-2.5 sm:text-sm">
               Get Started
             </CtaButton>
             <button
@@ -96,7 +90,7 @@ export function Navbar() {
               aria-label="Open menu"
               className={cn(iconButtonClassName, 'xl:hidden')}
             >
-              <Menu className="size-5" aria-hidden="true" />
+              <Menu className="size-4.5 sm:size-5" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -163,13 +157,6 @@ export function Navbar() {
             <div className="mt-auto flex flex-col gap-3">
               <Link
                 href="/dashboard"
-                onClick={closeMenu}
-                className={cn(ctaButtonVariants({ variant: 'secondary' }), 'w-full')}
-              >
-                Log In
-              </Link>
-              <Link
-                href="/signup"
                 onClick={closeMenu}
                 className={cn(ctaButtonVariants({ variant: 'primary' }), 'w-full')}
               >

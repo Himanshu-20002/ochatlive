@@ -28,7 +28,7 @@ export default function Home() {
         <ExperienceCards />
         {/* <DiscoverySection /> */}
         <HostRoomSection />
-        {/* <BlindDateSection /> */}
+        <BlindDateSection />
         <GamesSection />
         <ChatCallSection />
         <GiftSection />

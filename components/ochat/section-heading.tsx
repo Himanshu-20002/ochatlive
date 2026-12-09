@@ -23,13 +23,13 @@ export function SectionHeading({
   return (
     <Reveal
       className={cn(
-        'flex max-w-2xl flex-col gap-5',
+        'flex max-w-2xl flex-col gap-3 sm:gap-5',
         align === 'center' ? 'mx-auto items-center text-center' : 'items-start text-left',
       )}
     >
       <p
         className={cn(
-          'text-xs font-semibold uppercase tracking-[0.3em]',
+          'text-[11px] font-semibold uppercase tracking-[0.26em] sm:text-xs sm:tracking-[0.3em]',
           isDark ? 'text-blush' : 'text-plum-text',
         )}
       >
@@ -38,7 +38,7 @@ export function SectionHeading({
       <h2
         id={titleId}
         className={cn(
-          'font-serif text-4xl leading-[1.1] font-medium text-balance sm:text-5xl',
+          'font-serif text-[1.75rem] leading-[1.12] font-medium text-balance sm:text-4xl lg:text-5xl',
           isDark ? 'text-surface' : 'text-ink',
         )}
       >
@@ -47,7 +47,7 @@ export function SectionHeading({
       {description && (
         <p
           className={cn(
-            'text-base leading-relaxed text-pretty sm:text-lg',
+            'text-sm leading-relaxed text-pretty sm:text-base lg:text-lg',
             isDark ? 'text-surface/80' : 'text-ink-soft',
           )}
         >

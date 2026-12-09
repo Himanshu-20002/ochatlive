@@ -10,8 +10,8 @@ export function HeroCollage() {
   const shouldReduceMotion = useReducedMotion()
 
   return (
-    <div className="relative mx-auto aspect-[4/5] w-full max-w-[460px]">
-      <div className="absolute inset-x-[8%] top-0 h-[82%] overflow-hidden rounded-t-full rounded-b-[2.5rem] shadow-phone ring-1 ring-gold/50">
+    <div className="relative mx-auto aspect-[4/5] w-full max-w-[290px] sm:max-w-[390px] lg:max-w-[460px]">
+      <div className="absolute inset-x-[8%] top-0 h-[82%] overflow-hidden rounded-t-full rounded-b-[2rem] shadow-phone ring-1 ring-gold/50 sm:rounded-b-[2.5rem]">
         <Image
           src="/images/live-room.png"
           alt="Guests seated on a gilded stage in an OChat host room with a live audience"
@@ -22,7 +22,7 @@ export function HeroCollage() {
         />
       </div>
 
-      <div className="absolute bottom-0 left-0 aspect-square w-[44%]">
+      <div className="absolute bottom-0 left-0 aspect-square w-[42%] sm:w-[44%]">
         <motion.div
           className="size-full rounded-full bg-canvas shadow-card"
           animate={shouldReduceMotion ? undefined : { rotate: 360 }}
@@ -37,7 +37,7 @@ export function HeroCollage() {
             </text>
           </svg>
         </motion.div>
-        <div className="absolute inset-[20%] overflow-hidden rounded-full ring-4 ring-canvas shadow-card">
+        <div className="absolute inset-[20%] overflow-hidden rounded-full ring-2 ring-canvas shadow-card sm:ring-4">
           <Image
             src="/images/gift-showcase.png"
             alt="Virtual gifts arranged for sending in OChat"
@@ -48,18 +48,18 @@ export function HeroCollage() {
         </div>
       </div>
 
-      <div className="absolute top-6 right-0 flex items-center gap-2 rounded-full bg-surface px-4 py-2 text-xs font-semibold text-ink shadow-card">
-        <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-soft-pink" />
+      <div className="absolute top-4 right-0 flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-[10px] font-semibold text-ink shadow-card sm:top-6 sm:gap-2 sm:px-4 sm:py-2 sm:text-xs">
+        <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-soft-pink sm:size-2" />
         Live now · Host room
       </div>
 
-      <div className="absolute right-4 bottom-12 flex items-center gap-3 rounded-2xl bg-surface p-3 pr-5 shadow-card ring-1 ring-gold/40">
-        <span className="grid size-9 place-items-center rounded-xl bg-lavender-light/60">
-          <Gift className="size-4 text-plum-text" aria-hidden="true" />
+      <div className="absolute right-2 bottom-8 flex items-center gap-2 rounded-xl bg-surface p-2 pr-3 shadow-card ring-1 ring-gold/40 sm:right-4 sm:bottom-12 sm:gap-3 sm:rounded-2xl sm:p-3 sm:pr-5">
+        <span className="grid size-7 place-items-center rounded-lg bg-lavender-light/60 sm:size-9 sm:rounded-xl">
+          <Gift className="size-3.5 text-plum-text sm:size-4" aria-hidden="true" />
         </span>
         <span className="flex flex-col">
-          <span className="text-sm font-semibold text-ink">Sofia sent a rose</span>
-          <span className="text-xs text-ink-soft">Just now</span>
+          <span className="text-xs font-semibold text-ink sm:text-sm">Sofia sent a rose</span>
+          <span className="text-[10px] text-ink-soft sm:text-xs">Just now</span>
         </span>
       </div>
     </div>

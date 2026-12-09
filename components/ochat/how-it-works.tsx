@@ -30,24 +30,31 @@ export function HowItWorks() {
     <section
       id="how-it-works"
       aria-labelledby="how-it-works-title"
-      className="scroll-mt-24 bg-surface py-24 sm:py-32"
+      className="scroll-mt-24 bg-surface py-14 sm:py-24 lg:py-32"
     >
-      <div className="mx-auto max-w-[1280px] px-5 sm:px-8">
+      <div className="mx-auto max-w-[1280px] px-4 sm:px-8">
         <SectionHeading
           eyebrow="How It Works"
           titleId="how-it-works-title"
           title="Your OChat journey starts in three steps."
         />
 
-        <ol className="mt-16 flex flex-col gap-6 lg:flex-row lg:items-stretch">
+        <ol className="mt-8 flex flex-col gap-3.5 sm:mt-14 sm:gap-6 lg:flex-row lg:items-stretch">
           {journeySteps.map((step, index) => (
             <Fragment key={step.number}>
               <li className="flex-1">
                 <Reveal delay={index * 0.1} className="h-full">
-                  <div className={cn('flex h-full flex-col gap-4 rounded-[24px] p-8', step.className)}>
-                    <span className="font-serif text-6xl leading-none font-medium text-plum-text">{step.number}</span>
-                    <h3 className="font-serif text-3xl leading-tight text-ink">{step.title}</h3>
-                    <p className="leading-relaxed text-ink-soft">{step.description}</p>
+                  <div
+                    className={cn(
+                      'flex h-full flex-col gap-2.5 rounded-[18px] p-5 sm:gap-4 sm:rounded-[24px] sm:p-8',
+                      step.className,
+                    )}
+                  >
+                    <span className="font-serif text-4xl leading-none font-medium text-plum-text sm:text-6xl">
+                      {step.number}
+                    </span>
+                    <h3 className="font-serif text-2xl leading-tight text-ink sm:text-3xl">{step.title}</h3>
+                    <p className="text-xs leading-relaxed text-ink-soft sm:text-base">{step.description}</p>
                   </div>
                 </Reveal>
               </li>

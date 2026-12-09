@@ -21,7 +21,7 @@ const experiences: Experience[] = [
     eyebrow: 'Chat',
     title: 'Conversations that connect.',
     description: 'Start conversations, share moments and get to know people.',
-    href: '/signup',
+    href: '/dashboard',
     linkLabel: 'Start chatting',
     icon: MessageCircle,
     cardClassName: 'bg-lavender-light/45',
@@ -30,7 +30,7 @@ const experiences: Experience[] = [
     eyebrow: 'Call',
     title: 'Bring people closer.',
     description: 'Make your conversations more personal with video calling.',
-    href: '/signup',
+    href: '/dashboard',
     linkLabel: 'Start a call',
     icon: Video,
     cardClassName: 'bg-blush/45',
@@ -60,9 +60,9 @@ export function ExperienceCards() {
     <section
       id="features"
       aria-labelledby="features-title"
-      className="scroll-mt-24 bg-surface py-24 sm:py-32"
+      className="scroll-mt-24 bg-surface py-14 sm:py-24 lg:py-32"
     >
-      <div className="mx-auto max-w-[1280px] px-5 sm:px-8">
+      <div className="mx-auto max-w-[1280px] px-4 sm:px-8">
         <SectionHeading
           eyebrow="Features"
           titleId="features-title"
@@ -70,7 +70,7 @@ export function ExperienceCards() {
           description="Whatever brings you here, there's a way to make the moment yours."
         />
 
-        <ul className="mt-16 grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+        <ul className="mt-8 grid grid-cols-2 gap-3 sm:mt-14 sm:gap-6 xl:grid-cols-4">
           {experiences.map((experience, index) => {
             const Icon = experience.icon
 
@@ -79,27 +79,31 @@ export function ExperienceCards() {
                 <Reveal delay={index * 0.08} className="h-full">
                   <article
                     className={cn(
-                      'group flex h-full flex-col gap-6 rounded-[24px] border border-gold/30 p-7 shadow-card transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lavender',
+                      'group flex h-full flex-col gap-3.5 rounded-[18px] border border-gold/30 p-4 shadow-card transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lavender sm:gap-6 sm:rounded-[24px] sm:p-7',
                       experience.cardClassName,
                     )}
                   >
-                    <span className="grid size-14 place-items-center rounded-2xl bg-surface shadow-card transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-105">
-                      <Icon className="size-6 text-plum-text" aria-hidden="true" />
+                    <span className="grid size-10 place-items-center rounded-xl bg-surface shadow-card transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-105 sm:size-14 sm:rounded-2xl">
+                      <Icon className="size-4.5 text-plum-text sm:size-6" aria-hidden="true" />
                     </span>
-                    <div className="flex flex-col gap-3">
-                      <p className="text-xs font-semibold tracking-[0.25em] text-plum-text uppercase">
+                    <div className="flex flex-col gap-1.5 sm:gap-3">
+                      <p className="text-[10px] font-semibold tracking-[0.2em] text-plum-text uppercase sm:text-xs sm:tracking-[0.25em]">
                         {experience.eyebrow}
                       </p>
-                      <h3 className="font-serif text-3xl leading-tight text-ink">{experience.title}</h3>
-                      <p className="leading-relaxed text-ink-soft">{experience.description}</p>
+                      <h3 className="font-serif text-lg leading-tight text-ink sm:text-2xl lg:text-3xl">
+                        {experience.title}
+                      </h3>
+                      <p className="text-xs leading-relaxed text-ink-soft sm:text-sm lg:text-base">
+                        {experience.description}
+                      </p>
                     </div>
                     <Link
                       href={experience.href}
-                      className="mt-auto inline-flex w-fit items-center gap-2 text-sm font-semibold text-plum-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+                      className="mt-auto inline-flex w-fit items-center gap-1.5 text-xs font-semibold text-plum-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:gap-2 sm:text-sm"
                     >
                       {experience.linkLabel}
                       <ArrowRight
-                        className="size-4 transition-transform duration-300 group-hover:translate-x-1"
+                        className="size-3.5 transition-transform duration-300 group-hover:translate-x-1 sm:size-4"
                         aria-hidden="true"
                       />
                     </Link>

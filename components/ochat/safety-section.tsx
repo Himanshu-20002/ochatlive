@@ -38,9 +38,9 @@ export function SafetySection() {
     <section
       id="safety"
       aria-labelledby="safety-title"
-      className="scroll-mt-24 bg-canvas py-24 sm:py-32"
+      className="scroll-mt-24 bg-canvas py-14 sm:py-24 lg:py-32"
     >
-      <div className="mx-auto max-w-[1280px] px-5 sm:px-8">
+      <div className="mx-auto max-w-[1280px] px-4 sm:px-8">
         <SectionHeading
           eyebrow="Trust & Safety"
           titleId="safety-title"
@@ -48,19 +48,19 @@ export function SafetySection() {
           description="Your comfort matters. OChat is designed with features that encourage respectful and responsible interactions."
         />
 
-        <ul className="mt-16 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="mt-8 grid grid-cols-2 gap-3 sm:mt-14 sm:gap-6 lg:grid-cols-4">
           {safetyCards.map((card, index) => {
             const Icon = card.icon
 
             return (
               <li key={card.title}>
                 <Reveal delay={index * 0.08} className="h-full">
-                  <div className="flex h-full flex-col gap-5 rounded-[24px] border border-line bg-surface p-7 shadow-card">
-                    <span className="grid size-14 place-items-center rounded-2xl bg-lavender-light/40">
-                      <Icon className="size-6 text-plum-text" aria-hidden="true" />
+                  <div className="flex h-full flex-col gap-3 rounded-[18px] border border-line bg-surface p-4 shadow-card sm:gap-5 sm:rounded-[24px] sm:p-7">
+                    <span className="grid size-10 place-items-center rounded-xl bg-lavender-light/40 sm:size-14 sm:rounded-2xl">
+                      <Icon className="size-4.5 text-plum-text sm:size-6" aria-hidden="true" />
                     </span>
-                    <h3 className="font-serif text-2xl leading-tight text-ink">{card.title}</h3>
-                    <p className="leading-relaxed text-ink-soft">{card.description}</p>
+                    <h3 className="font-serif text-lg leading-tight text-ink sm:text-2xl">{card.title}</h3>
+                    <p className="text-xs leading-relaxed text-ink-soft sm:text-base">{card.description}</p>
                   </div>
                 </Reveal>
               </li>
