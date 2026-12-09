@@ -79,6 +79,8 @@ export function RoomsPopularList({ rooms, activeFilter, onFilterToggle }: RoomsP
                         src={room.backdropImage}
                         alt=""
                         fill
+                        loading="eager"
+                        decoding="sync"
                         sizes="(max-width: 767px) 100vw, 420px"
                         className="object-cover object-center transition-transform duration-500 group-hover:scale-105"
                       />

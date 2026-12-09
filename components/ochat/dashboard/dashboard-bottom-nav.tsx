@@ -39,9 +39,10 @@ export function DashboardBottomNav() {
               <li key={tab.href} className="flex justify-center">
                 <Link
                   href={tab.href}
+                  prefetch
                   aria-label={tab.label}
                   aria-current={isActive ? 'page' : undefined}
-                  className="group -mt-6 flex flex-col items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="group -mt-6 flex transform-gpu flex-col items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <span
                     className={cn(
@@ -72,9 +73,10 @@ export function DashboardBottomNav() {
             <li key={tab.href}>
               <Link
                 href={tab.href}
+                prefetch
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'flex flex-col items-center gap-1 rounded-2xl py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                  'flex transform-gpu flex-col items-center gap-1 rounded-2xl py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                   isActive ? 'font-semibold text-plum-text' : 'text-ink-soft hover:text-ink',
                 )}
               >

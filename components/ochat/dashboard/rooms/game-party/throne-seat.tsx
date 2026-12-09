@@ -54,6 +54,8 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
           src={throneSrc}
           alt=""
           fill
+          loading="eager"
+          decoding="sync"
           sizes="56px"
           className="pointer-events-none object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition-transform duration-200 group-hover:scale-105"
         />
@@ -73,6 +75,8 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
             src={occupant.avatar}
             alt={occupant.name}
             fill
+            loading="eager"
+            decoding="sync"
             sizes="30px"
             className="object-cover"
           />
