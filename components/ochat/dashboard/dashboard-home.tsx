@@ -4,6 +4,7 @@ import { useState } from 'react'
 
 import { cn } from '@/lib/utils'
 import { HomeFeed } from './home/home-feed'
+import { HomeFooter } from './home/home-footer'
 import { HomeHotGames } from './home/home-hot-games'
 import { HomeLiveStage } from './home/home-live-stage'
 import { HomeSearchBar } from './home/home-search-bar'
@@ -48,6 +49,7 @@ export function DashboardHome() {
       <div className="relative z-10 flex flex-col">
         <HomeHotGames />
         <HomeFeed searchQuery={searchQuery} />
+        <HomeFooter />
       </div>
     </div>
   )

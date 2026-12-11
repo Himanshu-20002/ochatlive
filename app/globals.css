@@ -465,6 +465,182 @@
   animation: slash-flash 2.4s ease-in-out infinite;
 }
 
+@keyframes footer-confetti-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(var(--tilt, -18deg));
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(calc(var(--tilt, -18deg) + 8deg));
+  }
+}
+
+@keyframes footer-bubble-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0) scale(1.06);
+  }
+}
+
+@keyframes footer-fab-pop {
+  0% {
+    transform: scale(0.72) rotate(-12deg);
+    opacity: 0.7;
+  }
+  65% {
+    transform: scale(1.07) rotate(4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.animate-footer-confetti {
+  animation: footer-confetti-float 3.2s ease-in-out infinite;
+}
+
+.animate-footer-bubble {
+  animation: footer-bubble-drift 3.4s ease-in-out infinite;
+}
+
+.animate-footer-fab {
+  animation: footer-fab-pop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes palace-arches-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes palace-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes palace-drop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes palace-wing-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--wing-x, -20px), 0, 0) scaleX(var(--wing-sx, 1));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleX(var(--wing-sx, 1));
+  }
+}
+
+@keyframes palace-seat-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-palace-arches {
+  animation: palace-arches-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-palace-rise {
+  animation: palace-rise 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-palace-drop {
+  animation: palace-drop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-palace-wing {
+  animation: palace-wing-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-palace-seat {
+  animation: palace-seat-pop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes palace-cloud-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 36px, 0) scale(0.95);
+  }
+  20%,
+  75% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -38px, 0) scale(1.05);
+  }
+}
+
+.animate-palace-cloud {
+  animation: palace-cloud-rise 15s ease-in-out infinite;
+}
+
+@keyframes palace-cloud-side {
+  0% {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0) scale(0.96);
+  }
+  20%,
+  80% {
+    opacity: 0.34;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(26px, -4px, 0) scale(1.03);
+  }
+}
+
+@keyframes palace-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translate3d(0, 0, 0) scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(6px, -5px, 0) scale(1.25);
+  }
+}
+
+.animate-palace-cloud-side {
+  animation: palace-cloud-side 18s ease-in-out infinite;
+}
+
+.animate-palace-star {
+  animation: palace-star-twinkle 4.5s ease-in-out infinite;
+}
+
 html {
   scroll-behavior: smooth;
   scrollbar-width: none;

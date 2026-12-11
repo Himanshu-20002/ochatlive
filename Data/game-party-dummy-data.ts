@@ -43,7 +43,7 @@ export const THRONE_IMAGES: Record<SeatGender, string> = {
 
 export const gamePartyRoomMeta = {
   title: 'Game Party',
-  roomId: '20001',
+  roomId: '2001',
   liveCount: '1,248',
 }
 

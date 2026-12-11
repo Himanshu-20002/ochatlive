@@ -1,0 +1,170 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum Gender {
+  BOY
+  GIRL
+  OTHER
+}
+
+enum RoomType {
+  OFFICIAL
+  GAME_PARTY
+  BLIND_DATE
+  CUSTOM
+}
+
+enum SubscriptionTier {
+  FREE
+  BASIC
+  PREMIUM
+  VIP_PRO
+}
+
+enum RelationshipKind {
+  FRIEND
+  BRO_SIS
+  LOVER
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+model User {
+  id               String           @id @default(auto()) @map("_id") @db.ObjectId
+  numericId        Int              @unique
+  phone            String?          @unique
+  email            String?          @unique
+  name             String
+  age              Int
+  isAdultVerified  Boolean          @default(false)
+  gender           Gender           @default(OTHER)
+  avatarUrl        String?
+  bio              String?
+  voiceBioUrl      String?
+  level            Int              @default(1)
+  xp               Int              @default(0)
+  subscriptionTier SubscriptionTier @default(FREE)
+  isBanned         Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  wallet           Wallet?
+  transactions     CoinTransaction[]
+  posts            FeedPost[]
+  withdrawals      WithdrawalRequest[]
+}
+
+model Wallet {
+  id                  String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId              String   @unique @db.ObjectId
+  purchasedGoldCoins  Int      @default(50) // Includes 50-coin welcome bonus
+  earnedGoldCoins     Int      @default(0)  // Streamer earnings (1,000 = ₹100)
+  crowns              Int      @default(0)  // 25 Crowns = 1 Custom Room
+  updatedAt           DateTime @updatedAt
+
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CoinTransaction {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  kind        String   // WELCOME_BONUS | RECHARGE | GIFT_SENT | GIFT_EARNED | CROWN_EXCHANGE | RELATIONSHIP_TAG | WITHDRAWAL
+  amount      Int
+  balanceType String   // PURCHASED | EARNED | CROWN
+  referenceId String?
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RelationshipTag {
+  id         String           @id @default(auto()) @map("_id") @db.ObjectId
+  senderId   String           @db.ObjectId
+  receiverId String           @db.ObjectId
+  kind       RelationshipKind
+  coinCost   Int
+  accepted   Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+
+  @@unique([senderId, receiverId])
+}
+
+model Room {
+  id         String     @id @default(auto()) @map("_id") @db.ObjectId
+  roomCode   String     @unique
+  title      String
+  type       RoomType
+  isOfficial Boolean    @default(false)
+  hostId     String?    @db.ObjectId
+  maxSeats   Int        @default(20)
+  isLive     Boolean    @default(true)
+  createdAt  DateTime   @default(now())
+
+  seats      RoomSeat[]
+}
+
+model RoomSeat {
+  id         String  @id @default(auto()) @map("_id") @db.ObjectId
+  roomId     String  @db.ObjectId
+  seatNumber Int
+  userId     String? @db.ObjectId
+  isMuted    Boolean @default(false)
+
+  room       Room    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, seatNumber])
+}
+
+model FeedPost {
+  id        String       @id @default(auto()) @map("_id") @db.ObjectId
+  authorId  String       @db.ObjectId
+  kind      String       @default("text") // text | poll | live
+  caption   String
+  likes     Int          @default(0)
+  createdAt DateTime     @default(now())
+
+  author    User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  options   PollOption[]
+}
+
+model PollOption {
+  id     String   @id @default(auto()) @map("_id") @db.ObjectId
+  postId String   @db.ObjectId
+  label  String
+  votes  Int      @default(0)
+
+  post   FeedPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+}
+
+model Gift {
+  id           String  @id @default(auto()) @map("_id") @db.ObjectId
+  name         String
+  category     String  // Basic | Romantic | Relationship | Special | Family | National | Custom
+  coinCost     Int
+  animationUrl String?
+  isActive     Boolean @default(true)
+}
+
+model WithdrawalRequest {
+  id         String           @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String           @db.ObjectId
+  coins      Int
+  inrAmount  Int
+  status     WithdrawalStatus @default(PENDING)
+  payoutInfo String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
