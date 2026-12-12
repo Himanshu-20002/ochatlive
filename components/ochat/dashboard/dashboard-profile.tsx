@@ -99,9 +99,15 @@ export function DashboardProfile() {
   const displayAge = user?.age ?? profileIdentity.age
   const displayGenderSymbol = user?.gender === 'BOY' ? '♂' : user?.gender === 'GIRL' ? '♀' : '✦'
   const displayBio = user?.bio?.trim() || (user ? 'Tap Edit profile to add your bio & vibe ✨' : profileIdentity.bio)
-  const displayTier = user?.subscriptionTier ?? profileIdentity.vipTier
   const displayLevel = user?.level ?? 33
   const isNewUser = Boolean(user?.isNewUser)
+  const displayTier = isNewUser
+    ? 'NEW'
+    : user?.subscriptionTier && user.subscriptionTier !== 'FREE'
+      ? user.subscriptionTier
+      : isGuest
+        ? profileIdentity.vipTier
+        : 'MEMBER'
 
   const liveSocialStats = user
     ? [
@@ -305,11 +311,6 @@ export function DashboardProfile() {
             <span className="inline-flex items-center rounded-full bg-blush/55 px-2.5 py-0.5 text-[11px] font-bold text-plum-text">
               {displayGenderSymbol} {displayAge}
             </span>
-            {isNewUser && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-linear-to-r from-emerald-500 to-teal-500 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-white uppercase shadow-xs">
-                ✨ NEW
-              </span>
-            )}
           </div>
 
           <div className="mt-1 flex items-center gap-2">
@@ -352,7 +353,7 @@ export function DashboardProfile() {
             >
               {badge.icon === 'star' && <Star className="size-3 fill-amber-200 text-amber-200" aria-hidden="true" />}
               {badge.icon === 'heart' && <Heart className="size-3 fill-surface text-surface" aria-hidden="true" />}
-              {badge.id === 'lvl' ? `Lv. ${displayLevel}` : badge.label}
+              {badge.id === 'lvl' ? `Lv. ${displayLevel}` : isNewUser ? '0' : badge.label}
             </span>
           ))}
         </div>

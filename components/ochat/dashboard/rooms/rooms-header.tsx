@@ -1,8 +1,10 @@
+'use client'
+
 import { Award, DoorOpen, Plus, Sparkles, Tv, type LucideIcon } from 'lucide-react'
-import Image from 'next/image'
 
 import { currentRoomUser, type RoomCategoryTab } from '@/Data/rooms-dummy-data'
 import { cn } from '@/lib/utils'
+import { useDashboardSession } from '../dashboard-session-provider'
 
 const categoryTabs: { id: RoomCategoryTab; label: string; icon: LucideIcon }[] = [
   { id: 'room', label: 'Room', icon: DoorOpen },
@@ -17,23 +19,22 @@ type RoomsHeaderProps = {
 }
 
 export function RoomsHeader({ activeTab, onTabChange }: RoomsHeaderProps) {
+  const { user } = useDashboardSession()
+  const displayId = user ? String(user.numericId) : currentRoomUser.id
+  const displayAvatar = user?.avatarUrl || currentRoomUser.avatar
+  const displayLabel = user?.name ?? currentRoomUser.label
+
   return (
     <>
       {/* Top ID card + Create room (+) button */}
       <header className="relative z-10 flex items-center justify-between gap-3 px-4 pt-5">
         <div className="flex items-center gap-3 rounded-2xl border border-white/50 bg-white/45 py-2 pr-5 pl-2.5 shadow-card backdrop-blur-md">
           <span className="relative size-11 shrink-0 overflow-hidden rounded-full ring-2 ring-surface">
-            <Image
-              src={currentRoomUser.avatar}
-              alt="Your profile"
-              fill
-              sizes="44px"
-              className="object-cover"
-            />
+            <img src={displayAvatar} alt={displayLabel} className="h-full w-full object-cover" />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-bold tracking-tight text-ink">id: {currentRoomUser.id}</p>
-            <p className="text-xs text-ink/75">{currentRoomUser.label}</p>
+            <p className="text-sm font-bold tracking-tight text-ink">id: {displayId}</p>
+            <p className="max-w-[140px] truncate text-xs text-ink/75">{displayLabel}</p>
           </div>
         </div>
 
