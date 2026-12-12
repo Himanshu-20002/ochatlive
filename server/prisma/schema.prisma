@@ -43,9 +43,9 @@ enum WithdrawalStatus {
 model User {
   id               String           @id @default(auto()) @map("_id") @db.ObjectId
   numericId        Int              @unique
-  googleId         String?          @unique
-  phone            String?          @unique
-  email            String?          @unique
+  googleId         String?
+  phone            String?
+  email            String?
   name             String
   age              Int?
   isAdultVerified  Boolean          @default(false)
@@ -67,6 +67,10 @@ model User {
   transactions     CoinTransaction[]
   posts            FeedPost[]
   withdrawals      WithdrawalRequest[]
+
+  @@index([googleId])
+  @@index([phone])
+  @@index([email])
 }
 
 model Wallet {
