@@ -27,6 +27,7 @@ export type HotGame = {
   subtitle: string
   gradient: string
   accent: string
+  href?: string
 }
 
 export type FeedPollOption = {
@@ -202,6 +203,14 @@ export const hotGames: HotGame[] = [
     subtitle: 'A little mystery',
     gradient: 'from-[#4A1238] via-[#701A52] to-[#9D174D]',
     accent: '🍉',
+  },
+  {
+    id: 'dyno-run',
+    title: 'Dyno Run',
+    subtitle: 'Tap to jump & dodge!',
+    gradient: 'from-[#065F46] via-[#059669] to-[#10B981]',
+    accent: '🦖',
+    href: '/dashboard/games/dyno-run',
   },
 ]
 

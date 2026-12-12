@@ -40,7 +40,7 @@ export function HotGamesStrip({
         {hotGames.map((game) => (
           <li key={game.id} className="shrink-0">
             <Link
-              href="/dashboard/rooms"
+              href={game.href ?? '/dashboard/rooms'}
               className={cn(
                 'relative flex h-28 w-36 flex-col justify-end overflow-hidden rounded-2xl bg-linear-to-br p-3 text-surface shadow-card transition-transform active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 game.gradient,
