@@ -43,10 +43,11 @@ enum WithdrawalStatus {
 model User {
   id               String           @id @default(auto()) @map("_id") @db.ObjectId
   numericId        Int              @unique
+  googleId         String?          @unique
   phone            String?          @unique
   email            String?          @unique
   name             String
-  age              Int
+  age              Int?
   isAdultVerified  Boolean          @default(false)
   gender           Gender           @default(OTHER)
   avatarUrl        String?

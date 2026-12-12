@@ -1,5 +1,21 @@
 import type { FastifyInstance } from 'fastify'
+import { OAuth2Client } from 'google-auth-library'
 import { z } from 'zod'
+
+import { googleClientIds } from '../../config/env.js'
+import { prisma } from '../../db/prisma.js'
+
+const googleClient = new OAuth2Client()
+
+const googleAuthSchema = z.object({
+  idToken: z.string().min(20, 'Valid Google ID token is required'),
+})
+
+const onboardingSchema = z.object({
+  age: z.number().int().min(18, 'OChat is strictly for users 18 and above').max(100),
+  gender: z.enum(['BOY', 'GIRL', 'OTHER']).default('OTHER'),
+  name: z.string().min(2).max(40).optional(),
+})
 
 const registerSchema = z.object({
   name: z.string().min(2).max(40),
@@ -9,7 +25,186 @@ const registerSchema = z.object({
   gender: z.enum(['BOY', 'GIRL', 'OTHER']).default('OTHER'),
 })
 
+async function generateUniqueNumericId(): Promise<number> {
+  for (let i = 0; i < 5; i++) {
+    const candidate = Math.floor(100000 + Math.random() * 900000)
+    const exists = await prisma.user.findUnique({ where: { numericId: candidate }, select: { id: true } })
+    if (!exists) return candidate
+  }
+  return Number(String(Date.now()).slice(-7))
+}
+
 export async function authRoutes(app: FastifyInstance) {
+  // Google Sign-Up / Sign-In (creates account + 50 Gold Coins Welcome Bonus)
+  app.post('/api/v1/auth/google', async (request, reply) => {
+    const parsed = googleAuthSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Validation failed',
+        details: parsed.error.flatten().fieldErrors,
+      })
+    }
+
+    if (googleClientIds.length === 0) {
+      return reply.code(503).send({
+        error: 'Google Sign-In is not configured on the server (missing GOOGLE_CLIENT_ID)',
+      })
+    }
+
+    let payload
+    try {
+      const ticket = await googleClient.verifyIdToken({
+        idToken: parsed.data.idToken,
+        audience: googleClientIds,
+      })
+      payload = ticket.getPayload()
+    } catch {
+      return reply.code(401).send({ error: 'Invalid or expired Google token' })
+    }
+
+    if (!payload?.sub) {
+      return reply.code(401).send({ error: 'Google token missing subject identifier' })
+    }
+
+    const googleId = payload.sub
+    const email = payload.email
+    const displayName = payload.name?.trim() || 'OChat Explorer'
+    const avatarUrl = payload.picture
+
+    let user = await prisma.user.findFirst({
+      where: {
+        OR: [{ googleId }, ...(email ? [{ email }] : [])],
+      },
+      include: { wallet: true },
+    })
+
+    if (!user) {
+      const numericId = await generateUniqueNumericId()
+      user = await prisma.user.create({
+        data: {
+          numericId,
+          googleId,
+          email,
+          name: displayName,
+          avatarUrl,
+          isAdultVerified: false,
+          wallet: {
+            create: {
+              purchasedGoldCoins: 50,
+              earnedGoldCoins: 0,
+              crowns: 0,
+            },
+          },
+          transactions: {
+            create: {
+              kind: 'WELCOME_BONUS',
+              amount: 50,
+              balanceType: 'PURCHASED',
+              referenceId: 'google-signup',
+            },
+          },
+        },
+        include: { wallet: true },
+      })
+    } else if (!user.googleId) {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          googleId,
+          avatarUrl: user.avatarUrl ?? avatarUrl,
+        },
+        include: { wallet: true },
+      })
+    }
+
+    const accessToken = app.jwt.sign({ sub: user.id, role: 'USER' }, { expiresIn: '7d' })
+
+    return reply.code(200).send({
+      user: {
+        id: user.id,
+        numericId: user.numericId,
+        name: user.name,
+        email: user.email,
+        avatarUrl: user.avatarUrl,
+        age: user.age,
+        gender: user.gender,
+        isAdultVerified: user.isAdultVerified,
+        level: user.level,
+        xp: user.xp,
+      },
+      wallet: user.wallet,
+      needsOnboarding: !user.isAdultVerified,
+      accessToken,
+    })
+  })
+
+  // Complete 18+ Age & Gender Onboarding after first Google Sign-Up
+  app.post('/api/v1/auth/onboarding', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const parsed = onboardingSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Validation failed',
+        details: parsed.error.flatten().fieldErrors,
+      })
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: decoded.sub },
+      data: {
+        age: parsed.data.age,
+        gender: parsed.data.gender,
+        isAdultVerified: true,
+        ...(parsed.data.name ? { name: parsed.data.name } : {}),
+      },
+      include: { wallet: true },
+    })
+
+    return reply.send({
+      user: {
+        id: updated.id,
+        numericId: updated.numericId,
+        name: updated.name,
+        email: updated.email,
+        avatarUrl: updated.avatarUrl,
+        age: updated.age,
+        gender: updated.gender,
+        isAdultVerified: updated.isAdultVerified,
+        level: updated.level,
+        xp: updated.xp,
+      },
+      wallet: updated.wallet,
+      needsOnboarding: false,
+    })
+  })
+
+  // Current Authenticated User Profile + Wallet
+  app.get('/api/v1/auth/me', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.sub },
+      include: { wallet: true },
+    })
+
+    if (!user) {
+      return reply.code(404).send({ error: 'User not found' })
+    }
+
+    return reply.send({ user, wallet: user.wallet })
+  })
+
   // 18+ Registration + 50 Free Gold Coins Welcome Bonus
   app.post('/api/v1/auth/register', async (request, reply) => {
     const parsed = registerSchema.safeParse(request.body)

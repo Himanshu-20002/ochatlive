@@ -7,7 +7,8 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
 import { cn } from '@/lib/utils'
-import { ctaButtonVariants, CtaButton } from './cta-button'
+import { GetStartedButton } from './auth-dialog-provider'
+import { ctaButtonVariants } from './cta-button'
 import { navLinks } from './site-content'
 
 const navLinkClassName =
@@ -79,9 +80,7 @@ export function Navbar() {
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <CtaButton href="/dashboard" className="px-4 py-2 text-xs sm:px-5 sm:py-2.5 sm:text-sm">
-              Get Started
-            </CtaButton>
+            <GetStartedButton className="px-4 py-2 text-xs sm:px-5 sm:py-2.5 sm:text-sm" />
             <button
               type="button"
               onClick={() => setIsMenuOpen(true)}

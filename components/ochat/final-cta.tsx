@@ -1,4 +1,4 @@
-import { CtaButton } from './cta-button'
+import { GetStartedButton } from './auth-dialog-provider'
 import { Reveal } from './reveal'
 
 export function FinalCTA() {
@@ -22,9 +22,7 @@ export function FinalCTA() {
           <p className="max-w-xl text-sm leading-relaxed text-pretty text-surface/90 sm:text-lg">
             Discover a world of conversations, friendships, games and unexpected moments.
           </p>
-          <CtaButton href="/dashboard" variant="light">
-            Get Started
-          </CtaButton>
+          <GetStartedButton variant="light" />
           <p className="text-[10px] font-semibold tracking-[0.28em] text-surface/85 uppercase sm:text-xs sm:tracking-[0.35em]">
             CHAT • CALL • PLAY • DATE
           </p>

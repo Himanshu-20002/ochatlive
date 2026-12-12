@@ -8,10 +8,15 @@ const envSchema = z.object({
   REDIS_URL: z.string().default('redis://localhost:6379'),
   JWT_SECRET: z.string().min(8).default('ochat-super-secret-dev-key-change-me'),
   JWT_REFRESH_SECRET: z.string().min(8).default('ochat-refresh-secret-dev-key-change-me'),
+  GOOGLE_CLIENT_ID: z.string().default(''),
 })
 
 export const env = envSchema.parse(process.env)
 
 export const corsOrigins = env.CORS_ORIGINS.split(',')
   .map((origin) => origin.trim())
+  .filter(Boolean)
+
+export const googleClientIds = env.GOOGLE_CLIENT_ID.split(',')
+  .map((id) => id.trim())
   .filter(Boolean)

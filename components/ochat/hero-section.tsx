@@ -1,3 +1,4 @@
+import { GetStartedButton } from './auth-dialog-provider'
 import { CtaButton } from './cta-button'
 import { HeroCollage } from './hero-collage'
 import { Reveal } from './reveal'
@@ -33,7 +34,7 @@ export function HeroSection() {
 
           <Reveal delay={0.3}>
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-              <CtaButton href="/dashboard">Get Started</CtaButton>
+              <GetStartedButton />
               <CtaButton href="#features" variant="secondary">
                 Explore OChat
               </CtaButton>

@@ -5,7 +5,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 export const ctaButtonVariants = cva(
-  'inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold tracking-wide transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring active:translate-y-0 motion-reduce:transform-none sm:px-6 sm:py-3 sm:text-sm',
+  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold tracking-wide transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring active:translate-y-0 motion-reduce:transform-none sm:px-6 sm:py-3 sm:text-sm',
   {
     variants: {
       variant: {
@@ -21,14 +21,23 @@ export const ctaButtonVariants = cva(
 )
 
 type CtaButtonProps = VariantProps<typeof ctaButtonVariants> & {
-  href: string
+  href?: string
+  onClick?: () => void
   children: ReactNode
   className?: string
 }
 
-export function CtaButton({ href, children, variant, className }: CtaButtonProps) {
+export function CtaButton({ href, onClick, children, variant, className }: CtaButtonProps) {
+  if (onClick && !href) {
+    return (
+      <button type="button" onClick={onClick} className={cn(ctaButtonVariants({ variant }), className)}>
+        {children}
+      </button>
+    )
+  }
+
   return (
-    <Link href={href} className={cn(ctaButtonVariants({ variant }), className)}>
+    <Link href={href ?? '/dashboard'} className={cn(ctaButtonVariants({ variant }), className)}>
       {children}
     </Link>
   )
