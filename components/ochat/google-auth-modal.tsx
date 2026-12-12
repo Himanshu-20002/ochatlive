@@ -2,7 +2,6 @@
 
 import { Coins, ShieldCheck, Sparkles, X } from 'lucide-react'
 import Image from 'next/image'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import Script from 'next/script'
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
@@ -220,20 +219,6 @@ export function GoogleAuthPanel({ onClose, initialMode = 'signup' }: GoogleAuthP
             )}
 
             {loading && <p className="text-xs font-semibold text-ink-soft">Signing you in securely...</p>}
-
-            <div className="mt-1 flex w-full items-center gap-3 text-[11px] text-ink-soft">
-              <span className="h-px flex-1 bg-line" />
-              <span>or</span>
-              <span className="h-px flex-1 bg-line" />
-            </div>
-
-            <Link
-              href="/dashboard"
-              onClick={() => onClose?.()}
-              className="w-full rounded-full border border-line bg-canvas py-2.5 text-center text-xs font-bold text-ink transition-colors hover:bg-line/50"
-            >
-              Continue as Guest
-            </Link>
           </div>
         </>
       ) : (

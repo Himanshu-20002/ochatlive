@@ -33,31 +33,41 @@ export function useDashboardSession() {
 
 export function DashboardSessionProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
-  const [user, setUser] = useState<OChatUserProfile | null>(() => getCachedSession()?.user ?? null)
-  const [wallet, setWallet] = useState<OChatWallet | null>(() => getCachedSession()?.wallet ?? null)
-  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredAuthToken()))
+  const [user, setUser] = useState<OChatUserProfile | null>(null)
+  const [wallet, setWallet] = useState<OChatWallet | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
 
   const refreshSession = useCallback(async () => {
     const token = getStoredAuthToken()
     if (!token) {
+      clearStoredAuthToken()
       setUser(null)
       setWallet(null)
       setIsLoading(false)
+      router.replace('/signup')
       return
     }
+
+    const cached = getCachedSession()
+    if (cached?.user?.isAdultVerified) {
+      setUser(cached.user)
+      setWallet(cached.wallet)
+    }
+
     try {
       const live = await fetchCurrentUser()
-      if (live) {
+      if (live?.user && live.user.isAdultVerified) {
         setUser(live.user)
         setWallet(live.wallet)
       } else {
         setUser(null)
         setWallet(null)
+        router.replace('/signup')
       }
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [router])
 
   useEffect(() => {
     void refreshSession()
@@ -76,15 +86,26 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
     clearStoredAuthToken()
     setUser(null)
     setWallet(null)
-    router.push('/')
+    router.replace('/')
   }, [router])
+
+  if (!user) {
+    return (
+      <div className="flex min-h-dvh flex-1 flex-col items-center justify-center gap-2 bg-canvas px-6 text-center">
+        <span className="size-6 animate-spin rounded-full border-2 border-lavender border-t-transparent" />
+        <p className="text-xs font-semibold text-ink-soft">
+          {isLoading ? 'Verifying your OChat session...' : 'Redirecting to sign in...'}
+        </p>
+      </div>
+    )
+  }
 
   return (
     <DashboardSessionContext.Provider
       value={{
         user,
         wallet,
-        isGuest: !user,
+        isGuest: false,
         isLoading,
         refreshSession,
         saveProfile,
