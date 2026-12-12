@@ -25,7 +25,15 @@ export type AuthResponse = {
 }
 
 const TOKEN_STORAGE_KEY = 'ochat_access_token'
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+
+function resolveApiBaseUrl(): string {
+  const raw = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').trim().replace(/\/+$/, '')
+  if (!raw) return 'http://localhost:4000'
+  if (/^https?:\/\//i.test(raw)) return raw
+  return `https://${raw}`
+}
+
+const API_BASE_URL = resolveApiBaseUrl()
 
 export function getStoredAuthToken(): string | null {
   if (typeof window === 'undefined') return null
@@ -49,9 +57,9 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<AuthResp
     body: JSON.stringify({ idToken }),
   })
 
-  const data = await res.json()
+  const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    throw new Error(data.error ?? 'Google sign-in failed')
+    throw new Error(data.message ?? data.error ?? 'Google sign-in failed')
   }
 
   setStoredAuthToken(data.accessToken)
@@ -75,9 +83,9 @@ export async function completeOnboarding(payload: {
     body: JSON.stringify(payload),
   })
 
-  const data = await res.json()
+  const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    throw new Error(data.error ?? 'Onboarding failed')
+    throw new Error(data.message ?? data.error ?? 'Onboarding failed')
   }
   return data
 }

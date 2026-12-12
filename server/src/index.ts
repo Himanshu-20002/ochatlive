@@ -5,6 +5,7 @@ import rateLimit from '@fastify/rate-limit'
 import Fastify from 'fastify'
 
 import { corsOrigins, env } from './config/env'
+import { prisma } from './db/prisma'
 import { authRoutes } from './modules/auth/auth.routes'
 import { economyRoutes } from './modules/economy/economy.routes'
 import { healthRoutes } from './modules/health/health.routes'
@@ -13,10 +14,21 @@ import { attachSockets } from './sockets'
 
 async function bootstrap() {
   const app = Fastify({
-    logger: env.NODE_ENV === 'development',
+    logger: true,
+    ignoreTrailingSlash: true,
   })
 
-  await app.register(helmet)
+  try {
+    await prisma.$connect()
+    console.log('[mongodb] connected successfully')
+  } catch (err) {
+    console.error('[mongodb] connection failed:', err)
+    throw err
+  }
+
+  await app.register(helmet, {
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
   await app.register(cors, {
     origin: corsOrigins,
     credentials: true,
@@ -29,6 +41,14 @@ async function bootstrap() {
     secret: env.JWT_SECRET,
   })
 
+  app.setNotFoundHandler((request, reply) => {
+    request.log.warn({ method: request.method, url: request.url }, '[server] route not found')
+    return reply.code(404).send({
+      error: 'Not Found',
+      message: `Route ${request.method} ${request.url} not found`,
+    })
+  })
+
   await app.register(healthRoutes)
   await app.register(authRoutes)
   await app.register(roomsRoutes)
@@ -37,6 +57,7 @@ async function bootstrap() {
   attachSockets(app.server)
 
   const shutdown = async () => {
+    await prisma.$disconnect()
     await app.close()
     process.exit(0)
   }

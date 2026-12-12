@@ -58,7 +58,8 @@ export async function authRoutes(app: FastifyInstance) {
         audience: googleClientIds,
       })
       payload = ticket.getPayload()
-    } catch {
+    } catch (err) {
+      request.log.warn({ err }, '[auth/google] token verification failed')
       return reply.code(401).send({ error: 'Invalid or expired Google token' })
     }
 
@@ -106,6 +107,7 @@ export async function authRoutes(app: FastifyInstance) {
         },
         include: { wallet: true },
       })
+      console.log(`[mongodb] created Google user numericId=${user.numericId} email=${email ?? 'none'}`)
     } else if (!user.googleId) {
       user = await prisma.user.update({
         where: { id: user.id },
@@ -115,6 +117,9 @@ export async function authRoutes(app: FastifyInstance) {
         },
         include: { wallet: true },
       })
+      console.log(`[mongodb] linked Google account to existing user numericId=${user.numericId}`)
+    } else {
+      console.log(`[mongodb] signed in existing Google user numericId=${user.numericId}`)
     }
 
     const accessToken = app.jwt.sign({ sub: user.id, role: 'USER' }, { expiresIn: '7d' })
