@@ -7,11 +7,8 @@ const placeholderPages: Record<string, string> = {
   contact: 'Contact',
   help: 'Help Centre',
   report: 'Report an Issue',
-  privacy: 'Privacy Policy',
-  terms: 'Terms & Conditions',
   'community-guidelines': 'Community Guidelines',
   login: 'Log In',
-  signup: 'Get Started',
 }
 
 type PlaceholderPageProps = {
