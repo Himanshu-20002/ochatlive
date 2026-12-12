@@ -20,7 +20,7 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
         aria-label={`Take seat ${seat.seatNumber}`}
         className="group flex flex-col items-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
       >
-        <span className="relative grid size-13 place-items-center rounded-2xl border border-dashed border-white/25 bg-white/8 text-surface/55 backdrop-blur-xs transition-all group-hover:border-amber-300/60 group-hover:bg-white/15 group-hover:text-amber-200 group-active:scale-95">
+        <span className="relative grid h-[72px] w-[58px] place-items-center rounded-2xl border border-dashed border-white/25 bg-white/8 text-surface/55 backdrop-blur-xs transition-all group-hover:border-amber-300/60 group-hover:bg-white/15 group-hover:text-amber-200 group-active:scale-95 sm:h-[78px] sm:w-[64px]">
           <Plus className="size-4 transition-transform group-hover:scale-110" />
         </span>
         <span className="text-[9px] font-medium text-surface/50">{seat.seatNumber}</span>
@@ -38,7 +38,7 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
       aria-label={`${occupant.name} on ${isGirl ? 'pink' : 'purple'} throne`}
       className="group flex flex-col items-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
     >
-      <div className="relative flex size-14 items-center justify-center">
+      <div className="relative flex h-[76px] w-[62px] items-center justify-center sm:h-[82px] sm:w-[68px]">
         {/* Subtle spotlight / speaking glow behind throne */}
         <span
           aria-hidden="true"
@@ -56,14 +56,14 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
           fill
           loading="eager"
           decoding="sync"
-          sizes="56px"
+          sizes="68px"
           className="pointer-events-none object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition-transform duration-200 group-hover:scale-105"
         />
 
         {/* Player portrait nestled cleanly inside the throne backrest */}
         <span
           className={cn(
-            'relative z-10 -mt-1 block size-7.5 overflow-hidden rounded-full ring-[1.5px] shadow-card transition-transform duration-200 group-hover:scale-105',
+            'relative z-10 -mt-2 block size-9 overflow-hidden rounded-full ring-[1.5px] shadow-card transition-transform duration-200 group-hover:scale-105 sm:size-10',
             occupant.isSpeaking
               ? isGirl
                 ? 'ring-pink-300 shadow-[0_0_10px_rgba(244,114,182,0.9)]'
@@ -71,14 +71,10 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
               : 'ring-white/90',
           )}
         >
-          <Image
+          <img
             src={occupant.avatar}
             alt={occupant.name}
-            fill
-            loading="eager"
-            decoding="sync"
-            sizes="30px"
-            className="object-cover"
+            className="h-full w-full object-cover"
           />
         </span>
 

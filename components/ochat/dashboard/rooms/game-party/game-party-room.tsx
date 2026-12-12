@@ -183,8 +183,8 @@ export function GamePartyRoom() {
       )}
 
       {/* 20-Seat Royal Throne Grid (5 Columns x 4 Rows, no separate host seat) */}
-      <section aria-label="20 party seats" className="relative z-10 px-2.5 pt-1">
-        <div className="grid grid-cols-5 gap-x-1 gap-y-2">
+      <section aria-label="20 party seats" className="relative z-10 px-2 pt-1">
+        <div className="grid grid-cols-5 gap-x-1 gap-y-1.5">
           {partySeats.map((seat) => (
             <ThroneSeat key={seat.id} seat={seat} onSelect={handleSeatClick} />
           ))}
