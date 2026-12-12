@@ -415,7 +415,9 @@ export function DashboardProfile() {
             <h2 id="connections-heading" className="text-base font-extrabold tracking-tight text-ink">
               Connections
             </h2>
-            <span className="text-xs font-semibold text-ink-soft">({profileConnections.length}/9)</span>
+            <span className="text-xs font-semibold text-ink-soft">
+              ({isNewUser ? 0 : profileConnections.length}/9)
+            </span>
             <HelpCircle className="size-3.5 text-ink-soft" aria-hidden="true" />
           </div>
           <Link
@@ -427,7 +429,12 @@ export function DashboardProfile() {
           </Link>
         </div>
 
-        <ul className="mt-3 grid grid-cols-3 gap-2.5">
+        {isNewUser ? (
+          <div className="mt-3 rounded-2xl border border-dashed border-line bg-canvas px-4 py-5 text-center text-xs text-ink-soft">
+            No connections yet — meet people in live rooms to add your first Friend, Bro/Sis, or Lover!
+          </div>
+        ) : (
+          <ul className="mt-3 grid grid-cols-3 gap-2.5">
           {profileConnections.map((conn) => (
             <li key={conn.id}>
               <Link
@@ -474,6 +481,7 @@ export function DashboardProfile() {
             </li>
           ))}
         </ul>
+        )}
       </section>
 
       {/* Gift Showcase */}
@@ -485,10 +493,17 @@ export function DashboardProfile() {
           <h2 id="gift-wall-heading" className="text-base font-bold tracking-tight text-ink">
             Gift Showcase
           </h2>
-          <span className="text-[11px] font-semibold text-plum-text">88 received</span>
+          <span className="text-[11px] font-semibold text-plum-text">
+            {isNewUser ? '0 received' : '88 received'}
+          </span>
         </div>
 
-        <ul className="mt-3 grid grid-cols-4 gap-2">
+        {isNewUser ? (
+          <div className="mt-3 rounded-2xl border border-dashed border-line bg-canvas px-4 py-5 text-center text-xs text-ink-soft">
+            No gifts received yet — join a live room or stage to collect gifts!
+          </div>
+        ) : (
+          <ul className="mt-3 grid grid-cols-4 gap-2">
           {profileReceivedGifts.map((gift) => (
             <li
               key={gift.id}
@@ -504,6 +519,7 @@ export function DashboardProfile() {
             </li>
           ))}
         </ul>
+        )}
       </section>
 
       {/* Introduction & Interests Card */}

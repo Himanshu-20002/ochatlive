@@ -59,7 +59,11 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
       if (live?.user && live.user.isAdultVerified) {
         setUser(live.user)
         setWallet(live.wallet)
-      } else {
+      } else if (!getStoredAuthToken()) {
+        setUser(null)
+        setWallet(null)
+        router.replace('/signup')
+      } else if (live?.user && !live.user.isAdultVerified) {
         setUser(null)
         setWallet(null)
         router.replace('/signup')
