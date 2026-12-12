@@ -35,13 +35,12 @@ export function GamePartyRoom() {
   const { user } = useDashboardSession()
   const currentUserName = user?.name ?? 'Amara'
   const currentUserAvatar = user?.avatarUrl || '/images/stories/amara.jpg'
-  const currentUserSeatGender: SeatGender = user?.gender === 'BOY' ? 'boy' : 'girl'
+  const currentUserSeatGender: SeatGender = user?.gender === 'GIRL' ? 'girl' : 'boy'
   const [partySeats, setPartySeats] = useState<PartySeat[]>(initialPartySeats)
   const [isMicOn, setIsMicOn] = useState(false)
   const [messages, setMessages] = useState<RoomChatMessage[]>(initialRoomChatMessages)
   const [chatInput, setChatInput] = useState('')
-  const [activeSheet, setActiveSheet] = useState<'none' | 'games' | 'gifts' | 'pick-throne'>('none')
-  const [pendingSeatId, setPendingSeatId] = useState<string | null>(null)
+  const [activeSheet, setActiveSheet] = useState<'none' | 'games' | 'gifts'>('none')
   const [activeGameId, setActiveGameId] = useState(roomMiniGames[0].id)
   const [toastText, setToastText] = useState<string | null>(null)
   const [reactionBursts, setReactionBursts] = useState<number[]>([])
@@ -73,35 +72,27 @@ export function GamePartyRoom() {
     }
 
     if (!seat.occupant) {
-      setPendingSeatId(seat.id)
-      setActiveSheet('pick-throne')
+      setPartySeats((prev) =>
+        prev.map((s) => {
+          const cleared = s.occupant?.isCurrentUser ? { ...s, occupant: undefined } : s
+          if (cleared.id !== seat.id) return cleared
+          return {
+            ...cleared,
+            occupant: {
+              name: currentUserName,
+              avatar: currentUserAvatar,
+              gender: currentUserSeatGender,
+              isSpeaking: isMicOn,
+              isMuted: !isMicOn,
+              isCurrentUser: true,
+            },
+          }
+        }),
+      )
+      showToast(`Seated on ${currentUserSeatGender === 'boy' ? 'Purple' : 'Pink'} Royal Throne!`)
     } else {
       showToast(`${seat.occupant.name} is on Seat ${seat.seatNumber}`)
     }
-  }
-
-  const handleConfirmThrone = (gender: SeatGender) => {
-    if (!pendingSeatId) return
-    setPartySeats((prev) =>
-      prev.map((seat) => {
-        const cleared = seat.occupant?.isCurrentUser ? { ...seat, occupant: undefined } : seat
-        if (cleared.id !== pendingSeatId) return cleared
-        return {
-          ...cleared,
-          occupant: {
-            name: currentUserName,
-            avatar: currentUserAvatar,
-            gender,
-            isSpeaking: isMicOn,
-            isMuted: !isMicOn,
-            isCurrentUser: true,
-          },
-        }
-      }),
-    )
-    setActiveSheet('none')
-    setPendingSeatId(null)
-    showToast(`Seated on ${gender === 'boy' ? 'Purple' : 'Pink'} Royal Throne!`)
   }
 
   const handleSendMessage = (event: FormEvent<HTMLFormElement>) => {
@@ -327,54 +318,6 @@ export function GamePartyRoom() {
           </button>
         </div>
       </footer>
-
-      {/* Bottom Sheet: Pick Purple (Boy) or Pink (Girl) Throne */}
-      {activeSheet === 'pick-throne' && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Choose your throne"
-          className="absolute inset-0 z-40 flex items-end bg-night-deep/65 backdrop-blur-xs"
-          onClick={() => setActiveSheet('none')}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-[26px] border-t border-white/20 bg-[#25153D] p-5 pb-8 text-surface shadow-phone"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold">Choose Your Royal Throne</h2>
-              <button
-                type="button"
-                onClick={() => setActiveSheet('none')}
-                aria-label="Close"
-                className="grid size-8 place-items-center rounded-full bg-white/10 text-surface/80"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-            <p className="mt-1 text-xs text-surface/70">Purple throne for boys, pink throne for girls.</p>
-
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => handleConfirmThrone('boy')}
-                className="flex flex-col items-center gap-2 rounded-2xl border border-purple-400/40 bg-purple-500/20 p-4 transition-transform active:scale-95"
-              >
-                <span className="text-xs font-extrabold text-purple-200">Purple Throne</span>
-                <span className="text-[11px] text-surface/75">Boys Seat</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleConfirmThrone('girl')}
-                className="flex flex-col items-center gap-2 rounded-2xl border border-pink-400/40 bg-pink-500/20 p-4 transition-transform active:scale-95"
-              >
-                <span className="text-xs font-extrabold text-pink-200">Pink Throne</span>
-                <span className="text-[11px] text-surface/75">Girls Seat</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Bottom Sheet: Mini Games Picker */}
       {activeSheet === 'games' && (
