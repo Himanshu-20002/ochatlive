@@ -101,6 +101,19 @@ export function DashboardProfile() {
   const displayBio = user?.bio?.trim() || (user ? 'Tap Edit profile to add your bio & vibe ✨' : profileIdentity.bio)
   const displayTier = user?.subscriptionTier ?? profileIdentity.vipTier
   const displayLevel = user?.level ?? 33
+  const isNewUser = Boolean(user?.isNewUser)
+
+  const liveSocialStats = user
+    ? [
+        { label: 'Following', value: String(user.followingCount ?? 0), hasDot: false },
+        { label: 'Followers', value: String(user.followersCount ?? 0), hasDot: false },
+        {
+          label: 'Visitors',
+          value: String(user.visitorsCount ?? 0),
+          hasDot: (user.visitorsCount ?? 0) > 0,
+        },
+      ]
+    : profileSocialStats
 
   const liveWallet: ProfileWalletItem[] = [
     {
@@ -292,6 +305,11 @@ export function DashboardProfile() {
             <span className="inline-flex items-center rounded-full bg-blush/55 px-2.5 py-0.5 text-[11px] font-bold text-plum-text">
               {displayGenderSymbol} {displayAge}
             </span>
+            {isNewUser && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-linear-to-r from-emerald-500 to-teal-500 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-white uppercase shadow-xs">
+                ✨ NEW
+              </span>
+            )}
           </div>
 
           <div className="mt-1 flex items-center gap-2">
@@ -356,7 +374,7 @@ export function DashboardProfile() {
 
       {/* Social Stats Card (Following | Followers | Visitors) */}
       <dl className="mx-3.5 mt-3 grid grid-cols-3 divide-x divide-line rounded-[22px] border border-line bg-surface py-3.5 text-center shadow-card">
-        {profileSocialStats.map((stat) => (
+        {liveSocialStats.map((stat) => (
           <div key={stat.label} className="flex flex-col items-center gap-0.5 px-2">
             <dd className="relative inline-flex items-center text-lg font-extrabold tracking-tight text-ink">
               {stat.value}

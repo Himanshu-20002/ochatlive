@@ -11,6 +11,11 @@ export type OChatUserProfile = {
   isAdultVerified: boolean
   level: number
   xp: number
+  followingCount?: number
+  followersCount?: number
+  visitorsCount?: number
+  createdAt?: string
+  isNewUser?: boolean
 }
 
 export type OChatWallet = {

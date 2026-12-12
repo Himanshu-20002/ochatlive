@@ -23,6 +23,8 @@ const profileUpdateSchema = z.object({
   gender: z.enum(['BOY', 'GIRL', 'OTHER']).optional(),
 })
 
+const NEW_USER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+
 function serializeUser(user: {
   id: string
   numericId: number
@@ -36,7 +38,13 @@ function serializeUser(user: {
   isAdultVerified: boolean
   level: number
   xp: number
+  followingCount?: number
+  followersCount?: number
+  visitorsCount?: number
+  createdAt: Date
 }) {
+  const isNewUser = Date.now() - user.createdAt.getTime() < NEW_USER_WINDOW_MS
+
   return {
     id: user.id,
     numericId: user.numericId,
@@ -50,6 +58,11 @@ function serializeUser(user: {
     isAdultVerified: user.isAdultVerified,
     level: user.level,
     xp: user.xp,
+    followingCount: user.followingCount ?? 0,
+    followersCount: user.followersCount ?? 0,
+    visitorsCount: user.visitorsCount ?? 0,
+    createdAt: user.createdAt.toISOString(),
+    isNewUser,
   }
 }
 
