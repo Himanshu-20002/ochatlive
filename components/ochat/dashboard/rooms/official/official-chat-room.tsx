@@ -30,6 +30,7 @@ import {
   type OfficialSeat,
 } from '@/Data/official-chat-dummy-data'
 import { cn } from '@/lib/utils'
+import { useDashboardSession } from '../../dashboard-session-provider'
 import { PalaceSeat } from './palace-seat'
 
 const TWINKLE_STARS = [
@@ -61,6 +62,9 @@ const LOUNGE_ACTIVITIES = [
 
 export function OfficialChatRoom() {
   const router = useRouter()
+  const { user } = useDashboardSession()
+  const currentUserName = user?.name ?? 'Amara'
+  const currentUserAvatar = user?.avatarUrl || '/images/stories/amara.jpg'
   const [seats, setSeats] = useState<OfficialSeat[]>(initialOfficialSeats)
   const [isMicOn, setIsMicOn] = useState(false)
   const [isAudioOn, setIsAudioOn] = useState(true)
@@ -125,8 +129,8 @@ export function OfficialChatRoom() {
         return {
           ...cleared,
           occupant: {
-            name: 'Amara',
-            avatar: '/images/stories/amara.jpg',
+            name: currentUserName,
+            avatar: currentUserAvatar,
             isSpeaking: isMicOn,
             isMuted: !isMicOn,
             isCurrentUser: true,
@@ -169,7 +173,7 @@ export function OfficialChatRoom() {
       ...prev,
       {
         id: `oc-${Date.now()}`,
-        sender: 'Amara',
+        sender: currentUserName,
         text: trimmed,
         badge: isUserSeated ? 'STAGE' : undefined,
       },
@@ -182,7 +186,7 @@ export function OfficialChatRoom() {
       ...prev,
       {
         id: `oc-chip-${Date.now()}`,
-        sender: 'Amara',
+        sender: currentUserName,
         text: chip,
         badge: isUserSeated ? 'STAGE' : undefined,
       },
@@ -195,7 +199,7 @@ export function OfficialChatRoom() {
       ...prev,
       {
         id: `oc-gift-${Date.now()}`,
-        sender: 'Amara',
+        sender: currentUserName,
         text: `sent ${gift.icon} ${gift.name} (${gift.coins} coins) to the palace stage!`,
         isSystem: true,
       },

@@ -17,6 +17,42 @@ const onboardingSchema = z.object({
   name: z.string().min(2).max(40).optional(),
 })
 
+const profileUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(40).optional(),
+  bio: z.string().trim().max(160).optional(),
+  gender: z.enum(['BOY', 'GIRL', 'OTHER']).optional(),
+})
+
+function serializeUser(user: {
+  id: string
+  numericId: number
+  name: string
+  email: string | null
+  avatarUrl: string | null
+  age: number | null
+  gender: string
+  bio: string | null
+  subscriptionTier: string
+  isAdultVerified: boolean
+  level: number
+  xp: number
+}) {
+  return {
+    id: user.id,
+    numericId: user.numericId,
+    name: user.name,
+    email: user.email,
+    avatarUrl: user.avatarUrl,
+    age: user.age,
+    gender: user.gender,
+    bio: user.bio,
+    subscriptionTier: user.subscriptionTier,
+    isAdultVerified: user.isAdultVerified,
+    level: user.level,
+    xp: user.xp,
+  }
+}
+
 const registerSchema = z.object({
   name: z.string().min(2).max(40),
   age: z.number().int().min(18, 'OChat is strictly for users 18 and above'),
@@ -125,18 +161,7 @@ export async function authRoutes(app: FastifyInstance) {
     const accessToken = app.jwt.sign({ sub: user.id, role: 'USER' }, { expiresIn: '7d' })
 
     return reply.code(200).send({
-      user: {
-        id: user.id,
-        numericId: user.numericId,
-        name: user.name,
-        email: user.email,
-        avatarUrl: user.avatarUrl,
-        age: user.age,
-        gender: user.gender,
-        isAdultVerified: user.isAdultVerified,
-        level: user.level,
-        xp: user.xp,
-      },
+      user: serializeUser(user),
       wallet: user.wallet,
       needsOnboarding: !user.isAdultVerified,
       accessToken,
@@ -172,18 +197,7 @@ export async function authRoutes(app: FastifyInstance) {
     })
 
     return reply.send({
-      user: {
-        id: updated.id,
-        numericId: updated.numericId,
-        name: updated.name,
-        email: updated.email,
-        avatarUrl: updated.avatarUrl,
-        age: updated.age,
-        gender: updated.gender,
-        isAdultVerified: updated.isAdultVerified,
-        level: updated.level,
-        xp: updated.xp,
-      },
+      user: serializeUser(updated),
       wallet: updated.wallet,
       needsOnboarding: false,
     })
@@ -207,7 +221,38 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.code(404).send({ error: 'User not found' })
     }
 
-    return reply.send({ user, wallet: user.wallet })
+    return reply.send({ user: serializeUser(user), wallet: user.wallet })
+  })
+
+  // Update Authenticated User Profile
+  app.patch('/api/v1/auth/profile', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const parsed = profileUpdateSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Validation failed',
+        details: parsed.error.flatten().fieldErrors,
+      })
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: decoded.sub },
+      data: {
+        ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+        ...(parsed.data.bio !== undefined ? { bio: parsed.data.bio } : {}),
+        ...(parsed.data.gender !== undefined ? { gender: parsed.data.gender } : {}),
+      },
+      include: { wallet: true },
+    })
+
+    console.log(`[mongodb] updated profile numericId=${updated.numericId}`)
+    return reply.send({ user: serializeUser(updated), wallet: updated.wallet })
   })
 
   // 18+ Registration + 50 Free Gold Coins Welcome Bonus

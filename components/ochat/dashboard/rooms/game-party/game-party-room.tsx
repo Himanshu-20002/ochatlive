@@ -28,9 +28,14 @@ import {
   type SeatGender,
 } from '@/Data/game-party-dummy-data'
 import { cn } from '@/lib/utils'
+import { useDashboardSession } from '../../dashboard-session-provider'
 import { ThroneSeat } from './throne-seat'
 
 export function GamePartyRoom() {
+  const { user } = useDashboardSession()
+  const currentUserName = user?.name ?? 'Amara'
+  const currentUserAvatar = user?.avatarUrl || '/images/stories/amara.jpg'
+  const currentUserSeatGender: SeatGender = user?.gender === 'BOY' ? 'boy' : 'girl'
   const [partySeats, setPartySeats] = useState<PartySeat[]>(initialPartySeats)
   const [isMicOn, setIsMicOn] = useState(false)
   const [messages, setMessages] = useState<RoomChatMessage[]>(initialRoomChatMessages)
@@ -84,8 +89,8 @@ export function GamePartyRoom() {
         return {
           ...cleared,
           occupant: {
-            name: 'Amara',
-            avatar: '/images/stories/amara.jpg',
+            name: currentUserName,
+            avatar: currentUserAvatar,
             gender,
             isSpeaking: isMicOn,
             isMuted: !isMicOn,
@@ -105,7 +110,7 @@ export function GamePartyRoom() {
     if (!trimmed) return
     setMessages((prev) => [
       ...prev.slice(-24),
-      { id: `msg-${Date.now()}`, author: 'Amara', text: trimmed, gender: 'girl' },
+      { id: `msg-${Date.now()}`, author: currentUserName, text: trimmed, gender: currentUserSeatGender },
     ])
     setChatInput('')
   }
@@ -116,7 +121,7 @@ export function GamePartyRoom() {
       ...prev.slice(-24),
       {
         id: `gift-${Date.now()}`,
-        author: 'Amara',
+        author: currentUserName,
         text: `sent ${gift.emoji} ${gift.name} to the stage!`,
         isSystem: true,
       },

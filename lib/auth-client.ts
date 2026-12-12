@@ -6,6 +6,8 @@ export type OChatUserProfile = {
   avatarUrl?: string | null
   age?: number | null
   gender: 'BOY' | 'GIRL' | 'OTHER'
+  bio?: string | null
+  subscriptionTier?: string
   isAdultVerified: boolean
   level: number
   xp: number
@@ -25,6 +27,7 @@ export type AuthResponse = {
 }
 
 const TOKEN_STORAGE_KEY = 'ochat_access_token'
+const SESSION_STORAGE_KEY = 'ochat_session_cache'
 
 function resolveApiBaseUrl(): string {
   const raw = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').trim().replace(/\/+$/, '')
@@ -45,9 +48,29 @@ export function setStoredAuthToken(token: string) {
   window.localStorage.setItem(TOKEN_STORAGE_KEY, token)
 }
 
+export function getCachedSession(): { user: OChatUserProfile; wallet: OChatWallet | null } | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as { user: OChatUserProfile; wallet: OChatWallet | null }) : null
+  } catch {
+    return null
+  }
+}
+
+export function setCachedSession(session: { user: OChatUserProfile; wallet: OChatWallet | null }) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function clearStoredAuthToken() {
   if (typeof window === 'undefined') return
   window.localStorage.removeItem(TOKEN_STORAGE_KEY)
+  window.localStorage.removeItem(SESSION_STORAGE_KEY)
 }
 
 export async function signInWithGoogleIdToken(idToken: string): Promise<AuthResponse> {
@@ -63,6 +86,7 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<AuthResp
   }
 
   setStoredAuthToken(data.accessToken)
+  setCachedSession({ user: data.user, wallet: data.wallet ?? null })
   return data
 }
 
@@ -87,6 +111,34 @@ export async function completeOnboarding(payload: {
   if (!res.ok) {
     throw new Error(data.message ?? data.error ?? 'Onboarding failed')
   }
+
+  setCachedSession({ user: data.user, wallet: data.wallet ?? null })
+  return data
+}
+
+export async function updateUserProfile(payload: {
+  name?: string
+  bio?: string
+  gender?: 'BOY' | 'GIRL' | 'OTHER'
+}): Promise<{ user: OChatUserProfile; wallet: OChatWallet | null }> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to edit your profile')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/auth/profile`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  })
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Could not update profile')
+  }
+
+  setCachedSession({ user: data.user, wallet: data.wallet ?? null })
   return data
 }
 
@@ -97,6 +149,13 @@ export async function fetchCurrentUser(): Promise<{ user: OChatUserProfile; wall
   const res = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
     headers: { Authorization: `Bearer ${token}` },
   })
+  if (res.status === 401 || res.status === 404) {
+    clearStoredAuthToken()
+    return null
+  }
   if (!res.ok) return null
-  return res.json()
+
+  const data = await res.json()
+  setCachedSession({ user: data.user, wallet: data.wallet ?? null })
+  return data
 }

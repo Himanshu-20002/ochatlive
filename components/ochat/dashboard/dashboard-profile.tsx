@@ -23,11 +23,12 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 
 import { profileInterests } from '@/Data/dashboard-data'
 import {
@@ -42,6 +43,7 @@ import {
   type ProfileWalletItem,
 } from '@/Data/profile-dummy-data'
 import { cn } from '@/lib/utils'
+import { useDashboardSession } from './dashboard-session-provider'
 
 type SettingsItem = {
   label: string
@@ -80,9 +82,46 @@ function QuickActionIcon({ icon }: { icon: ProfileQuickAction['icon'] }) {
 }
 
 export function DashboardProfile() {
+  const { user, wallet, isGuest, saveProfile, logout } = useDashboardSession()
   const [copiedId, setCopiedId] = useState(false)
   const [isPlayingVoice, setIsPlayingVoice] = useState(false)
   const [voiceSecondsLeft, setVoiceSecondsLeft] = useState(profileIdentity.voiceBioSeconds)
+  const [isEditOpen, setIsEditOpen] = useState(false)
+  const [editName, setEditName] = useState('')
+  const [editBio, setEditBio] = useState('')
+  const [editGender, setEditGender] = useState<'BOY' | 'GIRL' | 'OTHER'>('OTHER')
+  const [editSaving, setEditSaving] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
+
+  const displayName = user?.name ?? profileIdentity.name
+  const displayId = user ? String(user.numericId) : profileIdentity.userId
+  const displayAvatar = user?.avatarUrl || profileIdentity.avatar
+  const displayAge = user?.age ?? profileIdentity.age
+  const displayGenderSymbol = user?.gender === 'BOY' ? '♂' : user?.gender === 'GIRL' ? '♀' : '✦'
+  const displayBio = user?.bio?.trim() || (user ? 'Tap Edit profile to add your bio & vibe ✨' : profileIdentity.bio)
+  const displayTier = user?.subscriptionTier ?? profileIdentity.vipTier
+  const displayLevel = user?.level ?? 33
+
+  const liveWallet: ProfileWalletItem[] = [
+    {
+      id: 'coins',
+      label: 'Gold Coins',
+      amount: wallet ? String(wallet.purchasedGoldCoins + wallet.earnedGoldCoins) : profileWallet[0].amount,
+      accent: 'gold-coin',
+    },
+    {
+      id: 'crown',
+      label: 'Crowns',
+      amount: wallet ? String(wallet.crowns) : profileWallet[1].amount,
+      accent: 'crown',
+    },
+    {
+      id: 'exp',
+      label: 'EXP',
+      amount: user ? String(user.xp) : profileWallet[2].amount,
+      accent: 'exp',
+    },
+  ]
 
   useEffect(() => {
     if (!isPlayingVoice) return
@@ -100,10 +139,36 @@ export function DashboardProfile() {
 
   const handleCopyId = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(profileIdentity.userId).catch(() => {})
+      navigator.clipboard.writeText(displayId).catch(() => {})
     }
     setCopiedId(true)
     window.setTimeout(() => setCopiedId(false), 1800)
+  }
+
+  const openEditModal = () => {
+    setEditName(user?.name ?? '')
+    setEditBio(user?.bio ?? '')
+    setEditGender(user?.gender ?? 'OTHER')
+    setEditError(null)
+    setIsEditOpen(true)
+  }
+
+  const handleEditSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setEditSaving(true)
+    setEditError(null)
+    try {
+      await saveProfile({
+        name: editName.trim(),
+        bio: editBio.trim(),
+        gender: editGender,
+      })
+      setIsEditOpen(false)
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Failed to update profile')
+    } finally {
+      setEditSaving(false)
+    }
   }
 
   return (
@@ -129,7 +194,7 @@ export function DashboardProfile() {
         <section aria-label="Profile wallet and voice intro" className="relative flex h-52 flex-col justify-between">
           <div className="flex items-center justify-between gap-2 px-3.5 pt-[max(env(safe-area-inset-top),0.85rem)]">
             <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {profileWallet.map((item) => (
+              {liveWallet.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -199,13 +264,7 @@ export function DashboardProfile() {
           {/* Overlapping portrait avatar */}
           <div className="relative -mt-12">
             <span className="relative block size-20 overflow-hidden rounded-full ring-4 ring-surface shadow-card">
-              <Image
-                src={profileIdentity.avatar}
-                alt={profileIdentity.name}
-                fill
-                sizes="80px"
-                className="object-cover"
-              />
+              <img src={displayAvatar} alt={displayName} className="h-full w-full object-cover" />
             </span>
             <span
               aria-hidden="true"
@@ -227,16 +286,16 @@ export function DashboardProfile() {
         <div className="mt-3">
           <div className="flex flex-wrap items-center gap-2">
             <h1 id="profile-heading" className="font-serif text-2xl font-bold tracking-tight text-ink">
-              {profileIdentity.name}
+              {displayName}
             </h1>
             <BadgeCheck className="size-5 text-lavender" aria-label="Verified" />
             <span className="inline-flex items-center rounded-full bg-blush/55 px-2.5 py-0.5 text-[11px] font-bold text-plum-text">
-              ♀ {profileIdentity.age}
+              {displayGenderSymbol} {displayAge}
             </span>
           </div>
 
           <div className="mt-1 flex items-center gap-2">
-            <span className="text-xs font-medium text-ink-soft">ID: {profileIdentity.userId}</span>
+            <span className="text-xs font-medium text-ink-soft">ID: {displayId}</span>
             <button
               type="button"
               onClick={handleCopyId}
@@ -262,7 +321,7 @@ export function DashboardProfile() {
         <div className="mt-3.5 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-linear-to-r from-night-deep via-plum to-amber-600 px-3 py-1 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow-xs">
             <Crown className="size-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
-            ROYAL {profileIdentity.vipTier}
+            {displayTier}
           </span>
 
           {profileBadges.map((badge) => (
@@ -275,10 +334,24 @@ export function DashboardProfile() {
             >
               {badge.icon === 'star' && <Star className="size-3 fill-amber-200 text-amber-200" aria-hidden="true" />}
               {badge.icon === 'heart' && <Heart className="size-3 fill-surface text-surface" aria-hidden="true" />}
-              {badge.label}
+              {badge.id === 'lvl' ? `Lv. ${displayLevel}` : badge.label}
             </span>
           ))}
         </div>
+
+        {isGuest && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-lavender/30 bg-canvas px-3 py-2">
+            <span className="text-[11px] font-semibold text-ink-soft">
+              Browsing as Guest — sign in to save your profile &amp; 50 Gold Coins.
+            </span>
+            <Link
+              href="/signup"
+              className="shrink-0 rounded-full bg-lavender px-3 py-1 text-[11px] font-bold text-surface"
+            >
+              Sign in
+            </Link>
+          </div>
+        )}
       </section>
 
       {/* Social Stats Card (Following | Followers | Visitors) */}
@@ -425,7 +498,7 @@ export function DashboardProfile() {
           </h2>
           <ChevronRight className="size-4 text-ink-soft" aria-hidden="true" />
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-ink-soft">{profileIdentity.bio}</p>
+        <p className="mt-2 text-xs leading-relaxed text-ink-soft">{displayBio}</p>
 
         <ul className="mt-3 flex flex-wrap gap-1.5">
           {profileInterests.map((interest) => (
@@ -449,6 +522,7 @@ export function DashboardProfile() {
               <li key={item.label}>
                 <button
                   type="button"
+                  onClick={item.label === 'Edit profile' && !isGuest ? openEditModal : undefined}
                   className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
                 >
                   <Icon className="size-4 text-plum" aria-hidden="true" />
@@ -460,15 +534,117 @@ export function DashboardProfile() {
           })}
         </ul>
 
-        <Link
-          href="/"
-          className="mt-3 flex items-center justify-center gap-2 rounded-full border border-line bg-surface py-3 text-xs font-bold text-plum-text shadow-xs transition-colors hover:bg-cream/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <LogOut className="size-4" aria-hidden="true" />
-          Exit dashboard
-        </Link>
+        {isGuest ? (
+          <Link
+            href="/"
+            className="mt-3 flex items-center justify-center gap-2 rounded-full border border-line bg-surface py-3 text-xs font-bold text-plum-text shadow-xs transition-colors hover:bg-cream/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <LogOut className="size-4" aria-hidden="true" />
+            Exit dashboard
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={logout}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-full border border-rose-200 bg-surface py-3 text-xs font-bold text-rose-600 shadow-xs transition-colors hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <LogOut className="size-4" aria-hidden="true" />
+            Log out
+          </button>
+        )}
       </section>
       </div>
+
+      {/* Edit Profile Modal */}
+      {isEditOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Profile"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 backdrop-blur-xs sm:items-center sm:p-4 md:mx-auto md:max-w-md"
+          onClick={() => setIsEditOpen(false)}
+        >
+          <form
+            onSubmit={handleEditSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full rounded-t-3xl border border-line bg-surface p-5 shadow-lavender sm:rounded-3xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif text-xl font-semibold text-ink">Edit Profile</h2>
+              <button
+                type="button"
+                onClick={() => setIsEditOpen(false)}
+                aria-label="Close edit profile"
+                className="grid size-8 place-items-center rounded-full border border-line text-ink-soft hover:text-ink"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {editError && (
+              <p role="alert" className="mt-3 rounded-2xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                {editError}
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-xs font-bold text-ink">
+                Display Name
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={40}
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="rounded-2xl border border-line bg-canvas px-3.5 py-2 text-sm font-medium text-ink focus:border-lavender focus:outline-none"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 text-xs font-bold text-ink">
+                Bio
+                <textarea
+                  rows={3}
+                  maxLength={160}
+                  value={editBio}
+                  onChange={(e) => setEditBio(e.target.value)}
+                  placeholder="Tell people about your vibe..."
+                  className="resize-none rounded-2xl border border-line bg-canvas px-3.5 py-2 text-sm font-medium text-ink focus:border-lavender focus:outline-none"
+                />
+              </label>
+
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-bold text-ink">Gender</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['BOY', 'GIRL', 'OTHER'] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => setEditGender(option)}
+                      className={cn(
+                        'rounded-2xl border py-2 text-xs font-bold transition-colors',
+                        editGender === option
+                          ? 'border-lavender bg-lavender text-white'
+                          : 'border-line bg-canvas text-ink hover:bg-line/50',
+                      )}
+                    >
+                      {option === 'BOY' ? 'Boy' : option === 'GIRL' ? 'Girl' : 'Other'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={editSaving}
+              className="bg-brand-primary mt-5 w-full rounded-full py-2.5 text-sm font-bold text-white shadow-card transition-transform active:scale-[0.98] disabled:opacity-60"
+            >
+              {editSaving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   )
 }
