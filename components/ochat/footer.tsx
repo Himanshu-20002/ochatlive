@@ -19,7 +19,7 @@ export function Footer() {
       <div className="mx-auto grid max-w-[1280px] grid-cols-2 gap-8 px-4 py-12 sm:gap-12 sm:px-8 sm:py-16 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
         <div className="col-span-2 flex flex-col gap-4 sm:gap-6 lg:col-span-1">
           <Link href="/" className="flex w-fit items-center gap-2.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold sm:gap-3">
-            <Image src="/images/ochat-logo.png" alt="" width={48} height={48} className="size-10 rounded-xl sm:size-12" />
+            <Image src="/images/ochat-logo.png" alt="" width={48} height={48} className="size-10 object-contain sm:size-12" />
             <span className="font-serif text-2xl font-semibold sm:text-3xl">OChat</span>
           </Link>
           <p className="font-serif text-lg text-cream italic sm:text-xl">Chat • Call • Play • Date</p>

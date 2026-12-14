@@ -1,13 +1,14 @@
 'use client'
 
-import { Coins, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { Coins, Sparkles, X } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import Script from 'next/script'
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { completeOnboarding, signInWithGoogleIdToken } from '@/lib/auth-client'
+import { signInWithGoogleIdToken } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
+import { ImmersiveOnboarding } from './immersive-onboarding'
 
 type GoogleAccountsWindow = Window & {
   google?: {
@@ -42,8 +43,7 @@ export function GoogleAuthPanel({ onClose, initialMode = 'signup' }: GoogleAuthP
   const [errorText, setErrorText] = useState<string | null>(null)
 
   const [name, setName] = useState('')
-  const [age, setAge] = useState('21')
-  const [gender, setGender] = useState<'BOY' | 'GIRL' | 'OTHER'>('OTHER')
+  const [googleAvatarUrl, setGoogleAvatarUrl] = useState<string | null>(null)
 
   const handleGoogleCredential = useCallback(
     async (response: { credential?: string }) => {
@@ -56,6 +56,7 @@ export function GoogleAuthPanel({ onClose, initialMode = 'signup' }: GoogleAuthP
       try {
         const auth = await signInWithGoogleIdToken(response.credential)
         setName(auth.user.name)
+        setGoogleAvatarUrl(auth.user.avatarUrl ?? null)
         if (auth.needsOnboarding) {
           setStep('onboarding')
         } else {
@@ -91,30 +92,6 @@ export function GoogleAuthPanel({ onClose, initialMode = 'signup' }: GoogleAuthP
     })
   }, [gsiReady, step, mode, handleGoogleCredential])
 
-  const handleOnboardingSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    const parsedAge = Number(age)
-    if (!Number.isInteger(parsedAge) || parsedAge < 18) {
-      setErrorText('You must be at least 18 years old to join OChat.')
-      return
-    }
-    setLoading(true)
-    setErrorText(null)
-    try {
-      await completeOnboarding({
-        age: parsedAge,
-        gender,
-        name: name.trim() || undefined,
-      })
-      onClose?.()
-      router.push('/dashboard')
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not complete onboarding')
-    } finally {
-      setLoading(false)
-    }
-  }
-
   return (
     <div className="relative w-full max-w-md rounded-t-3xl border border-line bg-surface px-5 pt-4 pb-6 shadow-lavender sm:rounded-3xl sm:p-7">
       {GOOGLE_CLIENT_ID && (
@@ -131,7 +108,7 @@ export function GoogleAuthPanel({ onClose, initialMode = 'signup' }: GoogleAuthP
       {/* Top Brand Row + Close Button */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Image src="/images/ochat-logo.png" alt="" width={28} height={28} className="size-7 rounded-lg" />
+          <Image src="/images/ochat-logo.png" alt="" width={28} height={28} className="size-7 object-contain" />
           <span className="font-serif text-lg font-semibold text-ink">OChat</span>
         </div>
 
@@ -222,74 +199,14 @@ export function GoogleAuthPanel({ onClose, initialMode = 'signup' }: GoogleAuthP
           </div>
         </>
       ) : (
-        <form onSubmit={handleOnboardingSubmit} className="mt-4 flex flex-col gap-3.5">
-          <h2 className="font-serif text-2xl font-medium text-ink">Complete 18+ Profile</h2>
-          <p className="text-xs text-ink-soft sm:text-sm">
-            Confirm your age and vibe to unlock your 50 Gold Coins and enter live rooms.
-          </p>
-
-          {errorText && (
-            <p role="alert" className="rounded-2xl bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700">
-              {errorText}
-            </p>
-          )}
-
-          <label className="flex flex-col gap-1 text-xs font-bold text-ink">
-            Display Name
-            <input
-              type="text"
-              required
-              minLength={2}
-              maxLength={40}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="rounded-2xl border border-line bg-canvas px-3.5 py-2.5 text-sm font-medium text-ink focus:border-lavender focus:outline-none"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-xs font-bold text-ink">
-            Age (18+ strictly required)
-            <input
-              type="number"
-              required
-              min={18}
-              max={100}
-              value={age}
-              onChange={(e) => setAge(e.target.value)}
-              className="rounded-2xl border border-line bg-canvas px-3.5 py-2.5 text-sm font-medium text-ink focus:border-lavender focus:outline-none"
-            />
-          </label>
-
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-bold text-ink">Gender (for themed room seats)</span>
-            <div className="grid grid-cols-3 gap-2">
-              {(['BOY', 'GIRL', 'OTHER'] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setGender(option)}
-                  className={cn(
-                    'rounded-2xl border py-2 text-xs font-bold transition-colors',
-                    gender === option
-                      ? 'border-lavender bg-lavender text-white'
-                      : 'border-line bg-canvas text-ink hover:bg-line/50',
-                  )}
-                >
-                  {option === 'BOY' ? 'Boy' : option === 'GIRL' ? 'Girl' : 'Other'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="bg-brand-primary mt-1 flex items-center justify-center gap-2 rounded-full py-3 text-sm font-bold text-white shadow-card transition-transform active:scale-[0.98] disabled:opacity-60"
-          >
-            <ShieldCheck className="size-4" aria-hidden="true" />
-            {loading ? 'Saving...' : 'Claim 50 Coins & Enter OChat'}
-          </button>
-        </form>
+        <ImmersiveOnboarding
+          initialName={name}
+          googleAvatarUrl={googleAvatarUrl}
+          onComplete={() => {
+            onClose?.()
+            router.push('/dashboard')
+          }}
+        />
       )}
     </div>
   )

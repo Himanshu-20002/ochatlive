@@ -1,4 +1,5 @@
-import { Heart } from 'lucide-react'
+import { EyeOff, Heart, MessageCircle, Mic } from 'lucide-react'
+import Image from 'next/image'
 
 import { Avatar } from './avatar'
 import { CtaButton } from './cta-button'
@@ -45,27 +46,62 @@ export function BlindDateSection() {
         </div>
 
         <Reveal delay={0.1}>
-          <div
-            role="img"
-            aria-label="Two seats facing each other with a heart between them"
-            className="relative flex min-h-[340px] items-center justify-center"
-          >
-            <Heart
+          <div className="relative mx-auto w-full max-w-[560px]">
+            <div
               aria-hidden="true"
-              className="absolute size-72 fill-soft-pink/50 text-transparent blur-2xl"
+              className="pointer-events-none absolute -inset-4 rounded-[36px] bg-soft-pink/45 blur-3xl"
             />
-            <div className="relative flex items-end gap-6 sm:gap-10">
-              <div className="flex flex-col items-center gap-4">
-                <Avatar initial="A" tone="plum" size="xl" className="ring-4 ring-surface/70" />
-                <span aria-hidden="true" className="h-36 w-28 rounded-t-[4rem] rounded-b-[1.75rem] bg-surface/75 shadow-lavender sm:w-32" />
-              </div>
-              <Heart
-                aria-hidden="true"
-                className="mb-24 size-10 fill-blush text-blush drop-shadow-[0_0_14px_rgb(226_184_213/0.9)]"
-              />
-              <div className="flex flex-col items-center gap-4">
-                <Avatar initial="J" tone="lavender" size="xl" className="ring-4 ring-surface/70" />
-                <span aria-hidden="true" className="h-36 w-28 rounded-t-[4rem] rounded-b-[1.75rem] bg-surface/75 shadow-lavender sm:w-32" />
+            <div className="relative rounded-[28px] bg-surface/65 p-2.5 shadow-lavender ring-1 ring-surface/80 backdrop-blur-md">
+              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[20px] ring-1 ring-gold/40 sm:aspect-[16/11]">
+                <Image
+                  src="/images/rooms/blind-date-room.jpg"
+                  alt="Inside an OChat Blind Date Room showing two silhouetted guests seated behind frosted glass screens across a candlelit table"
+                  fill
+                  sizes="(min-width: 1024px) 560px, 100vw"
+                  className="object-cover object-[64%_50%]"
+                />
+
+                <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 bg-linear-to-b from-night-deep/75 via-night-deep/25 to-transparent p-3.5 sm:p-5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-blush/95 px-2.5 py-1 text-[10px] font-bold tracking-[0.16em] text-night uppercase shadow-xs sm:px-3 sm:text-[11px]">
+                    <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-night" />
+                    Blind Date Room
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-night-deep/65 px-2.5 py-1 text-[11px] text-surface/95 ring-1 ring-surface/15 backdrop-blur-sm sm:px-3 sm:text-xs">
+                    <EyeOff className="size-3 text-blush sm:size-3.5" aria-hidden="true" />
+                    Hidden until mutual
+                  </span>
+                </div>
+
+                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-linear-to-t from-night-deep/90 via-night-deep/45 to-transparent p-3.5 sm:p-5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex items-center">
+                      <Avatar initial="A" tone="plum" size="sm" className="ring-2 ring-surface/80" />
+                      <span
+                        aria-hidden="true"
+                        className="z-10 -mx-1.5 grid size-5 place-items-center rounded-full bg-night-deep/85 ring-1 ring-blush/60"
+                      >
+                        <Heart className="size-2.5 fill-blush text-blush" />
+                      </span>
+                      <Avatar initial="J" tone="lavender" size="sm" className="ring-2 ring-surface/80" />
+                    </div>
+                    <div className="flex flex-col">
+                      <p className="font-serif text-base leading-tight text-surface sm:text-lg">Mystery Match</p>
+                      <p className="text-[11px] text-surface/75">Voice &amp; chat · Mutual reveal</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5" aria-hidden="true">
+                    <span className="grid size-8 place-items-center rounded-full bg-surface/15 text-surface ring-1 ring-surface/25 backdrop-blur-sm">
+                      <Mic className="size-3.5" />
+                    </span>
+                    <span className="grid size-8 place-items-center rounded-full bg-surface/15 text-surface ring-1 ring-surface/25 backdrop-blur-sm">
+                      <MessageCircle className="size-3.5" />
+                    </span>
+                    <span className="grid size-8 place-items-center rounded-full bg-blush text-night ring-1 ring-blush/80">
+                      <Heart className="size-3.5 fill-night" />
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

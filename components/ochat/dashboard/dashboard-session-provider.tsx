@@ -8,7 +8,10 @@ import {
   fetchCurrentUser,
   getCachedSession,
   getStoredAuthToken,
+  setCachedSession,
   updateUserProfile,
+  type OChatProfileMusic,
+  type OChatUserPhoto,
   type OChatUserProfile,
   type OChatWallet,
 } from '@/lib/auth-client'
@@ -19,7 +22,15 @@ type DashboardSessionContextValue = {
   isGuest: boolean
   isLoading: boolean
   refreshSession: () => Promise<void>
-  saveProfile: (payload: { name?: string; bio?: string; gender?: 'BOY' | 'GIRL' | 'OTHER' }) => Promise<void>
+  saveProfile: (payload: {
+    name?: string
+    bio?: string
+    gender?: 'BOY' | 'GIRL' | 'OTHER'
+    avatarUrl?: string
+    interests?: string[]
+  }) => Promise<void>
+  updatePhotos: (photos: OChatUserPhoto[]) => void
+  updateProfileMusic: (music: OChatProfileMusic | null) => void
   logout: () => void
 }
 
@@ -78,12 +89,42 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
   }, [refreshSession])
 
   const saveProfile = useCallback(
-    async (payload: { name?: string; bio?: string; gender?: 'BOY' | 'GIRL' | 'OTHER' }) => {
+    async (payload: {
+      name?: string
+      bio?: string
+      gender?: 'BOY' | 'GIRL' | 'OTHER'
+      avatarUrl?: string
+      interests?: string[]
+    }) => {
       const updated = await updateUserProfile(payload)
       setUser(updated.user)
       setWallet(updated.wallet)
     },
     [],
+  )
+
+  const updatePhotos = useCallback(
+    (photos: OChatUserPhoto[]) => {
+      setUser((prev) => {
+        if (!prev) return prev
+        const nextUser = { ...prev, photos }
+        setCachedSession({ user: nextUser, wallet })
+        return nextUser
+      })
+    },
+    [wallet],
+  )
+
+  const updateProfileMusic = useCallback(
+    (profileMusic: OChatProfileMusic | null) => {
+      setUser((prev) => {
+        if (!prev) return prev
+        const nextUser = { ...prev, profileMusic }
+        setCachedSession({ user: nextUser, wallet })
+        return nextUser
+      })
+    },
+    [wallet],
   )
 
   const logout = useCallback(() => {
@@ -113,6 +154,8 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
         isLoading,
         refreshSession,
         saveProfile,
+        updatePhotos,
+        updateProfileMusic,
         logout,
       }}
     >

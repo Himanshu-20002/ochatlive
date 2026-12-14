@@ -52,7 +52,9 @@ model User {
   gender           Gender           @default(OTHER)
   avatarUrl        String?
   bio              String?
+  interests        String[]         @default([])
   voiceBioUrl      String?
+  profileMusic     ProfileMusic?
   level            Int              @default(1)
   xp               Int              @default(0)
   followingCount   Int              @default(0)
@@ -67,6 +69,7 @@ model User {
   transactions     CoinTransaction[]
   posts            FeedPost[]
   withdrawals      WithdrawalRequest[]
+  photos           UserPhoto[]
 
   @@index([googleId])
   @@index([phone])
@@ -175,4 +178,28 @@ model WithdrawalRequest {
   updatedAt  DateTime         @updatedAt
 
   user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserPhoto {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String   @db.ObjectId
+  url        String
+  publicId   String?
+  position   Int      @default(0)
+  likesCount Int      @default(0)
+  likedByIds String[] @default([]) @db.ObjectId
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, position])
+}
+
+type ProfileMusic {
+  trackId    String
+  title      String
+  artist     String
+  coverUrl   String
+  previewUrl String
+  duration   Int    @default(30)
 }

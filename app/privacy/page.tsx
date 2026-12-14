@@ -47,6 +47,9 @@ export default function PrivacyPolicyPage() {
           contacting our support team at <span className="font-semibold text-ink">support@ochatlive.com</span>.
         </p>
       </section>
+
+    
+    
     </LegalPageLayout>
   )
 }

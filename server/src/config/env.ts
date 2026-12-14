@@ -9,6 +9,10 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(8).default('ochat-super-secret-dev-key-change-me'),
   JWT_REFRESH_SECRET: z.string().min(8).default('ochat-refresh-secret-dev-key-change-me'),
   GOOGLE_CLIENT_ID: z.string().default(''),
+  PUBLIC_SERVER_URL: z.string().default(''),
+  CLOUDINARY_CLOUD_NAME: z.string().default(''),
+  CLOUDINARY_API_KEY: z.string().default(''),
+  CLOUDINARY_API_SECRET: z.string().default(''),
 })
 
 export const env = envSchema.parse(process.env)

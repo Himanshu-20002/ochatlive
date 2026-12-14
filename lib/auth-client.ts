@@ -1,3 +1,21 @@
+export type OChatProfileMusic = {
+  trackId: string
+  title: string
+  artist: string
+  coverUrl: string
+  previewUrl: string
+  duration: number
+}
+
+export type OChatUserPhoto = {
+  id: string
+  url: string
+  position: number
+  likesCount: number
+  likedByMe: boolean
+  createdAt: string
+}
+
 export type OChatUserProfile = {
   id: string
   numericId: number
@@ -7,6 +25,9 @@ export type OChatUserProfile = {
   age?: number | null
   gender: 'BOY' | 'GIRL' | 'OTHER'
   bio?: string | null
+  interests?: string[]
+  photos?: OChatUserPhoto[]
+  profileMusic?: OChatProfileMusic | null
   subscriptionTier?: string
   isAdultVerified: boolean
   level: number
@@ -99,6 +120,8 @@ export async function completeOnboarding(payload: {
   age: number
   gender: 'BOY' | 'GIRL' | 'OTHER'
   name?: string
+  avatarUrl?: string
+  interests?: string[]
 }): Promise<Omit<AuthResponse, 'accessToken'>> {
   const token = getStoredAuthToken()
   if (!token) throw new Error('Missing session token')
@@ -125,6 +148,8 @@ export async function updateUserProfile(payload: {
   name?: string
   bio?: string
   gender?: 'BOY' | 'GIRL' | 'OTHER'
+  avatarUrl?: string
+  interests?: string[]
 }): Promise<{ user: OChatUserProfile; wallet: OChatWallet | null }> {
   const token = getStoredAuthToken()
   if (!token) throw new Error('Please sign in to edit your profile')
@@ -163,4 +188,169 @@ export async function fetchCurrentUser(): Promise<{ user: OChatUserProfile; wall
   const data = await res.json()
   setCachedSession({ user: data.user, wallet: data.wallet ?? null })
   return data
+}
+
+export async function fetchMyPhotos(): Promise<OChatUserPhoto[]> {
+  const token = getStoredAuthToken()
+  if (!token) return []
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/photos/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Could not load photos')
+  }
+  return (data.photos ?? []) as OChatUserPhoto[]
+}
+
+export async function uploadProfilePhoto(file: File): Promise<OChatUserPhoto> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to upload photos')
+
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/photos/upload`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: formData,
+  })
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Photo upload failed')
+  }
+  return data.photo as OChatUserPhoto
+}
+
+export async function deleteProfilePhoto(photoId: string): Promise<OChatUserPhoto[]> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to manage photos')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/photos/${encodeURIComponent(photoId)}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Could not delete photo')
+  }
+  return (data.photos ?? []) as OChatUserPhoto[]
+}
+
+export async function reorderProfilePhotos(photoIds: string[]): Promise<OChatUserPhoto[]> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to reorder photos')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/photos/reorder`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ photoIds }),
+  })
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Could not reorder photos')
+  }
+  return (data.photos ?? []) as OChatUserPhoto[]
+}
+
+export async function togglePhotoLike(photoId: string): Promise<OChatUserPhoto> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to like photos')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/photos/${encodeURIComponent(photoId)}/like`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Could not update like')
+  }
+  return data.photo as OChatUserPhoto
+}
+
+export async function searchProfileMusic(query: string): Promise<OChatProfileMusic[]> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to search music')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/music/search?q=${encodeURIComponent(query)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Music search failed')
+  }
+  return (data.tracks ?? []) as OChatProfileMusic[]
+}
+
+export async function saveProfileMusic(track: OChatProfileMusic): Promise<OChatProfileMusic> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to save your profile song')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/music/me`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(track),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Could not save profile song')
+  }
+  return data.profileMusic as OChatProfileMusic
+}
+
+export async function uploadProfileMusic(
+  file: File,
+  meta?: { title?: string; artist?: string },
+): Promise<OChatProfileMusic> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to upload music')
+
+  const formData = new FormData()
+  formData.append('file', file)
+  if (meta?.title?.trim()) formData.append('title', meta.title.trim())
+  if (meta?.artist?.trim()) formData.append('artist', meta.artist.trim())
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/music/upload`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: formData,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Could not upload audio track')
+  }
+  return data.profileMusic as OChatProfileMusic
+}
+
+export async function removeProfileMusic(): Promise<void> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to remove your profile song')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/music/me`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Could not remove profile song')
+  }
 }

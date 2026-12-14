@@ -14,9 +14,7 @@ import {
   Home,
   LifeBuoy,
   LogOut,
-  Pause,
   Pencil,
-  Play,
   Plus,
   Radio,
   Settings,
@@ -28,9 +26,10 @@ import {
 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 
 import { profileInterests } from '@/Data/dashboard-data'
+import { OCHAT_INTEREST_OPTIONS, PRESET_AVATARS } from '@/Data/onboarding-data'
 import {
   profileBadges,
   profileConnections,
@@ -44,6 +43,8 @@ import {
 } from '@/Data/profile-dummy-data'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from './dashboard-session-provider'
+import { ProfileMomentsCard } from './profile-moments-card'
+import { ProfileMusicPlayer } from './profile-music-player'
 
 type SettingsItem = {
   label: string
@@ -82,16 +83,18 @@ function QuickActionIcon({ icon }: { icon: ProfileQuickAction['icon'] }) {
 }
 
 export function DashboardProfile() {
-  const { user, wallet, isGuest, saveProfile, logout } = useDashboardSession()
+  const { user, wallet, isGuest, saveProfile, updatePhotos, updateProfileMusic, logout } = useDashboardSession()
   const [copiedId, setCopiedId] = useState(false)
-  const [isPlayingVoice, setIsPlayingVoice] = useState(false)
-  const [voiceSecondsLeft, setVoiceSecondsLeft] = useState(profileIdentity.voiceBioSeconds)
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [editName, setEditName] = useState('')
   const [editBio, setEditBio] = useState('')
   const [editGender, setEditGender] = useState<'BOY' | 'GIRL' | 'OTHER'>('OTHER')
+  const [editAvatarUrl, setEditAvatarUrl] = useState('')
+  const [editInterests, setEditInterests] = useState<string[]>([])
   const [editSaving, setEditSaving] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
+
+  const displayInterests = user?.interests?.length ? user.interests : profileInterests
 
   const displayName = user?.name ?? profileIdentity.name
   const displayId = user ? String(user.numericId) : profileIdentity.userId
@@ -142,20 +145,6 @@ export function DashboardProfile() {
     },
   ]
 
-  useEffect(() => {
-    if (!isPlayingVoice) return
-    const timer = window.setInterval(() => {
-      setVoiceSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setIsPlayingVoice(false)
-          return profileIdentity.voiceBioSeconds
-        }
-        return prev - 1
-      })
-    }, 1000)
-    return () => window.clearInterval(timer)
-  }, [isPlayingVoice])
-
   const handleCopyId = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(displayId).catch(() => {})
@@ -168,8 +157,18 @@ export function DashboardProfile() {
     setEditName(user?.name ?? '')
     setEditBio(user?.bio ?? '')
     setEditGender(user?.gender ?? 'OTHER')
+    setEditAvatarUrl(user?.avatarUrl || PRESET_AVATARS[0].src)
+    setEditInterests(user?.interests ?? [])
     setEditError(null)
     setIsEditOpen(true)
+  }
+
+  const toggleEditInterest = (tag: string) => {
+    setEditInterests((prev) => {
+      if (prev.includes(tag)) return prev.filter((item) => item !== tag)
+      if (prev.length >= 6) return prev
+      return [...prev, tag]
+    })
   }
 
   const handleEditSubmit = async (e: FormEvent) => {
@@ -181,6 +180,8 @@ export function DashboardProfile() {
         name: editName.trim(),
         bio: editBio.trim(),
         gender: editGender,
+        avatarUrl: editAvatarUrl || undefined,
+        interests: editInterests,
       })
       setIsEditOpen(false)
     } catch (err) {
@@ -239,38 +240,11 @@ export function DashboardProfile() {
           </div>
 
           <div className="flex justify-end px-4 pb-11">
-            <button
-              type="button"
-              onClick={() => setIsPlayingVoice((prev) => !prev)}
-              aria-label={isPlayingVoice ? 'Pause voice intro' : 'Play 7-second voice intro'}
-              className="inline-flex items-center gap-2 rounded-full border border-white/35 bg-linear-to-r from-lavender/90 via-plum/90 to-rose-500/85 py-1.5 pr-3 pl-2 text-xs font-bold text-surface shadow-card backdrop-blur-md transition-transform active:scale-95"
-            >
-              <span className="grid size-6 place-items-center rounded-full bg-surface text-plum-text">
-                {isPlayingVoice ? (
-                  <Pause className="size-3 fill-plum-text" aria-hidden="true" />
-                ) : (
-                  <Play className="ml-0.5 size-3 fill-plum-text" aria-hidden="true" />
-                )}
-              </span>
-
-              <span aria-hidden="true" className="flex h-3.5 items-center gap-[2px]">
-                {[0.55, 1, 0.7, 0.9, 0.45, 0.85, 0.6].map((h, i) => (
-                  <span
-                    key={i}
-                    style={{
-                      height: `${Math.round(h * 14)}px`,
-                      animationDelay: `${i * 110}ms`,
-                    }}
-                    className={cn(
-                      'w-[2px] rounded-full bg-surface/90',
-                      isPlayingVoice && 'animate-eq-bar',
-                    )}
-                  />
-                ))}
-              </span>
-
-              <span className="tabular-nums">{voiceSecondsLeft}s</span>
-            </button>
+            <ProfileMusicPlayer
+              music={user?.profileMusic ?? null}
+              isOwner={!isGuest}
+              onMusicChange={updateProfileMusic}
+            />
           </div>
         </section>
 
@@ -283,7 +257,17 @@ export function DashboardProfile() {
           {/* Overlapping portrait avatar */}
           <div className="relative -mt-12">
             <span className="relative block size-20 overflow-hidden rounded-full ring-4 ring-surface shadow-card">
-              <img src={displayAvatar} alt={displayName} className="h-full w-full object-cover" />
+              <img
+                src={displayAvatar}
+                alt={displayName}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                    e.currentTarget.src = PRESET_AVATARS[0].src
+                  }
+                }}
+                className="h-full w-full object-cover"
+              />
             </span>
             <span
               aria-hidden="true"
@@ -531,12 +515,20 @@ export function DashboardProfile() {
           <h2 id="intro-heading" className="text-base font-bold tracking-tight text-ink">
             Introduction
           </h2>
-          <ChevronRight className="size-4 text-ink-soft" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={openEditModal}
+            aria-label="Edit introduction and interests"
+            className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-1 text-[11px] font-bold text-plum-text transition-colors hover:bg-lavender-light/35"
+          >
+            <Pencil className="size-3" aria-hidden="true" />
+            Edit
+          </button>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-ink-soft">{displayBio}</p>
 
         <ul className="mt-3 flex flex-wrap gap-1.5">
-          {profileInterests.map((interest) => (
+          {displayInterests.map((interest) => (
             <li
               key={interest}
               className="rounded-full bg-lavender-light/40 px-2.5 py-1 text-[11px] font-semibold text-plum-text"
@@ -546,6 +538,13 @@ export function DashboardProfile() {
           ))}
         </ul>
       </section>
+
+      {/* Moments Photo Gallery */}
+      <ProfileMomentsCard
+        photos={user?.photos ?? []}
+        isOwner={!isGuest}
+        onPhotosChange={updatePhotos}
+      />
 
       {/* Account Settings List + Exit Dashboard */}
       <section aria-labelledby="account-heading" className="mx-3.5 mt-3 pb-2">
@@ -602,7 +601,7 @@ export function DashboardProfile() {
           <form
             onSubmit={handleEditSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-3xl border border-line bg-surface p-5 shadow-lavender sm:rounded-3xl"
+            className="max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl border border-line bg-surface p-5 shadow-lavender sm:rounded-3xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-xl font-semibold text-ink">Edit Profile</h2>
@@ -666,6 +665,54 @@ export function DashboardProfile() {
                       {option === 'BOY' ? 'Boy' : option === 'GIRL' ? 'Girl' : 'Other'}
                     </button>
                   ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-bold text-ink">Avatar</span>
+                <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {PRESET_AVATARS.map((av) => (
+                    <button
+                      key={av.id}
+                      type="button"
+                      onClick={() => setEditAvatarUrl(av.src)}
+                      className={cn(
+                        'flex shrink-0 flex-col items-center gap-1 rounded-2xl border p-1.5 transition-all',
+                        editAvatarUrl === av.src ? 'border-lavender bg-lavender/12' : 'border-line bg-canvas',
+                      )}
+                    >
+                      <span className="relative size-10 overflow-hidden rounded-full">
+                        <img src={av.src} alt={av.label} className="h-full w-full object-cover" />
+                      </span>
+                      <span className="text-[9px] font-bold text-ink-soft">{av.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-ink">Interests (up to 6)</span>
+                  <span className="text-[11px] font-bold text-plum-text">{editInterests.length}/6</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {OCHAT_INTEREST_OPTIONS.map((tag) => {
+                    const selected = editInterests.includes(tag)
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleEditInterest(tag)}
+                        className={cn(
+                          'rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors',
+                          selected
+                            ? 'border-lavender bg-lavender text-white'
+                            : 'border-line bg-canvas text-ink hover:border-lavender/50',
+                        )}
+                      >
+                        {tag}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             </div>

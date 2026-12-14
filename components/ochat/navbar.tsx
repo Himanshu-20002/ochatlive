@@ -66,7 +66,7 @@ export function Navbar() {
               width={44}
               height={44}
               priority
-              className="size-8 rounded-lg sm:size-11 sm:rounded-xl"
+              className="size-8 object-contain sm:size-11"
             />
             <span className="font-serif text-xl font-semibold tracking-wide text-ink sm:text-2xl">OChat</span>
           </Link>

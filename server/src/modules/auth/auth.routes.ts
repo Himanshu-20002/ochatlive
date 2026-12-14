@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { googleClientIds } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
+import { serializePhoto } from '../photos/photos.routes.js'
 
 const googleClient = new OAuth2Client()
 
@@ -14,13 +15,17 @@ const googleAuthSchema = z.object({
 const onboardingSchema = z.object({
   age: z.number().int().min(18, 'OChat is strictly for users 18 and above').max(100),
   gender: z.enum(['BOY', 'GIRL', 'OTHER']).default('OTHER'),
-  name: z.string().min(2).max(40).optional(),
+  name: z.string().trim().min(2).max(40).optional(),
+  avatarUrl: z.string().trim().min(1).max(500).optional(),
+  interests: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
 })
 
 const profileUpdateSchema = z.object({
   name: z.string().trim().min(2).max(40).optional(),
   bio: z.string().trim().max(160).optional(),
   gender: z.enum(['BOY', 'GIRL', 'OTHER']).optional(),
+  avatarUrl: z.string().trim().min(1).max(500).optional(),
+  interests: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
 })
 
 const NEW_USER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
@@ -34,6 +39,7 @@ function serializeUser(user: {
   age: number | null
   gender: string
   bio: string | null
+  interests?: string[]
   subscriptionTier: string
   isAdultVerified: boolean
   level: number
@@ -42,6 +48,22 @@ function serializeUser(user: {
   followersCount?: number
   visitorsCount?: number
   createdAt: Date
+  profileMusic?: {
+    trackId: string
+    title: string
+    artist: string
+    coverUrl: string
+    previewUrl: string
+    duration: number
+  } | null
+  photos?: {
+    id: string
+    url: string
+    position: number
+    likesCount: number
+    likedByIds: string[]
+    createdAt: Date
+  }[]
 }) {
   const isNewUser = Date.now() - user.createdAt.getTime() < NEW_USER_WINDOW_MS
 
@@ -54,6 +76,7 @@ function serializeUser(user: {
     age: user.age,
     gender: user.gender,
     bio: user.bio,
+    interests: user.interests ?? [],
     subscriptionTier: user.subscriptionTier,
     isAdultVerified: user.isAdultVerified,
     level: user.level,
@@ -61,6 +84,8 @@ function serializeUser(user: {
     followingCount: user.followingCount ?? 0,
     followersCount: user.followersCount ?? 0,
     visitorsCount: user.visitorsCount ?? 0,
+    profileMusic: user.profileMusic ?? null,
+    photos: (user.photos ?? []).map((p) => serializePhoto(p, user.id)),
     createdAt: user.createdAt.toISOString(),
     isNewUser,
   }
@@ -125,7 +150,7 @@ export async function authRoutes(app: FastifyInstance) {
       where: {
         OR: [{ googleId }, ...(email ? [{ email }] : [])],
       },
-      include: { wallet: true },
+      include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
     })
 
     if (!user) {
@@ -154,7 +179,7 @@ export async function authRoutes(app: FastifyInstance) {
             },
           },
         },
-        include: { wallet: true },
+        include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
       })
       console.log(`[mongodb] created Google user numericId=${user.numericId} email=${email ?? 'none'}`)
     } else if (!user.googleId) {
@@ -164,7 +189,7 @@ export async function authRoutes(app: FastifyInstance) {
           googleId,
           avatarUrl: user.avatarUrl ?? avatarUrl,
         },
-        include: { wallet: true },
+        include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
       })
       console.log(`[mongodb] linked Google account to existing user numericId=${user.numericId}`)
     } else {
@@ -176,7 +201,7 @@ export async function authRoutes(app: FastifyInstance) {
     return reply.code(200).send({
       user: serializeUser(user),
       wallet: user.wallet,
-      needsOnboarding: !user.isAdultVerified,
+      needsOnboarding: !user.isAdultVerified || user.photos.length === 0,
       accessToken,
     })
   })
@@ -198,6 +223,15 @@ export async function authRoutes(app: FastifyInstance) {
       })
     }
 
+    const photoCount = await prisma.userPhoto.count({
+      where: { userId: decoded.sub },
+    })
+    if (photoCount < 1) {
+      return reply.code(400).send({
+        error: 'Please upload at least one photo to complete onboarding.',
+      })
+    }
+
     const updated = await prisma.user.update({
       where: { id: decoded.sub },
       data: {
@@ -205,8 +239,10 @@ export async function authRoutes(app: FastifyInstance) {
         gender: parsed.data.gender,
         isAdultVerified: true,
         ...(parsed.data.name ? { name: parsed.data.name } : {}),
+        ...(parsed.data.avatarUrl ? { avatarUrl: parsed.data.avatarUrl } : {}),
+        ...(parsed.data.interests ? { interests: parsed.data.interests } : {}),
       },
-      include: { wallet: true },
+      include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
     })
 
     return reply.send({
@@ -227,7 +263,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
-      include: { wallet: true },
+      include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
     })
 
     if (!user) {
@@ -260,8 +296,10 @@ export async function authRoutes(app: FastifyInstance) {
         ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
         ...(parsed.data.bio !== undefined ? { bio: parsed.data.bio } : {}),
         ...(parsed.data.gender !== undefined ? { gender: parsed.data.gender } : {}),
+        ...(parsed.data.avatarUrl !== undefined ? { avatarUrl: parsed.data.avatarUrl } : {}),
+        ...(parsed.data.interests !== undefined ? { interests: parsed.data.interests } : {}),
       },
-      include: { wallet: true },
+      include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
     })
 
     console.log(`[mongodb] updated profile numericId=${updated.numericId}`)
