@@ -1,6 +1,6 @@
 'use client'
 
-import { Award, DoorOpen, Plus, Sparkles, Tv, type LucideIcon } from 'lucide-react'
+import { Award, DoorOpen, Plus, Tv, type LucideIcon } from 'lucide-react'
 
 import { currentRoomUser, type RoomCategoryTab } from '@/Data/rooms-dummy-data'
 import { cn } from '@/lib/utils'
@@ -9,7 +9,6 @@ import { useDashboardSession } from '../dashboard-session-provider'
 const categoryTabs: { id: RoomCategoryTab; label: string; icon: LucideIcon }[] = [
   { id: 'room', label: 'Room', icon: DoorOpen },
   { id: 'live', label: 'Live', icon: Tv },
-  { id: 'alien', label: 'Alien', icon: Sparkles },
   { id: 'rank', label: 'Rank', icon: Award },
 ]
 
@@ -47,7 +46,7 @@ export function RoomsHeader({ activeTab, onTabChange }: RoomsHeaderProps) {
         </button>
       </header>
 
-      {/* Category tabs: Room, Live, Alien, Rank */}
+      {/* Category tabs: Room, Live, Rank */}
       <nav aria-label="Room categories" className="relative z-10 mt-4 flex items-center gap-5 px-5">
         {categoryTabs.map((tab) => {
           const Icon = tab.icon

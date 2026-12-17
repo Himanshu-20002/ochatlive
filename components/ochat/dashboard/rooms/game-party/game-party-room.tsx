@@ -1,8 +1,10 @@
 'use client'
 
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   ChevronLeft,
   ChevronRight,
+  Eye,
   Gamepad2,
   Gift,
   Heart,
@@ -13,13 +15,12 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { io, type Socket } from 'socket.io-client'
 
 import {
   gamePartyRoomMeta,
-  initialPartySeats,
-  initialRoomChatMessages,
   roomGifts,
   roomMiniGames,
   type PartySeat,
@@ -27,34 +28,163 @@ import {
   type RoomGiftItem,
   type SeatGender,
 } from '@/Data/game-party-dummy-data'
+import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { API_BASE_URL, getStoredAuthToken } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../../dashboard-session-provider'
 import { ThroneSeat } from './throne-seat'
 
+function createEmptySeats(): PartySeat[] {
+  return Array.from({ length: 20 }, (_, i) => ({
+    id: `seat-${i + 1}`,
+    seatNumber: i + 1,
+  }))
+}
+
+type ServerSeatSnapshot = {
+  seatNumber: number
+  occupant: {
+    userId: string
+    name: string
+    avatar: string
+    gender: SeatGender
+    isMuted: boolean
+  } | null
+}
+
+type RoomViewer = {
+  userId: string
+  name: string
+  avatar: string
+  gender: SeatGender
+}
+
 export function GamePartyRoom() {
+  const router = useRouter()
   const { user } = useDashboardSession()
-  const currentUserName = user?.name ?? 'Amara'
-  const currentUserAvatar = user?.avatarUrl || '/images/stories/amara.jpg'
+
+  const currentUserId = user?.id ?? 'guest'
+  const currentUserName = user?.name ?? 'Guest'
+  const currentUserAvatar = user?.avatarUrl || PRESET_AVATARS[0].src
   const currentUserSeatGender: SeatGender = user?.gender === 'GIRL' ? 'girl' : 'boy'
-  const [partySeats, setPartySeats] = useState<PartySeat[]>(initialPartySeats)
+
+  const [partySeats, setPartySeats] = useState<PartySeat[]>(createEmptySeats)
+  const [viewers, setViewers] = useState<RoomViewer[]>([])
+  const [liveCount, setLiveCount] = useState(1)
   const [isMicOn, setIsMicOn] = useState(false)
-  const [messages, setMessages] = useState<RoomChatMessage[]>(initialRoomChatMessages)
+  const [messages, setMessages] = useState<RoomChatMessage[]>([])
   const [chatInput, setChatInput] = useState('')
-  const [activeSheet, setActiveSheet] = useState<'none' | 'games' | 'gifts'>('none')
+  const [activeSheet, setActiveSheet] = useState<'none' | 'games' | 'gifts' | 'viewers'>('none')
+  const [showExitModal, setShowExitModal] = useState(false)
   const [activeGameId, setActiveGameId] = useState(roomMiniGames[0].id)
   const [toastText, setToastText] = useState<string | null>(null)
   const [reactionBursts, setReactionBursts] = useState<number[]>([])
 
+  const socketRef = useRef<Socket | null>(null)
   const chatListRef = useRef<HTMLUListElement>(null)
   const toastTimerRef = useRef<number | null>(null)
 
   const activeGame = roomMiniGames.find((g) => g.id === activeGameId) ?? roomMiniGames[0]
+  const mySeat = partySeats.find((s) => s.occupant?.isCurrentUser) ?? null
 
   const showToast = (text: string) => {
     setToastText(text)
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     toastTimerRef.current = window.setTimeout(() => setToastText(null), 2200)
   }
+
+  const applyServerSeats = (serverSeats: ServerSeatSnapshot[]) => {
+    setPartySeats(
+      serverSeats.map((s) => ({
+        id: `seat-${s.seatNumber}`,
+        seatNumber: s.seatNumber,
+        occupant: s.occupant
+          ? {
+              name: s.occupant.name,
+              avatar: s.occupant.avatar,
+              gender: s.occupant.gender,
+              isMuted: s.occupant.isMuted,
+              isSpeaking: !s.occupant.isMuted,
+              isCurrentUser: s.occupant.userId === currentUserId,
+            }
+          : undefined,
+      })),
+    )
+  }
+
+  const spawnLocalReaction = () => {
+    const id = Date.now() + Math.random()
+    setReactionBursts((prev) => [...prev.slice(-6), id])
+    window.setTimeout(() => {
+      setReactionBursts((prev) => prev.filter((item) => item !== id))
+    }, 1500)
+  }
+
+  // Connect to live Socket.IO /rooms namespace
+  useEffect(() => {
+    const token = getStoredAuthToken()
+    const socket = io(`${API_BASE_URL}/rooms`, {
+      auth: { token: token ?? '' },
+      transports: ['websocket', 'polling'],
+    })
+    socketRef.current = socket
+
+    const joinPayload = {
+      roomCode: gamePartyRoomMeta.roomId,
+      user: {
+        id: currentUserId,
+        name: currentUserName,
+        avatar: currentUserAvatar,
+        gender: currentUserSeatGender,
+      },
+    }
+
+    socket.on('connect', () => {
+      socket.emit('room:join', joinPayload)
+    })
+
+    socket.on(
+      'room:state',
+      (payload: {
+        liveCount: number
+        seats: ServerSeatSnapshot[]
+        viewers?: RoomViewer[]
+        messages: RoomChatMessage[]
+      }) => {
+        setLiveCount(Math.max(1, payload.liveCount))
+        applyServerSeats(payload.seats)
+        if (payload.viewers) setViewers(payload.viewers)
+        setMessages(payload.messages ?? [])
+      },
+    )
+
+    socket.on('room:seats_updated', (payload: { seats: ServerSeatSnapshot[]; viewers?: RoomViewer[] }) => {
+      applyServerSeats(payload.seats)
+      if (payload.viewers) setViewers(payload.viewers)
+    })
+
+    socket.on('room:presence', (payload: { liveCount: number; viewers?: RoomViewer[] }) => {
+      setLiveCount(Math.max(1, payload.liveCount))
+      if (payload.viewers) setViewers(payload.viewers)
+    })
+
+    socket.on('room:chat_message', (msg: RoomChatMessage) => {
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev
+        return [...prev.slice(-39), msg]
+      })
+    })
+
+    socket.on('room:reaction_burst', () => {
+      spawnLocalReaction()
+    })
+
+    return () => {
+      socket.emit('room:leave')
+      socket.disconnect()
+      socketRef.current = null
+    }
+  }, [currentUserId, currentUserName, currentUserAvatar, currentUserSeatGender])
 
   useEffect(() => {
     const list = chatListRef.current
@@ -63,69 +193,69 @@ export function GamePartyRoom() {
   }, [messages.length])
 
   const handleSeatClick = (seat: PartySeat) => {
+    const socket = socketRef.current
     if (seat.occupant?.isCurrentUser) {
-      setPartySeats((prev) =>
-        prev.map((s) => (s.id === seat.id ? { ...s, occupant: undefined } : s)),
-      )
+      socket?.emit('seat:leave', { roomCode: gamePartyRoomMeta.roomId })
       showToast('Stepped down to audience')
       return
     }
 
     if (!seat.occupant) {
-      setPartySeats((prev) =>
-        prev.map((s) => {
-          const cleared = s.occupant?.isCurrentUser ? { ...s, occupant: undefined } : s
-          if (cleared.id !== seat.id) return cleared
-          return {
-            ...cleared,
-            occupant: {
-              name: currentUserName,
-              avatar: currentUserAvatar,
-              gender: currentUserSeatGender,
-              isSpeaking: isMicOn,
-              isMuted: !isMicOn,
-              isCurrentUser: true,
-            },
-          }
-        }),
-      )
-      showToast(`Seated on ${currentUserSeatGender === 'boy' ? 'Purple' : 'Pink'} Royal Throne!`)
+      socket?.emit('seat:take', {
+        roomCode: gamePartyRoomMeta.roomId,
+        seatNumber: seat.seatNumber,
+        isMuted: !isMicOn,
+      })
+      showToast(`Seated on Seat ${seat.seatNumber}!`)
     } else {
       showToast(`${seat.occupant.name} is on Seat ${seat.seatNumber}`)
     }
+  }
+
+  const handleToggleMic = () => {
+    const nextMic = !isMicOn
+    setIsMicOn(nextMic)
+    socketRef.current?.emit('seat:mute', {
+      roomCode: gamePartyRoomMeta.roomId,
+      isMuted: !nextMic,
+    })
   }
 
   const handleSendMessage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const trimmed = chatInput.trim()
     if (!trimmed) return
-    setMessages((prev) => [
-      ...prev.slice(-24),
-      { id: `msg-${Date.now()}`, author: currentUserName, text: trimmed, gender: currentUserSeatGender },
-    ])
+    socketRef.current?.emit('room:chat', {
+      roomCode: gamePartyRoomMeta.roomId,
+      text: trimmed,
+    })
     setChatInput('')
   }
 
   const handleSendGift = (gift: RoomGiftItem) => {
     setActiveSheet('none')
-    setMessages((prev) => [
-      ...prev.slice(-24),
-      {
-        id: `gift-${Date.now()}`,
-        author: currentUserName,
-        text: `sent ${gift.emoji} ${gift.name} to the stage!`,
-        isSystem: true,
-      },
-    ])
+    socketRef.current?.emit('room:gift', {
+      roomCode: gamePartyRoomMeta.roomId,
+      giftName: gift.name,
+      emoji: gift.emoji,
+      coins: gift.coins,
+    })
     showToast(`${gift.emoji} Sent ${gift.name}!`)
   }
 
   const handleReactionBurst = () => {
-    const id = Date.now() + Math.random()
-    setReactionBursts((prev) => [...prev.slice(-6), id])
-    window.setTimeout(() => {
-      setReactionBursts((prev) => prev.filter((item) => item !== id))
-    }, 1500)
+    socketRef.current?.emit('room:reaction', {
+      roomCode: gamePartyRoomMeta.roomId,
+      emoji: '❤️',
+    })
+  }
+
+  const handleConfirmExit = () => {
+    socketRef.current?.emit('room:leave')
+    socketRef.current?.disconnect()
+    socketRef.current = null
+    setShowExitModal(false)
+    router.push('/dashboard/rooms')
   }
 
   return (
@@ -133,13 +263,14 @@ export function GamePartyRoom() {
       {/* Top Minimal Header */}
       <header className="relative z-20 flex items-center justify-between gap-2 px-3.5 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Link
-            href="/dashboard/rooms"
+          <button
+            type="button"
+            onClick={() => setShowExitModal(true)}
             aria-label="Back to rooms"
             className="grid size-9 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 text-surface backdrop-blur-md transition-transform active:scale-95"
           >
             <ChevronLeft className="size-5" aria-hidden="true" />
-          </Link>
+          </button>
           <div className="min-w-0">
             <h1 className="truncate text-sm font-black tracking-tight text-surface">{gamePartyRoomMeta.title}</h1>
             <p className="text-[10px] font-semibold text-surface/70">ID {gamePartyRoomMeta.roomId}</p>
@@ -147,18 +278,19 @@ export function GamePartyRoom() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-night-deep/60 px-2.5 py-1 text-[10px] font-bold text-surface backdrop-blur-md">
+          <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-night-deep/60 px-2.5 py-1 text-[10px] font-bold text-surface tabular-nums backdrop-blur-md">
             <Users className="size-3 text-amber-300" aria-hidden="true" />
-            {gamePartyRoomMeta.liveCount}
+            {liveCount}
           </span>
 
-          <Link
-            href="/dashboard/rooms"
+          <button
+            type="button"
+            onClick={() => setShowExitModal(true)}
             aria-label="Leave room"
             className="grid size-8 place-items-center rounded-full border border-white/15 bg-rose-500/25 text-rose-200 backdrop-blur-md transition-transform active:scale-95"
           >
             <LogOut className="size-3.5" aria-hidden="true" />
-          </Link>
+          </button>
         </div>
       </header>
 
@@ -173,7 +305,53 @@ export function GamePartyRoom() {
         </div>
       )}
 
-      {/* 20-Seat Royal Throne Grid (5 Columns x 4 Rows, no separate host seat) */}
+      {/* Minimal Top-Right Audience Avatars (only shown when unseated viewers are present) */}
+      {viewers.length > 0 && (
+        <div className="relative z-20 flex justify-end px-3.5 pb-1">
+          <button
+            type="button"
+            onClick={() => setActiveSheet((prev) => (prev === 'viewers' ? 'none' : 'viewers'))}
+            aria-label={`${viewers.length} viewers in audience`}
+            className="inline-flex items-center -space-x-1.5 rounded-full py-0.5 transition-transform active:scale-95"
+          >
+            <AnimatePresence initial={false}>
+              {viewers.slice(0, 5).map((v) => {
+                const isMe = v.userId === currentUserId
+                return (
+                  <motion.img
+                    key={v.userId}
+                    initial={{ opacity: 0, scale: 0.6 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.6 }}
+                    transition={{ duration: 0.18 }}
+                    src={v.avatar || PRESET_AVATARS[0].src}
+                    alt={v.name}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                        e.currentTarget.src = PRESET_AVATARS[0].src
+                      }
+                    }}
+                    className={cn(
+                      'size-7 rounded-full object-cover ring-2',
+                      isMe
+                        ? 'ring-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.5)]'
+                        : 'ring-[#25153D]',
+                    )}
+                  />
+                )
+              })}
+            </AnimatePresence>
+            {viewers.length > 5 && (
+              <span className="grid size-7 place-items-center rounded-full bg-white/15 text-[10px] font-extrabold text-surface ring-2 ring-[#25153D] backdrop-blur-md">
+                +{viewers.length - 5}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+
+      {/* 20-Seat Royal Throne Grid (Always 20 Royal Thrones, + button when empty) */}
       <section aria-label="20 party seats" className="relative z-10 px-2 pt-1">
         <div className="grid grid-cols-5 gap-x-1 gap-y-1.5">
           {partySeats.map((seat) => (
@@ -277,7 +455,7 @@ export function GamePartyRoom() {
 
           <button
             type="button"
-            onClick={() => setIsMicOn((prev) => !prev)}
+            onClick={handleToggleMic}
             aria-label={isMicOn ? 'Mute microphone' : 'Unmute microphone'}
             aria-pressed={isMicOn}
             className={cn(
@@ -424,6 +602,134 @@ export function GamePartyRoom() {
           </div>
         </div>
       )}
+
+      {/* Bottom Sheet: Viewers (Audience) List */}
+      {activeSheet === 'viewers' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Viewers in room"
+          className="absolute inset-0 z-40 flex items-end bg-night-deep/65 backdrop-blur-xs"
+          onClick={() => setActiveSheet('none')}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[65dvh] w-full overflow-y-auto rounded-t-[26px] border-t border-white/20 bg-[#25153D] p-5 pb-8 text-surface shadow-phone"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Eye className="size-4 text-amber-300" aria-hidden="true" />
+                <h2 className="text-base font-extrabold">Viewers ({viewers.length})</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSheet('none')}
+                aria-label="Close"
+                className="grid size-8 place-items-center rounded-full bg-white/10 text-surface/80"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {viewers.length === 0 ? (
+              <p className="mt-5 py-6 text-center text-xs text-purple-100/75">
+                Everyone in the room is currently seated on a throne!
+              </p>
+            ) : (
+              <ul className="mt-4 flex flex-col gap-2">
+                {viewers.map((v) => {
+                  const isMe = v.userId === currentUserId
+                  return (
+                    <li
+                      key={v.userId}
+                      className="flex items-center gap-3 rounded-2xl border border-white/12 bg-white/8 px-3 py-2.5"
+                    >
+                      <img
+                        src={v.avatar || PRESET_AVATARS[0].src}
+                        alt={v.name}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                            e.currentTarget.src = PRESET_AVATARS[0].src
+                          }
+                        }}
+                        className={cn(
+                          'size-9 rounded-full object-cover ring-2',
+                          isMe ? 'ring-amber-300' : 'ring-white/30',
+                        )}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-extrabold text-white">
+                          {v.name} {isMe && <span className="text-amber-300">(You)</span>}
+                        </p>
+                        <p className="text-[10px] text-purple-200/75">Watching in Audience</p>
+                      </div>
+                      <span className="rounded-full bg-white/12 px-2.5 py-0.5 text-[10px] font-bold text-purple-100">
+                        Viewer
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Exit Room Confirmation Popup */}
+      <AnimatePresence>
+        {showExitModal && (
+          <motion.div
+            key="exit-room-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Leave room confirmation"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="absolute inset-0 z-50 flex items-center justify-center bg-night-deep/75 p-5 backdrop-blur-sm"
+            onClick={() => setShowExitModal(false)}
+          >
+            <motion.div
+              key="exit-room-card"
+              initial={{ opacity: 0, scale: 0.92, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 12 }}
+              transition={{ type: 'spring', damping: 26, stiffness: 360 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xs rounded-[24px] border border-white/20 bg-[#25153D] p-5 text-center text-surface shadow-2xl"
+            >
+              <span className="mx-auto grid size-12 place-items-center rounded-full bg-rose-500/20 text-rose-300 ring-1 ring-rose-400/35">
+                <LogOut className="size-5" aria-hidden="true" />
+              </span>
+              <h2 className="mt-3 font-serif text-xl font-semibold text-white">Exit Room?</h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-purple-100/80">
+                {mySeat
+                  ? `You're currently on Seat ${mySeat.seatNumber}. Leaving will free your throne for other players.`
+                  : 'Are you sure you want to leave Game Party Room?'}
+              </p>
+
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowExitModal(false)}
+                  className="rounded-full border border-white/20 bg-white/10 py-2.5 text-xs font-bold text-white transition-colors hover:bg-white/15 active:scale-95"
+                >
+                  Stay
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmExit}
+                  className="rounded-full bg-linear-to-r from-rose-500 to-pink-600 py-2.5 text-xs font-extrabold text-white shadow-md transition-transform active:scale-95"
+                >
+                  Exit Room
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

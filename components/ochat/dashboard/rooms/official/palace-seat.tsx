@@ -1,17 +1,19 @@
 'use client'
 
-import { Crown, MicOff, Plus } from 'lucide-react'
+import { Crown, Lock, MicOff, Plus } from 'lucide-react'
 
 import type { OfficialSeat } from '@/Data/official-chat-dummy-data'
+import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { cn } from '@/lib/utils'
 
 type PalaceSeatProps = {
   seat: OfficialSeat
   onClick: (seat: OfficialSeat) => void
   entranceDelay?: string
+  locked?: boolean
 }
 
-export function PalaceSeat({ seat, onClick, entranceDelay }: PalaceSeatProps) {
+export function PalaceSeat({ seat, onClick, entranceDelay, locked = false }: PalaceSeatProps) {
   const { occupant, tier, label } = seat
   const isVip = tier === 'vip'
   const isSpeaking = Boolean(occupant?.isSpeaking && !occupant?.isMuted)
@@ -72,6 +74,12 @@ export function PalaceSeat({ seat, onClick, entranceDelay }: PalaceSeatProps) {
               <img
                 src={occupant.avatar}
                 alt={occupant.name}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                    e.currentTarget.src = PRESET_AVATARS[0].src
+                  }
+                }}
                 className="h-full w-full object-cover"
               />
             </div>
@@ -83,7 +91,11 @@ export function PalaceSeat({ seat, onClick, entranceDelay }: PalaceSeatProps) {
                   isVip ? 'size-9 sm:size-10' : 'size-6 sm:size-6.5',
                 )}
               >
-                <Plus className={cn('stroke-[2.5]', isVip ? 'size-4.5' : 'size-3.5')} aria-hidden="true" />
+                {locked ? (
+                  <Lock className={cn('stroke-[2.3]', isVip ? 'size-4' : 'size-3')} aria-hidden="true" />
+                ) : (
+                  <Plus className={cn('stroke-[2.5]', isVip ? 'size-4.5' : 'size-3.5')} aria-hidden="true" />
+                )}
               </span>
             </div>
           )}

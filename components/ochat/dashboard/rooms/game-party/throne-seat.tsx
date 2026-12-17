@@ -2,6 +2,7 @@ import { MicOff, Plus } from 'lucide-react'
 import Image from 'next/image'
 
 import { THRONE_IMAGES, type PartySeat } from '@/Data/game-party-dummy-data'
+import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { cn } from '@/lib/utils'
 
 type ThroneSeatProps = {
@@ -20,12 +21,25 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
         aria-label={`Take seat ${seat.seatNumber}`}
         className="group flex flex-col items-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
       >
-        <span className="grid h-[80px] place-items-center sm:h-[86px]">
-          <span className="relative grid size-14 place-items-center rounded-full border border-dashed border-white/25 bg-white/8 text-surface/55 backdrop-blur-xs transition-all group-hover:border-amber-300/60 group-hover:bg-white/15 group-hover:text-amber-200 group-active:scale-95 sm:size-[60px]">
-            <Plus className="size-4.5 transition-transform group-hover:scale-110" />
+        <div className="relative flex h-[80px] w-[68px] items-center justify-center sm:h-[86px] sm:w-[74px]">
+          {/* Always-visible Royal Throne chair for open seats */}
+          <Image
+            src={THRONE_IMAGES.boy}
+            alt=""
+            fill
+            loading="eager"
+            decoding="sync"
+            sizes="74px"
+            className="pointer-events-none object-contain opacity-80 drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition-all duration-200 group-hover:scale-105 group-hover:opacity-100"
+          />
+
+          {/* Plus button nestled right on the empty chair backrest */}
+          <span className="relative z-10 -mt-2.5 grid size-7 place-items-center rounded-full border border-amber-200/60 bg-night-deep/65 text-amber-200 shadow-sm backdrop-blur-xs transition-all duration-200 group-hover:scale-110 group-hover:border-amber-300 group-hover:bg-amber-400/25 group-active:scale-95 sm:size-7.5">
+            <Plus className="size-3.5 stroke-[2.8]" aria-hidden="true" />
           </span>
-        </span>
-        <span className="text-[9px] font-medium text-surface/50">{seat.seatNumber}</span>
+        </div>
+
+        <span className="text-[9.5px] font-semibold text-surface/65">{seat.seatNumber}</span>
       </button>
     )
   }
@@ -76,6 +90,12 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
           <img
             src={occupant.avatar}
             alt={occupant.name}
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                e.currentTarget.src = PRESET_AVATARS[0].src
+              }
+            }}
             className="h-full w-full object-cover"
           />
         </span>

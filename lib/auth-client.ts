@@ -30,6 +30,7 @@ export type OChatUserProfile = {
   photos?: OChatUserPhoto[]
   profileMusic?: OChatProfileMusic | null
   subscriptionTier?: string
+  isHost?: boolean
   isAdultVerified: boolean
   level: number
   xp: number
@@ -190,6 +191,21 @@ export async function fetchCurrentUser(): Promise<{ user: OChatUserProfile; wall
   const data = await res.json()
   setCachedSession({ user: data.user, wallet: data.wallet ?? null })
   return data
+}
+
+export async function deleteMyAccount(): Promise<void> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to delete your account')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/auth/account`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Could not delete account')
+  }
+  clearStoredAuthToken()
 }
 
 export async function fetchMyPhotos(): Promise<OChatUserPhoto[]> {

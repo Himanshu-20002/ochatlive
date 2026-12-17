@@ -2,6 +2,7 @@ import type { Server as HttpServer } from 'node:http'
 import { type Namespace, Server as SocketIOServer } from 'socket.io'
 
 import { corsOrigins } from '../config/env'
+import { prisma } from '../db/prisma'
 
 const onlineSockets = new Map<string, Set<string>>()
 let dmNamespaceRef: Namespace | null = null
@@ -53,26 +54,320 @@ export function attachSockets(
     })
   })
 
-  // 20-Seat Game Party & Live Rooms Namespace
+  // 20-Seat Game Party & Live Rooms Namespace (real-time in-memory seats, presence & chat)
+  type LiveSeatOccupant = {
+    userId: string
+    socketId: string
+    name: string
+    avatar: string
+    gender: 'boy' | 'girl'
+    isMuted: boolean
+  }
+  type LiveRoomMember = {
+    userId: string
+    name: string
+    avatar: string
+    gender: 'boy' | 'girl'
+  }
+  type LiveRoomMessage = {
+    id: string
+    author: string
+    text: string
+    gender?: 'boy' | 'girl'
+    isSystem?: boolean
+    createdAt: string
+  }
+  type LiveRoomState = {
+    members: Map<string, LiveRoomMember>
+    seats: (LiveSeatOccupant | null)[]
+    recentMessages: LiveRoomMessage[]
+  }
+
+  const liveRooms = new Map<string, LiveRoomState>()
+
+  const getOrCreateRoom = (roomCode: string): LiveRoomState => {
+    let state = liveRooms.get(roomCode)
+    if (!state) {
+      state = {
+        members: new Map(),
+        seats: Array.from({ length: 20 }, () => null),
+        recentMessages: [],
+      }
+      liveRooms.set(roomCode, state)
+    }
+    return state
+  }
+
+  const serializeSeats = (seats: (LiveSeatOccupant | null)[]) =>
+    seats.map((occ, idx) => ({
+      seatNumber: idx + 1,
+      occupant: occ
+        ? {
+            userId: occ.userId,
+            name: occ.name,
+            avatar: occ.avatar,
+            gender: occ.gender,
+            isMuted: occ.isMuted,
+          }
+        : null,
+    }))
+
+  const serializeViewers = (state: LiveRoomState) => {
+    const seatedIds = new Set(
+      state.seats.map((s) => s?.userId).filter((id): id is string => Boolean(id)),
+    )
+    const seen = new Set<string>()
+    const viewers: LiveRoomMember[] = []
+    for (const member of state.members.values()) {
+      if (seatedIds.has(member.userId) || seen.has(member.userId)) continue
+      seen.add(member.userId)
+      viewers.push(member)
+    }
+    return viewers
+  }
+
+  const pushRoomMessage = (roomCode: string, state: LiveRoomState, msg: LiveRoomMessage) => {
+    state.recentMessages = [...state.recentMessages.slice(-29), msg]
+    roomNs.to(`room:${roomCode}`).emit('room:chat_message', msg)
+  }
+
   const roomNs = io.of('/rooms')
-  roomNs.on('connection', (socket) => {
-    socket.on('room:join', (roomCode: string) => {
-      socket.join(`room:${roomCode}`)
+
+  const handleLeaveRoom = (socket: { id: string; leave: (room: string) => void; data: Record<string, unknown> }) => {
+    const roomCode = typeof socket.data.roomCode === 'string' ? socket.data.roomCode : null
+    if (!roomCode) return
+    const state = liveRooms.get(roomCode)
+    socket.data.roomCode = null
+    socket.leave(`room:${roomCode}`)
+    if (!state) return
+
+    const member = state.members.get(socket.id)
+    state.members.delete(socket.id)
+
+    let seatChanged = false
+    for (let i = 0; i < state.seats.length; i++) {
+      if (state.seats[i]?.socketId === socket.id) {
+        state.seats[i] = null
+        seatChanged = true
+      }
+    }
+
+    if (seatChanged) {
+      roomNs.to(`room:${roomCode}`).emit('room:seats_updated', {
+        roomCode,
+        seats: serializeSeats(state.seats),
+        viewers: serializeViewers(state),
+      })
+    }
+
+    roomNs.to(`room:${roomCode}`).emit('room:presence', {
+      roomCode,
+      liveCount: state.members.size,
+      viewers: serializeViewers(state),
     })
 
+    if (member) {
+      pushRoomMessage(roomCode, state, {
+        id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        author: member.name,
+        text: `👋 ${member.name} left the room`,
+        isSystem: true,
+        createdAt: new Date().toISOString(),
+      })
+    }
+  }
+
+  roomNs.on('connection', (socket) => {
     socket.on(
-      'seat:update',
-      (payload: { roomCode: string; seatNumber: number; userId: string | null; gender?: 'boy' | 'girl' }) => {
-        roomNs.to(`room:${payload.roomCode}`).emit('seat:changed', payload)
+      'room:join',
+      (payload: {
+        roomCode?: string
+        user?: { id?: string; name?: string; avatar?: string; gender?: 'boy' | 'girl' }
+      }) => {
+        const roomCode = payload?.roomCode?.trim() || '2001'
+        const member: LiveRoomMember = {
+          userId: payload?.user?.id || socket.id,
+          name: (payload?.user?.name || 'Guest').trim().slice(0, 32),
+          avatar: payload?.user?.avatar || '/images/avatars/boy-1.webp',
+          gender: payload?.user?.gender === 'girl' ? 'girl' : 'boy',
+        }
+
+        // Leave previous room if any
+        if (socket.data.roomCode && socket.data.roomCode !== roomCode) {
+          handleLeaveRoom(socket)
+        }
+
+        const state = getOrCreateRoom(roomCode)
+        socket.data.roomCode = roomCode
+        socket.data.member = member
+        socket.join(`room:${roomCode}`)
+        state.members.set(socket.id, member)
+
+        // Send full snapshot to the joiner
+        socket.emit('room:state', {
+          roomCode,
+          liveCount: state.members.size,
+          seats: serializeSeats(state.seats),
+          viewers: serializeViewers(state),
+          messages: state.recentMessages,
+        })
+
+        // Broadcast updated live count + viewers + join notification to everyone
+        roomNs.to(`room:${roomCode}`).emit('room:presence', {
+          roomCode,
+          liveCount: state.members.size,
+          viewers: serializeViewers(state),
+        })
+        pushRoomMessage(roomCode, state, {
+          id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          author: member.name,
+          text: `✨ ${member.name} joined the room`,
+          isSystem: true,
+          createdAt: new Date().toISOString(),
+        })
       },
     )
 
-    socket.on('room:gift', (payload: { roomCode: string; sender: string; giftName: string; coins: number }) => {
-      roomNs.to(`room:${payload.roomCode}`).emit('room:gift_received', payload)
+    socket.on('seat:take', async (payload: { roomCode?: string; seatNumber?: number; isMuted?: boolean }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      const seatNumber = Number(payload?.seatNumber)
+      const member = socket.data.member as LiveRoomMember | undefined
+      if (!roomCode || !member || !Number.isInteger(seatNumber) || seatNumber < 1 || seatNumber > 20) return
+
+      // Official Room (2000) seats 1 & 2 are reserved for Hosts only
+      if (roomCode === '2000' && seatNumber <= 2) {
+        const dbUser = await prisma.user
+          .findUnique({ where: { id: member.userId }, select: { isHost: true } })
+          .catch(() => null)
+        if (!dbUser?.isHost) {
+          socket.emit('room:error', { message: 'Only Hosts can sit on the Host throne.' })
+          return
+        }
+      }
+
+      const state = getOrCreateRoom(roomCode)
+      const targetIdx = seatNumber - 1
+      const existing = state.seats[targetIdx]
+      if (existing && existing.userId !== member.userId) return
+
+      // Clear any previous seat held by this user
+      for (let i = 0; i < state.seats.length; i++) {
+        if (state.seats[i]?.userId === member.userId) {
+          state.seats[i] = null
+        }
+      }
+
+      state.seats[targetIdx] = {
+        userId: member.userId,
+        socketId: socket.id,
+        name: member.name,
+        avatar: member.avatar,
+        gender: member.gender,
+        isMuted: payload?.isMuted ?? true,
+      }
+
+      roomNs.to(`room:${roomCode}`).emit('room:seats_updated', {
+        roomCode,
+        seats: serializeSeats(state.seats),
+        viewers: serializeViewers(state),
+      })
+      pushRoomMessage(roomCode, state, {
+        id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        author: member.name,
+        text: `👑 ${member.name} took Seat ${seatNumber}`,
+        isSystem: true,
+        createdAt: new Date().toISOString(),
+      })
     })
 
-    socket.on('room:reaction', (payload: { roomCode: string; emoji: string }) => {
-      roomNs.to(`room:${payload.roomCode}`).emit('room:reaction_burst', payload)
+    socket.on('seat:leave', (payload?: { roomCode?: string }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      const member = socket.data.member as LiveRoomMember | undefined
+      if (!roomCode || !member) return
+      const state = liveRooms.get(roomCode)
+      if (!state) return
+
+      let changed = false
+      for (let i = 0; i < state.seats.length; i++) {
+        if (state.seats[i]?.userId === member.userId) {
+          state.seats[i] = null
+          changed = true
+        }
+      }
+      if (changed) {
+        roomNs.to(`room:${roomCode}`).emit('room:seats_updated', {
+          roomCode,
+          seats: serializeSeats(state.seats),
+          viewers: serializeViewers(state),
+        })
+      }
+    })
+
+    socket.on('seat:mute', (payload: { roomCode?: string; isMuted: boolean }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      const member = socket.data.member as LiveRoomMember | undefined
+      if (!roomCode || !member) return
+      const state = liveRooms.get(roomCode)
+      if (!state) return
+
+      let changed = false
+      for (let i = 0; i < state.seats.length; i++) {
+        if (state.seats[i]?.userId === member.userId) {
+          state.seats[i]!.isMuted = Boolean(payload.isMuted)
+          changed = true
+        }
+      }
+      if (changed) {
+        roomNs.to(`room:${roomCode}`).emit('room:seats_updated', {
+          roomCode,
+          seats: serializeSeats(state.seats),
+        })
+      }
+    })
+
+    socket.on('room:chat', (payload: { roomCode?: string; text?: string }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      const member = socket.data.member as LiveRoomMember | undefined
+      const text = payload?.text?.trim().slice(0, 300)
+      if (!roomCode || !member || !text) return
+      const state = getOrCreateRoom(roomCode)
+
+      pushRoomMessage(roomCode, state, {
+        id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        author: member.name,
+        text,
+        gender: member.gender,
+        createdAt: new Date().toISOString(),
+      })
+    })
+
+    socket.on('room:gift', (payload: { roomCode?: string; giftName: string; emoji?: string; coins: number }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      const member = socket.data.member as LiveRoomMember | undefined
+      if (!roomCode || !member) return
+      const state = getOrCreateRoom(roomCode)
+
+      pushRoomMessage(roomCode, state, {
+        id: `gift-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        author: member.name,
+        text: `${member.name} sent ${payload.emoji ?? '🎁'} ${payload.giftName} to the stage!`,
+        isSystem: true,
+        createdAt: new Date().toISOString(),
+      })
+    })
+
+    socket.on('room:reaction', (payload: { roomCode?: string; emoji?: string }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      if (!roomCode) return
+      roomNs.to(`room:${roomCode}`).emit('room:reaction_burst', { emoji: payload?.emoji ?? '❤️' })
+    })
+
+    socket.on('room:leave', () => {
+      handleLeaveRoom(socket)
+    })
+
+    socket.on('disconnect', () => {
+      handleLeaveRoom(socket)
     })
   })
 

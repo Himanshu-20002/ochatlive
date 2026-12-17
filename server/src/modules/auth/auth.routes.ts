@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { googleClientIds } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
+import { deleteStoredPhoto } from '../photos/photo-storage.js'
 import { serializePhoto } from '../photos/photos.routes.js'
 
 const googleClient = new OAuth2Client()
@@ -43,6 +44,7 @@ function serializeUser(user: {
   zone?: string | null
   interests?: string[]
   subscriptionTier: string
+  isHost?: boolean
   isAdultVerified: boolean
   level: number
   xp: number
@@ -81,6 +83,7 @@ function serializeUser(user: {
     zone: user.zone?.trim() || 'Love Zone',
     interests: user.interests ?? [],
     subscriptionTier: user.subscriptionTier,
+    isHost: Boolean(user.isHost),
     isAdultVerified: user.isAdultVerified,
     level: user.level,
     xp: user.xp,
@@ -316,6 +319,41 @@ export async function authRoutes(app: FastifyInstance) {
 
     console.log(`[mongodb] updated profile numericId=${updated.numericId}`)
     return reply.send({ user: serializeUser(updated), wallet: updated.wallet })
+  })
+
+  // Permanently Delete Authenticated User Account & Associated Data
+  app.delete('/api/v1/auth/account', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const userId = decoded.sub
+    const existing = await prisma.user.findUnique({
+      where: { id: userId },
+      include: { photos: { select: { publicId: true } } },
+    })
+
+    if (!existing) {
+      return reply.code(404).send({ error: 'Account not found.' })
+    }
+
+    // Best-effort cleanup of uploaded photo files
+    await Promise.all(existing.photos.map((p) => deleteStoredPhoto(p.publicId).catch(() => {})))
+
+    // Clean up conversations & relationship tags referencing this user, then delete User (cascades remaining relations)
+    await prisma.relationshipTag.deleteMany({
+      where: { OR: [{ senderId: userId }, { receiverId: userId }] },
+    })
+    await prisma.conversation.deleteMany({
+      where: { participantIds: { has: userId } },
+    })
+    await prisma.user.delete({ where: { id: userId } })
+
+    console.log(`[mongodb] permanently deleted user numericId=${existing.numericId}`)
+    return reply.send({ ok: true, message: 'Your OChat account has been permanently deleted.' })
   })
 
   // 18+ Registration + 50 Free Gold Coins Welcome Bonus

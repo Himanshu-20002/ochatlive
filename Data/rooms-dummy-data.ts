@@ -1,4 +1,4 @@
-export type RoomCategoryTab = 'room' | 'live' | 'alien' | 'rank'
+export type RoomCategoryTab = 'room' | 'live' | 'rank'
 
 export type PopularRoomItem = {
   id: string

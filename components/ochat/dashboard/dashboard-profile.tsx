@@ -43,6 +43,7 @@ import {
 } from '@/Data/profile-dummy-data'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from './dashboard-session-provider'
+import { HelpCentreDrawer } from './help-centre-drawer'
 import { ProfileMomentsCard } from './profile-moments-card'
 import { ProfileMusicPlayer } from './profile-music-player'
 import { ProfileZoneBadge } from './profile-zone-badge'
@@ -87,6 +88,7 @@ export function DashboardProfile() {
   const { user, wallet, isGuest, saveProfile, updatePhotos, updateProfileMusic, logout } = useDashboardSession()
   const [copiedId, setCopiedId] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
+  const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [editName, setEditName] = useState('')
   const [editBio, setEditBio] = useState('')
   const [editAvatarUrl, setEditAvatarUrl] = useState('')
@@ -552,7 +554,13 @@ export function DashboardProfile() {
               <li key={item.label}>
                 <button
                   type="button"
-                  onClick={item.label === 'Edit profile' && !isGuest ? openEditModal : undefined}
+                  onClick={
+                    item.label === 'Edit profile' && !isGuest
+                      ? openEditModal
+                      : item.label === 'Help centre'
+                        ? () => setIsHelpOpen(true)
+                        : undefined
+                  }
                   className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
                 >
                   <Icon className="size-4 text-plum" aria-hidden="true" />
@@ -584,6 +592,14 @@ export function DashboardProfile() {
         )}
       </section>
       </div>
+
+      {/* Help Centre + Danger Zone (Delete Account) Drawer */}
+      <HelpCentreDrawer
+        isOpen={isHelpOpen}
+        isGuest={isGuest}
+        onClose={() => setIsHelpOpen(false)}
+        onAccountDeleted={logout}
+      />
 
       {/* Edit Profile Modal */}
       {isEditOpen && (
