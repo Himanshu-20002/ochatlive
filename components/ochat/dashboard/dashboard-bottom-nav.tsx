@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 import { cn } from '@/lib/utils'
+import { useDashboardSession } from './dashboard-session-provider'
 
 type DashboardTab = {
   href: string
@@ -23,6 +24,7 @@ const dashboardTabs: DashboardTab[] = [
 
 export function DashboardBottomNav() {
   const pathname = usePathname()
+  const { unreadChatCount } = useDashboardSession()
 
   return (
     <nav
@@ -82,11 +84,19 @@ export function DashboardBottomNav() {
               >
                 <span
                   className={cn(
-                    'grid h-8 w-12 place-items-center rounded-full transition-colors',
+                    'relative grid h-8 w-12 place-items-center rounded-full transition-colors',
                     isActive && 'bg-lavender-light/60',
                   )}
                 >
                   <Icon className="size-5" aria-hidden="true" />
+                  {tab.href === '/dashboard/chat' && unreadChatCount > 0 && (
+                    <span
+                      aria-label={`${unreadChatCount} unread messages`}
+                      className="absolute -top-0.5 right-0.5 grid min-w-4.5 place-items-center rounded-full bg-rose-500 px-1 py-0.2 text-[10px] leading-tight font-extrabold text-white ring-2 ring-surface tabular-nums"
+                    >
+                      {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                    </span>
+                  )}
                 </span>
                 {tab.label}
               </Link>

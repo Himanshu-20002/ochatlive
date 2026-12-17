@@ -10,6 +10,7 @@ import fs from 'node:fs/promises'
 import { corsOrigins, env } from './config/env'
 import { prisma } from './db/prisma'
 import { authRoutes } from './modules/auth/auth.routes'
+import { chatRoutes } from './modules/chat/chat.routes'
 import { economyRoutes } from './modules/economy/economy.routes'
 import { healthRoutes } from './modules/health/health.routes'
 import { LOCAL_MUSIC_UPLOADS_DIR } from './modules/music/music-storage'
@@ -79,10 +80,17 @@ async function bootstrap() {
   await app.register(authRoutes)
   await app.register(photosRoutes)
   await app.register(musicRoutes)
+  await app.register(chatRoutes)
   await app.register(roomsRoutes)
   await app.register(economyRoutes)
 
-  attachSockets(app.server)
+  attachSockets(app.server, async (token: string) => {
+    try {
+      return app.jwt.verify<{ sub: string }>(token)
+    } catch {
+      return null
+    }
+  })
 
   const shutdown = async () => {
     await prisma.$disconnect()

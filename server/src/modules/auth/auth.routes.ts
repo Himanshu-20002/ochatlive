@@ -17,14 +17,15 @@ const onboardingSchema = z.object({
   gender: z.enum(['BOY', 'GIRL', 'OTHER']).default('OTHER'),
   name: z.string().trim().min(2).max(40).optional(),
   avatarUrl: z.string().trim().min(1).max(500).optional(),
+  zone: z.string().trim().min(2).max(24).optional(),
   interests: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
 })
 
 const profileUpdateSchema = z.object({
   name: z.string().trim().min(2).max(40).optional(),
   bio: z.string().trim().max(160).optional(),
-  gender: z.enum(['BOY', 'GIRL', 'OTHER']).optional(),
   avatarUrl: z.string().trim().min(1).max(500).optional(),
+  zone: z.string().trim().min(2).max(24).optional(),
   interests: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
 })
 
@@ -39,6 +40,7 @@ function serializeUser(user: {
   age: number | null
   gender: string
   bio: string | null
+  zone?: string | null
   interests?: string[]
   subscriptionTier: string
   isAdultVerified: boolean
@@ -76,6 +78,7 @@ function serializeUser(user: {
     age: user.age,
     gender: user.gender,
     bio: user.bio,
+    zone: user.zone?.trim() || 'Love Zone',
     interests: user.interests ?? [],
     subscriptionTier: user.subscriptionTier,
     isAdultVerified: user.isAdultVerified,
@@ -223,6 +226,14 @@ export async function authRoutes(app: FastifyInstance) {
       })
     }
 
+    const existingUser = await prisma.user.findUnique({
+      where: { id: decoded.sub },
+      select: { isAdultVerified: true },
+    })
+    if (!existingUser) {
+      return reply.code(404).send({ error: 'User not found' })
+    }
+
     const photoCount = await prisma.userPhoto.count({
       where: { userId: decoded.sub },
     })
@@ -236,10 +247,11 @@ export async function authRoutes(app: FastifyInstance) {
       where: { id: decoded.sub },
       data: {
         age: parsed.data.age,
-        gender: parsed.data.gender,
+        ...(!existingUser.isAdultVerified ? { gender: parsed.data.gender } : {}),
         isAdultVerified: true,
         ...(parsed.data.name ? { name: parsed.data.name } : {}),
         ...(parsed.data.avatarUrl ? { avatarUrl: parsed.data.avatarUrl } : {}),
+        ...(parsed.data.zone ? { zone: parsed.data.zone } : {}),
         ...(parsed.data.interests ? { interests: parsed.data.interests } : {}),
       },
       include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
@@ -295,8 +307,8 @@ export async function authRoutes(app: FastifyInstance) {
       data: {
         ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
         ...(parsed.data.bio !== undefined ? { bio: parsed.data.bio } : {}),
-        ...(parsed.data.gender !== undefined ? { gender: parsed.data.gender } : {}),
         ...(parsed.data.avatarUrl !== undefined ? { avatarUrl: parsed.data.avatarUrl } : {}),
+        ...(parsed.data.zone !== undefined ? { zone: parsed.data.zone } : {}),
         ...(parsed.data.interests !== undefined ? { interests: parsed.data.interests } : {}),
       },
       include: { wallet: true, photos: { orderBy: { position: 'asc' } } },

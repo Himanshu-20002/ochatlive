@@ -25,6 +25,7 @@ export type OChatUserProfile = {
   age?: number | null
   gender: 'BOY' | 'GIRL' | 'OTHER'
   bio?: string | null
+  zone?: string | null
   interests?: string[]
   photos?: OChatUserPhoto[]
   profileMusic?: OChatProfileMusic | null
@@ -62,7 +63,7 @@ function resolveApiBaseUrl(): string {
   return `https://${raw}`
 }
 
-const API_BASE_URL = resolveApiBaseUrl()
+export const API_BASE_URL = resolveApiBaseUrl()
 
 export function getStoredAuthToken(): string | null {
   if (typeof window === 'undefined') return null
@@ -121,6 +122,7 @@ export async function completeOnboarding(payload: {
   gender: 'BOY' | 'GIRL' | 'OTHER'
   name?: string
   avatarUrl?: string
+  zone?: string
   interests?: string[]
 }): Promise<Omit<AuthResponse, 'accessToken'>> {
   const token = getStoredAuthToken()
@@ -147,8 +149,8 @@ export async function completeOnboarding(payload: {
 export async function updateUserProfile(payload: {
   name?: string
   bio?: string
-  gender?: 'BOY' | 'GIRL' | 'OTHER'
   avatarUrl?: string
+  zone?: string
   interests?: string[]
 }): Promise<{ user: OChatUserProfile; wallet: OChatWallet | null }> {
   const token = getStoredAuthToken()

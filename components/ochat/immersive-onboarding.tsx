@@ -343,7 +343,10 @@ export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-ink">Your Throne Vibe</span>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-ink">Your Throne Vibe</span>
+                <span className="text-[10px] font-semibold text-ink-soft">Can only be set once</span>
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {GENDER_OPTIONS.map((option) => (
                   <button

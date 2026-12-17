@@ -15,18 +15,22 @@ import {
   type OChatUserProfile,
   type OChatWallet,
 } from '@/lib/auth-client'
+import { disconnectDmSocket, fetchConversations, getDmSocket } from '@/lib/chat-client'
 
 type DashboardSessionContextValue = {
   user: OChatUserProfile | null
   wallet: OChatWallet | null
   isGuest: boolean
   isLoading: boolean
+  unreadChatCount: number
+  setUnreadChatCount: (count: number) => void
+  updateWallet: (wallet: OChatWallet) => void
   refreshSession: () => Promise<void>
   saveProfile: (payload: {
     name?: string
     bio?: string
-    gender?: 'BOY' | 'GIRL' | 'OTHER'
     avatarUrl?: string
+    zone?: string
     interests?: string[]
   }) => Promise<void>
   updatePhotos: (photos: OChatUserPhoto[]) => void
@@ -47,6 +51,7 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
   const [user, setUser] = useState<OChatUserProfile | null>(null)
   const [wallet, setWallet] = useState<OChatWallet | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [unreadChatCount, setUnreadChatCount] = useState(0)
 
   const refreshSession = useCallback(async () => {
     const token = getStoredAuthToken()
@@ -88,12 +93,36 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
     void refreshSession()
   }, [refreshSession])
 
+  // Sync live unread chat count & maintain DM Socket.IO presence while in dashboard
+  useEffect(() => {
+    if (!user) return
+    let active = true
+    fetchConversations()
+      .then((res) => {
+        if (active) setUnreadChatCount(res.totalUnread)
+      })
+      .catch(() => {})
+
+    const socket = getDmSocket()
+    const onNewMessage = (payload: { message?: { senderId?: string | null } }) => {
+      if (payload?.message?.senderId && payload.message.senderId !== user.id) {
+        setUnreadChatCount((prev) => prev + 1)
+      }
+    }
+    socket?.on('dm:new_message', onNewMessage)
+
+    return () => {
+      active = false
+      socket?.off('dm:new_message', onNewMessage)
+    }
+  }, [user?.id])
+
   const saveProfile = useCallback(
     async (payload: {
       name?: string
       bio?: string
-      gender?: 'BOY' | 'GIRL' | 'OTHER'
       avatarUrl?: string
+      zone?: string
       interests?: string[]
     }) => {
       const updated = await updateUserProfile(payload)
@@ -127,7 +156,18 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
     [wallet],
   )
 
+  const updateWallet = useCallback(
+    (nextWallet: OChatWallet) => {
+      setWallet(nextWallet)
+      if (user) {
+        setCachedSession({ user, wallet: nextWallet })
+      }
+    },
+    [user],
+  )
+
   const logout = useCallback(() => {
+    disconnectDmSocket()
     clearStoredAuthToken()
     setUser(null)
     setWallet(null)
@@ -152,6 +192,9 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
         wallet,
         isGuest: false,
         isLoading,
+        unreadChatCount,
+        setUnreadChatCount,
+        updateWallet,
         refreshSession,
         saveProfile,
         updatePhotos,

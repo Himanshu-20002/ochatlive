@@ -11,8 +11,8 @@ import {
   Gift,
   Heart,
   HelpCircle,
-  Home,
   LifeBuoy,
+  Lock,
   LogOut,
   Pencil,
   Plus,
@@ -45,6 +45,7 @@ import { cn } from '@/lib/utils'
 import { useDashboardSession } from './dashboard-session-provider'
 import { ProfileMomentsCard } from './profile-moments-card'
 import { ProfileMusicPlayer } from './profile-music-player'
+import { ProfileZoneBadge } from './profile-zone-badge'
 
 type SettingsItem = {
   label: string
@@ -88,7 +89,6 @@ export function DashboardProfile() {
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [editName, setEditName] = useState('')
   const [editBio, setEditBio] = useState('')
-  const [editGender, setEditGender] = useState<'BOY' | 'GIRL' | 'OTHER'>('OTHER')
   const [editAvatarUrl, setEditAvatarUrl] = useState('')
   const [editInterests, setEditInterests] = useState<string[]>([])
   const [editSaving, setEditSaving] = useState(false)
@@ -156,7 +156,6 @@ export function DashboardProfile() {
   const openEditModal = () => {
     setEditName(user?.name ?? '')
     setEditBio(user?.bio ?? '')
-    setEditGender(user?.gender ?? 'OTHER')
     setEditAvatarUrl(user?.avatarUrl || PRESET_AVATARS[0].src)
     setEditInterests(user?.interests ?? [])
     setEditError(null)
@@ -179,7 +178,6 @@ export function DashboardProfile() {
       await saveProfile({
         name: editName.trim(),
         bio: editBio.trim(),
-        gender: editGender,
         avatarUrl: editAvatarUrl || undefined,
         interests: editInterests,
       })
@@ -275,14 +273,12 @@ export function DashboardProfile() {
             />
           </div>
 
-          {/* OChat Love Zone quick badge */}
-          <Link
-            href="/dashboard/rooms"
-            className="inline-flex items-center gap-1.5 rounded-full border border-blush/60 bg-brand-romantic px-3 py-1.5 text-xs font-bold text-plum-text shadow-xs transition-transform active:scale-95"
-          >
-            <Home className="size-3.5 text-rose-500" aria-hidden="true" />
-            {profileIdentity.loungeLabel}
-          </Link>
+          {/* Dynamic User Zone Badge (backend-linked, tap to change) */}
+          <ProfileZoneBadge
+            zone={user?.zone ?? profileIdentity.loungeLabel}
+            isOwner={!isGuest}
+            onChangeZone={(zone) => saveProfile({ zone })}
+          />
         </div>
 
         {/* Name, Verified, Age, Copyable ID */}
@@ -648,23 +644,18 @@ export function DashboardProfile() {
               </label>
 
               <div className="flex flex-col gap-1">
-                <span className="text-xs font-bold text-ink">Gender</span>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['BOY', 'GIRL', 'OTHER'] as const).map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => setEditGender(option)}
-                      className={cn(
-                        'rounded-2xl border py-2 text-xs font-bold transition-colors',
-                        editGender === option
-                          ? 'border-lavender bg-lavender text-white'
-                          : 'border-line bg-canvas text-ink hover:bg-line/50',
-                      )}
-                    >
-                      {option === 'BOY' ? 'Boy' : option === 'GIRL' ? 'Girl' : 'Other'}
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-ink">Gender</span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-ink-soft">
+                    <Lock className="size-3" aria-hidden="true" />
+                    Set once at sign-up
+                  </span>
+                </div>
+                <div className="flex items-center justify-between rounded-2xl border border-line bg-canvas/70 px-3.5 py-2 text-xs font-bold text-ink-soft">
+                  <span>
+                    {user?.gender === 'BOY' ? 'Boy' : user?.gender === 'GIRL' ? 'Girl' : 'Other'}
+                  </span>
+                  <Lock className="size-3.5 opacity-60" aria-hidden="true" />
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
