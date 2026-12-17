@@ -68,24 +68,17 @@ export async function uploadPhotoToStorage(params: {
     })
   }
 
-  // Local disk fallback for zero-config development
-  await fs.mkdir(LOCAL_UPLOADS_DIR, { recursive: true })
-  const ext = MIME_TO_EXT[mimetype] ?? 'jpg'
-  const filename = `${userId}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`
-  const filePath = path.join(LOCAL_UPLOADS_DIR, filename)
-  await fs.writeFile(filePath, buffer)
-
-  const configuredBase = env.PUBLIC_SERVER_URL.trim().replace(/\/+$/, '')
-  const base = configuredBase || (fallbackOrigin ?? `http://localhost:${env.PORT}`).replace(/\/+$/, '')
-
+  // Persistent MongoDB-safe inline data URL fallback when Cloudinary is not configured.
+  // Works seamlessly across localhost, Vercel, and ephemeral cloud hosts (Render/Railway).
+  const base64 = buffer.toString('base64')
   return {
-    url: `${base}/uploads/photos/${filename}`,
-    publicId: `local:${filename}`,
+    url: `data:${mimetype};base64,${base64}`,
+    publicId: 'inline',
   }
 }
 
 export async function deleteStoredPhoto(publicId: string | null | undefined): Promise<void> {
-  if (!publicId) return
+  if (!publicId || publicId === 'inline') return
 
   if (publicId.startsWith('local:')) {
     const filename = path.basename(publicId.slice('local:'.length))

@@ -222,12 +222,42 @@ export async function fetchMyPhotos(): Promise<OChatUserPhoto[]> {
   return (data.photos ?? []) as OChatUserPhoto[]
 }
 
+async function compressImageForUpload(file: File, maxDim = 1280, quality = 0.82): Promise<File> {
+  if (typeof window === 'undefined' || !file.type.startsWith('image/')) return file
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height))
+    const width = Math.max(1, Math.round(bitmap.width * scale))
+    const height = Math.max(1, Math.round(bitmap.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      bitmap.close()
+      return file
+    }
+    ctx.drawImage(bitmap, 0, 0, width, height)
+    bitmap.close()
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/webp', quality),
+    )
+    if (!blob || blob.size >= file.size) return file
+    const baseName = file.name.replace(/\.[^/.]+$/, '') || 'photo'
+    return new File([blob], `${baseName}.webp`, { type: 'image/webp' })
+  } catch {
+    return file
+  }
+}
+
 export async function uploadProfilePhoto(file: File): Promise<OChatUserPhoto> {
   const token = getStoredAuthToken()
   if (!token) throw new Error('Please sign in to upload photos')
 
+  const optimized = await compressImageForUpload(file)
   const formData = new FormData()
-  formData.append('file', file)
+  formData.append('file', optimized)
 
   const res = await fetch(`${API_BASE_URL}/api/v1/photos/upload`, {
     method: 'POST',

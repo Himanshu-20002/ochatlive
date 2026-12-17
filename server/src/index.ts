@@ -25,6 +25,7 @@ async function bootstrap() {
   const app = Fastify({
     logger: true,
     ignoreTrailingSlash: true,
+    trustProxy: true,
   })
 
   try {
