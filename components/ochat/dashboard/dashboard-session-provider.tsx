@@ -25,6 +25,7 @@ type DashboardSessionContextValue = {
   unreadChatCount: number
   setUnreadChatCount: (count: number) => void
   updateWallet: (wallet: OChatWallet) => void
+  syncRewards: (payload: { wallet: OChatWallet; xp: number; level: number }) => void
   refreshSession: () => Promise<void>
   saveProfile: (payload: {
     name?: string
@@ -166,6 +167,19 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
     [user],
   )
 
+  const syncRewards = useCallback(
+    ({ wallet: nextWallet, xp, level }: { wallet: OChatWallet; xp: number; level: number }) => {
+      setWallet(nextWallet)
+      setUser((prev) => {
+        if (!prev) return prev
+        const nextUser = { ...prev, xp, level }
+        setCachedSession({ user: nextUser, wallet: nextWallet })
+        return nextUser
+      })
+    },
+    [],
+  )
+
   const logout = useCallback(() => {
     disconnectDmSocket()
     clearStoredAuthToken()
@@ -195,6 +209,7 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
         unreadChatCount,
         setUnreadChatCount,
         updateWallet,
+        syncRewards,
         refreshSession,
         saveProfile,
         updatePhotos,

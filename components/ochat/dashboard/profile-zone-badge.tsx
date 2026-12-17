@@ -193,7 +193,7 @@ export function ProfileZoneBadge({ zone, isOwner = true, onChangeZone }: Profile
                   </div>
 
                   {/* Scrollable Body */}
-                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)] sm:px-5">
+                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(env(safe-area-inset-bottom),1.5rem)] sm:px-5">
                     <div className="grid grid-cols-2 gap-2.5">
                       {OCHAT_PROFILE_ZONES.map((option) => {
                         const isSelected = activeZone.label.toLowerCase() === option.label.toLowerCase()
@@ -205,7 +205,7 @@ export function ProfileZoneBadge({ zone, isOwner = true, onChangeZone }: Profile
                             disabled={savingZone !== null}
                             onClick={() => handleSelectZone(option.label)}
                             className={cn(
-                              'relative flex flex-col items-start gap-1.5 rounded-2xl border p-3 text-left transition-all active:scale-[0.98] disabled:opacity-65',
+                              'relative flex flex-col items-start gap-1.5 rounded-[18px] border p-3 text-left transition-all active:scale-[0.98] disabled:opacity-65',
                               option.cardClass,
                               isSelected && 'ring-2 ring-lavender',
                             )}
@@ -232,7 +232,7 @@ export function ProfileZoneBadge({ zone, isOwner = true, onChangeZone }: Profile
                     </div>
 
                     {/* Custom Zone Input */}
-                    <form onSubmit={handleCustomSubmit} className="mt-4 rounded-2xl border border-line bg-canvas p-3">
+                    <form onSubmit={handleCustomSubmit} className="mt-4 rounded-[18px] border border-line bg-canvas p-3">
                       <label htmlFor="custom-zone-input" className="block text-[11px] font-bold text-ink">
                         Or create your own custom zone
                       </label>
@@ -265,7 +265,7 @@ export function ProfileZoneBadge({ zone, isOwner = true, onChangeZone }: Profile
                     <Link
                       href="/dashboard/rooms"
                       onClick={() => setIsOpen(false)}
-                      className="mt-3 flex items-center justify-between rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-xs font-bold text-plum-text transition-colors hover:bg-canvas"
+                      className="mt-3 flex items-center justify-between rounded-[18px] border border-line bg-surface px-3.5 py-2.5 text-xs font-bold text-plum-text transition-colors hover:bg-canvas"
                     >
                       <span>Explore Live Rooms</span>
                       <ArrowRight className="size-3.5" aria-hidden="true" />

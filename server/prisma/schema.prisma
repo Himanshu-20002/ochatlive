@@ -64,8 +64,10 @@ model User {
   interests        String[]         @default([])
   voiceBioUrl      String?
   profileMusic     ProfileMusic?
-  level            Int              @default(1)
-  xp               Int              @default(0)
+  level             Int              @default(1)
+  xp                Int              @default(0)
+  checkInStreak     Int              @default(0)
+  lastCheckInIstDay String?
   followingCount   Int              @default(0)
   followersCount   Int              @default(0)
   visitorsCount    Int              @default(0)
@@ -80,6 +82,7 @@ model User {
   withdrawals      WithdrawalRequest[]
   photos           UserPhoto[]
   stories          UserStory[]
+  missionClaims    MissionClaim[]
 
   @@index([googleId])
   @@index([phone])
@@ -264,4 +267,16 @@ model UserStory {
 
   @@index([expiresAt])
   @@index([userId, createdAt])
+}
+
+model MissionClaim {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String   @db.ObjectId
+  istDay     String
+  missionKey String
+  claimedAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, istDay, missionKey])
 }

@@ -143,8 +143,8 @@ export const profileQuickActions: ProfileQuickAction[] = [
   {
     id: 'missions',
     label: 'Missions',
-    sublabel: '3 active',
-    href: '/dashboard',
+    sublabel: 'Daily rewards',
+    href: '/dashboard/missions',
     icon: 'sparkles',
     tint: 'bg-cream text-amber-800',
   },
