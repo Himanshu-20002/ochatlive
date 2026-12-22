@@ -18,6 +18,7 @@ export type PopularRoomItem = {
   backdropImage?: string
   rawBackdrop?: boolean
   isOfficial?: boolean
+  isAvailable?: boolean
   href?: string
 }
 
@@ -143,22 +144,18 @@ export const popularRooms: PopularRoomItem[] = [
     vibeEmoji: '💘',
     hostName: 'OChat Official',
     hostAvatar: '/images/ochat-logo.png',
-    meta: 'Voice First Dating · Always Live',
+    meta: 'Voice First Dating · Coming Soon',
     roomTitle: 'Blind date room',
-    liveCount: '1,248',
-    totalMembers: '15K',
-    listeners: [
-      '/images/stories/micheal.jpg',
-      '/images/stories/jessica.jpg',
-      '/images/stories/scarlett.jpg',
-      '/images/stories/sofia.jpg',
-    ],
+    liveCount: '0',
+    totalMembers: '0',
+    listeners: [],
     category: 'live',
     experienceTag: 'blind-date',
     backdropGradient: 'bg-room-rose',
     backdropImage: '/images/rooms/blind-date-room.jpg',
     rawBackdrop: true,
     isOfficial: true,
+    isAvailable: false,
   },
   {
     id: 'room-4',
@@ -167,20 +164,16 @@ export const popularRooms: PopularRoomItem[] = [
     vibeEmoji: '⚡',
     hostName: 'OChat Official',
     hostAvatar: '/images/ochat-logo.png',
-    meta: 'Truth, Dare & Talent Stage · Always Live',
+    meta: 'Truth, Dare & Talent Stage · Coming Soon',
     roomTitle: 'Truth dare - Talent room',
-    liveCount: '980',
-    totalMembers: '12K',
-    listeners: [
-      '/images/stories/scarlett.jpg',
-      '/images/stories/jonah.jpg',
-      '/images/stories/amara.jpg',
-      '/images/stories/micheal.jpg',
-    ],
+    liveCount: '0',
+    totalMembers: '0',
+    listeners: [],
     category: 'live',
     experienceTag: 'truth-dare',
     backdropGradient: 'bg-room-crimson',
     backdropImage: '/images/gift-showcase.png',
     isOfficial: true,
+    isAvailable: false,
   },
 ]

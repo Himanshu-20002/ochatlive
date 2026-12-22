@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Avatar } from '@/components/ochat/avatar'
 import { superChats, type SuperChatItem } from '@/Data/home-dummy-data'
+import { useDashboardSession } from '../dashboard-session-provider'
 
 type PinnedSlot = {
   item: SuperChatItem
@@ -19,6 +20,8 @@ type HomeSuperChatDockProps = {
 }
 
 export function HomeSuperChatDock({ onSuperChatTrigger }: HomeSuperChatDockProps) {
+  const { livePresence } = useDashboardSession()
+  const activeCount = Math.max(1, livePresence.activeNowCount)
   const [slots, setSlots] = useState<PinnedSlot[]>(() =>
     superChats.slice(0, 3).map((item) => ({
       item,
@@ -82,7 +85,9 @@ export function HomeSuperChatDock({ onSuperChatTrigger }: HomeSuperChatDockProps
             aria-hidden="true"
             className="inline-block size-2 animate-pulse rounded-full bg-emerald-400 ring-2 ring-emerald-400/35"
           />
-          <span className="text-xs font-semibold tracking-tight text-ink">21,830 active now</span>
+          <span className="text-xs font-semibold tracking-tight text-ink tabular-nums">
+            {activeCount.toLocaleString()} active now
+          </span>
         </div>
 
         <button

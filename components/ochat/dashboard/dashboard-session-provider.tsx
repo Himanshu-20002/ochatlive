@@ -15,7 +15,19 @@ import {
   type OChatUserProfile,
   type OChatWallet,
 } from '@/lib/auth-client'
-import { disconnectDmSocket, fetchConversations, getDmSocket } from '@/lib/chat-client'
+import {
+  disconnectDmSocket,
+  fetchConversations,
+  fetchLivePresence,
+  getDmSocket,
+  type LivePresenceSnapshot,
+} from '@/lib/chat-client'
+
+const EMPTY_LIVE_PRESENCE: LivePresenceSnapshot = {
+  activeNowCount: 1,
+  activeUsers: [],
+  rooms: {},
+}
 
 type DashboardSessionContextValue = {
   user: OChatUserProfile | null
@@ -23,6 +35,7 @@ type DashboardSessionContextValue = {
   isGuest: boolean
   isLoading: boolean
   unreadChatCount: number
+  livePresence: LivePresenceSnapshot
   setUnreadChatCount: (count: number) => void
   updateWallet: (wallet: OChatWallet) => void
   syncRewards: (payload: { wallet: OChatWallet; xp: number; level: number }) => void
@@ -53,6 +66,7 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
   const [wallet, setWallet] = useState<OChatWallet | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [unreadChatCount, setUnreadChatCount] = useState(0)
+  const [livePresence, setLivePresence] = useState<LivePresenceSnapshot>(EMPTY_LIVE_PRESENCE)
 
   const refreshSession = useCallback(async () => {
     const token = getStoredAuthToken()
@@ -104,17 +118,28 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
       })
       .catch(() => {})
 
+    fetchLivePresence()
+      .then((snap) => {
+        if (active) setLivePresence(snap)
+      })
+      .catch(() => {})
+
     const socket = getDmSocket()
     const onNewMessage = (payload: { message?: { senderId?: string | null } }) => {
       if (payload?.message?.senderId && payload.message.senderId !== user.id) {
         setUnreadChatCount((prev) => prev + 1)
       }
     }
+    const onPresenceSummary = (snap: LivePresenceSnapshot) => {
+      if (active && snap) setLivePresence(snap)
+    }
     socket?.on('dm:new_message', onNewMessage)
+    socket?.on('presence:summary', onPresenceSummary)
 
     return () => {
       active = false
       socket?.off('dm:new_message', onNewMessage)
+      socket?.off('presence:summary', onPresenceSummary)
     }
   }, [user?.id])
 
@@ -207,6 +232,7 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
         isGuest: false,
         isLoading,
         unreadChatCount,
+        livePresence,
         setUnreadChatCount,
         updateWallet,
         syncRewards,

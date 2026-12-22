@@ -4,8 +4,23 @@ import { type Namespace, Server as SocketIOServer } from 'socket.io'
 import { corsOrigins } from '../config/env'
 import { prisma } from '../db/prisma'
 
+type ActiveUserSummary = {
+  id: string
+  name: string
+  avatar: string
+}
+
+export type LivePresenceSnapshot = {
+  activeNowCount: number
+  activeUsers: ActiveUserSummary[]
+  rooms: Record<string, { liveCount: number; avatars: string[] }>
+}
+
 const onlineSockets = new Map<string, Set<string>>()
+const onlineProfiles = new Map<string, ActiveUserSummary>()
 let dmNamespaceRef: Namespace | null = null
+let liveRoomsSnapshotProvider: (() => Record<string, { liveCount: number; avatars: string[]; users: ActiveUserSummary[] }>) | null = null
+let broadcastTimer: ReturnType<typeof setTimeout> | null = null
 
 export function isUserOnline(userId: string): boolean {
   const set = onlineSockets.get(userId)
@@ -14,6 +29,39 @@ export function isUserOnline(userId: string): boolean {
 
 export function getOnlineUserIds(): string[] {
   return Array.from(onlineSockets.keys())
+}
+
+export function getLivePresenceSnapshot(): LivePresenceSnapshot {
+  const userMap = new Map<string, ActiveUserSummary>()
+
+  for (const userId of onlineSockets.keys()) {
+    const profile = onlineProfiles.get(userId)
+    if (profile) userMap.set(userId, profile)
+  }
+
+  const roomsRaw = liveRoomsSnapshotProvider ? liveRoomsSnapshotProvider() : {}
+  const rooms: Record<string, { liveCount: number; avatars: string[] }> = {}
+  for (const [roomCode, info] of Object.entries(roomsRaw)) {
+    rooms[roomCode] = { liveCount: info.liveCount, avatars: info.avatars }
+    for (const u of info.users) {
+      if (!userMap.has(u.id)) userMap.set(u.id, u)
+    }
+  }
+
+  const activeUsers = Array.from(userMap.values()).slice(0, 12)
+  return {
+    activeNowCount: Math.max(userMap.size, onlineSockets.size),
+    activeUsers,
+    rooms,
+  }
+}
+
+function schedulePresenceSummaryBroadcast() {
+  if (!dmNamespaceRef || broadcastTimer) return
+  broadcastTimer = setTimeout(() => {
+    broadcastTimer = null
+    dmNamespaceRef?.emit('presence:summary', getLivePresenceSnapshot())
+  }, 450)
 }
 
 export function emitToUser(userId: string, event: string, payload: unknown): void {
@@ -84,6 +132,25 @@ export function attachSockets(
   }
 
   const liveRooms = new Map<string, LiveRoomState>()
+
+  liveRoomsSnapshotProvider = () => {
+    const summary: Record<string, { liveCount: number; avatars: string[]; users: ActiveUserSummary[] }> = {}
+    for (const [roomCode, state] of liveRooms.entries()) {
+      const seen = new Set<string>()
+      const users: ActiveUserSummary[] = []
+      for (const m of state.members.values()) {
+        if (seen.has(m.userId)) continue
+        seen.add(m.userId)
+        users.push({ id: m.userId, name: m.name, avatar: m.avatar })
+      }
+      summary[roomCode] = {
+        liveCount: users.length,
+        avatars: users.slice(0, 4).map((u) => u.avatar),
+        users,
+      }
+    }
+    return summary
+  }
 
   const getOrCreateRoom = (roomCode: string): LiveRoomState => {
     let state = liveRooms.get(roomCode)
@@ -165,6 +232,7 @@ export function attachSockets(
       liveCount: state.members.size,
       viewers: serializeViewers(state),
     })
+    schedulePresenceSummaryBroadcast()
 
     if (member) {
       pushRoomMessage(roomCode, state, {
@@ -218,6 +286,7 @@ export function attachSockets(
           liveCount: state.members.size,
           viewers: serializeViewers(state),
         })
+        schedulePresenceSummaryBroadcast()
         pushRoomMessage(roomCode, state, {
           id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           author: member.name,
@@ -392,7 +461,7 @@ export function attachSockets(
     }
   })
 
-  dmNs.on('connection', (socket) => {
+  dmNs.on('connection', async (socket) => {
     const userId = String(socket.data.userId)
     socket.join(`user:${userId}`)
 
@@ -404,8 +473,25 @@ export function attachSockets(
     }
     sockets.add(socket.id)
 
+    if (!onlineProfiles.has(userId)) {
+      const dbUser = await prisma.user
+        .findUnique({ where: { id: userId }, select: { id: true, name: true, avatarUrl: true } })
+        .catch(() => null)
+      if (dbUser) {
+        onlineProfiles.set(userId, {
+          id: dbUser.id,
+          name: dbUser.name,
+          avatar: dbUser.avatarUrl || '/images/avatars/boy-1.webp',
+        })
+      }
+    }
+
+    // Send immediate presence snapshot to newly connected client
+    socket.emit('presence:summary', getLivePresenceSnapshot())
+
     if (wasOffline) {
       dmNs.emit('presence:update', { userId, online: true })
+      schedulePresenceSummaryBroadcast()
     }
 
     socket.on('dm:typing', (payload: { conversationId?: string; targetUserId?: string }) => {
@@ -432,7 +518,9 @@ export function attachSockets(
       set.delete(socket.id)
       if (set.size === 0) {
         onlineSockets.delete(userId)
+        onlineProfiles.delete(userId)
         dmNs.emit('presence:update', { userId, online: false })
+        schedulePresenceSummaryBroadcast()
       }
     })
   })

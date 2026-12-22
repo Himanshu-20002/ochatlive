@@ -53,6 +53,18 @@ export type ChatSearchUser = {
   online: boolean
 }
 
+export type LiveActiveUser = {
+  id: string
+  name: string
+  avatar: string
+}
+
+export type LivePresenceSnapshot = {
+  activeNowCount: number
+  activeUsers: LiveActiveUser[]
+  rooms: Record<string, { liveCount: number; avatars: string[] }>
+}
+
 export type ChatStory = {
   id: string
   userId: string
@@ -108,6 +120,19 @@ export function disconnectDmSocket() {
   if (dmSocket) {
     dmSocket.disconnect()
     dmSocket = null
+  }
+}
+
+export async function fetchLivePresence(): Promise<LivePresenceSnapshot> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/rooms/live`, { headers: authHeaders() })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    return { activeNowCount: 1, activeUsers: [], rooms: {} }
+  }
+  return {
+    activeNowCount: Number(data.activeNowCount ?? 0),
+    activeUsers: (data.activeUsers ?? []) as LiveActiveUser[],
+    rooms: (data.rooms ?? {}) as Record<string, { liveCount: number; avatars: string[] }>,
   }
 }
 

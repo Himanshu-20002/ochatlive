@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 
+import { getLivePresenceSnapshot } from '../../sockets/index.js'
+
 const OFFICIAL_ROOMS = [
   { roomCode: '2000', title: 'Ochat official room', type: 'OFFICIAL', isOfficial: true, maxSeats: 10 },
   { roomCode: '2001', title: 'Game party room', type: 'GAME_PARTY', isOfficial: true, maxSeats: 20 },
@@ -8,6 +10,10 @@ const OFFICIAL_ROOMS = [
 ]
 
 export async function roomsRoutes(app: FastifyInstance) {
+  app.get('/api/v1/rooms/live', async () => {
+    return getLivePresenceSnapshot()
+  })
+
   app.get('/api/v1/rooms', async () => {
     return { rooms: OFFICIAL_ROOMS }
   })
