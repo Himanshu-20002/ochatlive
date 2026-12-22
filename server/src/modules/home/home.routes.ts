@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
+import { sanitizePublicMediaUrl } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
 import { broadcastSuperChatPin, getActiveSuperChats } from '../../sockets/index.js'
 
@@ -48,7 +49,7 @@ async function getStageUsers(): Promise<CachedStageUser[]> {
       const normalized = users.map((u) => ({
         id: u.id,
         name: u.name,
-        avatarUrl: u.avatarUrl || '/images/avatars/boy-1.webp',
+        avatarUrl: sanitizePublicMediaUrl(u.avatarUrl) || '/images/avatars/boy-1.webp',
         zone: u.zone || 'Love Zone',
       }))
       stageUsersCache = {

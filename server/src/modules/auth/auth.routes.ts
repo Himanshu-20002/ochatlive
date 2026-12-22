@@ -3,7 +3,7 @@ import { OAuth2Client } from 'google-auth-library'
 import { z } from 'zod'
 
 import { BRAND } from '../../config/brand.js'
-import { googleClientIds } from '../../config/env.js'
+import { googleClientIds, sanitizePublicMediaUrl } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
 import { deleteStoredPhoto } from '../photos/photo-storage.js'
 import { serializePhoto } from '../photos/photos.routes.js'
@@ -91,7 +91,7 @@ function serializeUser(user: {
     numericId: user.numericId,
     name: user.name,
     email: user.email,
-    avatarUrl: user.avatarUrl,
+    avatarUrl: sanitizePublicMediaUrl(user.avatarUrl),
     age: user.age,
     gender: user.gender,
     bio: user.bio,
@@ -105,8 +105,16 @@ function serializeUser(user: {
     followingCount: user.followingCount ?? 0,
     followersCount: user.followersCount ?? 0,
     visitorsCount: user.visitorsCount ?? 0,
-    profileMusic: user.profileMusic ?? null,
-    photos: (user.photos ?? []).map((p) => serializePhoto(p, user.id)),
+    profileMusic: user.profileMusic
+      ? {
+          ...user.profileMusic,
+          coverUrl: sanitizePublicMediaUrl(user.profileMusic.coverUrl) || '/images/ochat-logo.png',
+          previewUrl: sanitizePublicMediaUrl(user.profileMusic.previewUrl) || '',
+        }
+      : null,
+    photos: (user.photos ?? [])
+      .map((p) => serializePhoto(p, user.id))
+      .filter((p) => sanitizePublicMediaUrl(p.url) !== null),
     createdAt: user.createdAt.toISOString(),
     isNewUser,
   }

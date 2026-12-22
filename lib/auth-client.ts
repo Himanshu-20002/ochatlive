@@ -72,11 +72,21 @@ const SAVED_PROFILES_KEY = 'ochat_saved_profiles_v1'
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000
 const MAX_SAVED_PROFILES = 3
 
+const LOCAL_HOST_RE = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)$/i
+
 function resolveApiBaseUrl(): string {
-  const raw = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').trim().replace(/\/+$/, '')
-  if (!raw) return 'http://localhost:4000'
-  if (/^https?:\/\//i.test(raw)) return raw
-  return `https://${raw}`
+  const configured = (process.env.NEXT_PUBLIC_API_URL ?? '').trim().replace(/\/+$/, '')
+  if (configured) {
+    if (/^https?:\/\//i.test(configured)) return configured
+    return `https://${configured}`
+  }
+
+  // Only fall back to localhost:4000 during local development — NEVER on a public HTTPS site,
+  // because hitting localhost from HTTPS triggers Chrome's scary "access other apps on this device" prompt.
+  if (typeof window !== 'undefined' && !LOCAL_HOST_RE.test(window.location.hostname)) {
+    return ''
+  }
+  return 'http://localhost:4000'
 }
 
 export const API_BASE_URL = resolveApiBaseUrl()

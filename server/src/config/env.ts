@@ -30,6 +30,20 @@ export function isAllowedCorsOrigin(origin?: string): boolean {
   return false
 }
 
+const LOCAL_NETWORK_URL_RE = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i
+
+/**
+ * Prevents legacy localhost / LAN URLs stored in MongoDB from leaking into production
+ * responses, which triggers Chrome's "wants to access other apps and services on this device" prompt.
+ */
+export function sanitizePublicMediaUrl(url?: string | null): string | null {
+  if (!url) return null
+  if (env.NODE_ENV === 'production' && LOCAL_NETWORK_URL_RE.test(url)) {
+    return null
+  }
+  return url
+}
+
 export const googleClientIds = env.GOOGLE_CLIENT_ID.split(',')
   .map((id) => id.trim())
   .filter(Boolean)
