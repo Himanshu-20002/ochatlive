@@ -156,8 +156,8 @@ export function GoogleAuthPanel({
       setResumingId(profile.userId)
       setErrorText(null)
       try {
-        const resumed = await resumeSavedProfile(profile.userId)
-        if (!resumed) {
+        const result = await resumeSavedProfile(profile.userId)
+        if (result.status === 'expired') {
           const remaining = getSavedProfiles()
           setSavedProfiles(remaining)
           setSelectedProfileId(remaining[0]?.userId ?? null)
@@ -166,9 +166,14 @@ export function GoogleAuthPanel({
           return
         }
 
-        if (resumed.needsOnboarding) {
-          setName(resumed.user.name)
-          setGoogleAvatarUrl(resumed.user.avatarUrl ?? null)
+        if (result.status === 'network_error') {
+          setErrorText('Server is waking up or unreachable right now. Please tap Continue again.')
+          return
+        }
+
+        if (result.needsOnboarding) {
+          setName(result.user.name)
+          setGoogleAvatarUrl(result.user.avatarUrl ?? null)
           setStep('onboarding')
           return
         }

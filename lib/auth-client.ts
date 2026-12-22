@@ -104,7 +104,18 @@ export function getCachedSession(): { user: OChatUserProfile; wallet: OChatWalle
 export function setCachedSession(session: { user: OChatUserProfile; wallet: OChatWallet | null }) {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
+    // Strip heavy inline base64 data URLs from cached photos so localStorage never hits 5MB quota
+    const lightweightUser: OChatUserProfile = {
+      ...session.user,
+      photos: session.user.photos?.map((photo) => ({
+        ...photo,
+        url: photo.url.startsWith('data:') ? '' : photo.url,
+      })),
+    }
+    window.localStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({ user: lightweightUser, wallet: session.wallet }),
+    )
   } catch {
     // Ignore storage quota errors
   }
@@ -118,46 +129,82 @@ export function clearStoredAuthToken() {
 
 function writeSavedProfiles(entries: SavedProfileEntry[]) {
   if (typeof window === 'undefined') return
+  const payload = JSON.stringify(entries.slice(0, MAX_SAVED_PROFILES))
   try {
-    window.localStorage.setItem(SAVED_PROFILES_KEY, JSON.stringify(entries.slice(0, MAX_SAVED_PROFILES)))
+    window.localStorage.setItem(SAVED_PROFILES_KEY, payload)
   } catch {
-    // Ignore storage quota errors
+    // Free up space from heavy session cache if needed and retry once
+    try {
+      window.localStorage.removeItem(SESSION_STORAGE_KEY)
+      window.localStorage.setItem(SAVED_PROFILES_KEY, payload)
+    } catch {
+      // Ignore if storage is completely unavailable
+    }
   }
 }
 
 export function getSavedProfiles(): SavedProfileEntry[] {
   if (typeof window === 'undefined') return []
+  let valid: SavedProfileEntry[] = []
   try {
     const raw = window.localStorage.getItem(SAVED_PROFILES_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as SavedProfileEntry[]
-    if (!Array.isArray(parsed)) return []
-    const now = Date.now()
-    const valid = parsed.filter(
-      (entry) =>
-        entry &&
-        typeof entry.userId === 'string' &&
-        typeof entry.accessToken === 'string' &&
-        typeof entry.expiresAt === 'number' &&
-        entry.expiresAt > now,
-    )
-    if (valid.length !== parsed.length) {
-      writeSavedProfiles(valid)
+    if (raw) {
+      const parsed = JSON.parse(raw) as SavedProfileEntry[]
+      if (Array.isArray(parsed)) {
+        const now = Date.now()
+        valid = parsed.filter(
+          (entry) =>
+            entry &&
+            typeof entry.userId === 'string' &&
+            typeof entry.accessToken === 'string' &&
+            typeof entry.expiresAt === 'number' &&
+            entry.expiresAt > now,
+        )
+        if (valid.length !== parsed.length) {
+          writeSavedProfiles(valid)
+        }
+      }
     }
-    return valid
   } catch {
-    return []
+    valid = []
   }
+
+  // Auto-migrate an active cached session into the 1-year vault if missing
+  const activeToken = getStoredAuthToken()
+  const cached = getCachedSession()
+  if (activeToken && cached?.user?.id && !valid.some((p) => p.userId === cached.user.id)) {
+    const now = Date.now()
+    const migrated: SavedProfileEntry = {
+      userId: cached.user.id,
+      name: cached.user.name,
+      avatarUrl:
+        cached.user.avatarUrl && !cached.user.avatarUrl.startsWith('data:')
+          ? cached.user.avatarUrl
+          : null,
+      zone: cached.user.zone?.trim() || 'Love Zone',
+      level: cached.user.level ?? 1,
+      email: cached.user.email ?? null,
+      accessToken: activeToken,
+      savedAt: now,
+      expiresAt: now + ONE_YEAR_MS,
+    }
+    valid = [migrated, ...valid].slice(0, MAX_SAVED_PROFILES)
+    writeSavedProfiles(valid)
+  }
+
+  return valid
 }
 
 export function saveProfileToVault(user: OChatUserProfile, accessToken: string) {
   if (typeof window === 'undefined' || !user?.id || !accessToken) return
   const now = Date.now()
   const existing = getSavedProfiles().filter((entry) => entry.userId !== user.id)
+  const safeAvatar =
+    user.avatarUrl && user.avatarUrl.length < 20_000 ? user.avatarUrl : null
   const nextEntry: SavedProfileEntry = {
     userId: user.id,
     name: user.name,
-    avatarUrl: user.avatarUrl ?? null,
+    avatarUrl: safeAvatar,
     zone: user.zone?.trim() || 'Love Zone',
     level: user.level ?? 1,
     email: user.email ?? null,
@@ -194,26 +241,46 @@ export function removeSavedProfile(userId: string): SavedProfileEntry[] {
   return next
 }
 
-export async function resumeSavedProfile(
-  userId: string,
-): Promise<{ user: OChatUserProfile; wallet: OChatWallet | null; needsOnboarding: boolean } | null> {
+export type ResumeSavedProfileResult =
+  | { status: 'ok'; user: OChatUserProfile; wallet: OChatWallet | null; needsOnboarding: boolean }
+  | { status: 'expired' }
+  | { status: 'network_error' }
+
+export async function resumeSavedProfile(userId: string): Promise<ResumeSavedProfileResult> {
   const entry = getSavedProfiles().find((p) => p.userId === userId)
-  if (!entry) return null
+  if (!entry) return { status: 'expired' }
 
-  setStoredAuthToken(entry.accessToken)
-  const live = await fetchCurrentUser()
-  if (!live?.user) {
-    removeSavedProfile(userId)
-    clearStoredAuthToken()
-    return null
-  }
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${entry.accessToken}` },
+    })
 
-  const latestToken = getStoredAuthToken() ?? entry.accessToken
-  saveProfileToVault(live.user, latestToken)
-  return {
-    user: live.user,
-    wallet: live.wallet,
-    needsOnboarding: !live.user.isAdultVerified || (live.user.photos?.length ?? 0) === 0,
+    if (res.status === 401 || res.status === 404) {
+      removeSavedProfile(userId)
+      clearStoredAuthToken()
+      return { status: 'expired' }
+    }
+
+    if (!res.ok) {
+      return { status: 'network_error' }
+    }
+
+    const data = await res.json()
+    const activeToken =
+      typeof data.refreshedToken === 'string' ? data.refreshedToken : entry.accessToken
+    setStoredAuthToken(activeToken)
+    setCachedSession({ user: data.user, wallet: data.wallet ?? null })
+    saveProfileToVault(data.user, activeToken)
+
+    return {
+      status: 'ok',
+      user: data.user,
+      wallet: data.wallet ?? null,
+      needsOnboarding: !data.user.isAdultVerified || (data.user.photos?.length ?? 0) === 0,
+    }
+  } catch {
+    // Keep profile in vault on temporary offline / server cold-start errors
+    return { status: 'network_error' }
   }
 }
 

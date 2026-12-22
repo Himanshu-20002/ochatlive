@@ -8,6 +8,7 @@ import {
   fetchCurrentUser,
   getCachedSession,
   getStoredAuthToken,
+  saveProfileToVault,
   setCachedSession,
   updateUserProfile,
   type OChatProfileMusic,
@@ -206,12 +207,16 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
   )
 
   const logout = useCallback(() => {
+    const token = getStoredAuthToken()
+    if (user && token) {
+      saveProfileToVault(user, token)
+    }
     disconnectDmSocket()
     clearStoredAuthToken()
     setUser(null)
     setWallet(null)
     router.replace('/signup')
-  }, [router])
+  }, [router, user])
 
   if (!user) {
     return (
