@@ -1,7 +1,7 @@
 import type { Server as HttpServer } from 'node:http'
 import { type Namespace, Server as SocketIOServer } from 'socket.io'
 
-import { corsOrigins } from '../config/env'
+import { isAllowedCorsOrigin } from '../config/env'
 import { prisma } from '../db/prisma'
 
 type ActiveUserSummary = {
@@ -101,7 +101,9 @@ export function attachSockets(
 ) {
   const io = new SocketIOServer(httpServer, {
     cors: {
-      origin: corsOrigins,
+      origin: (origin, cb) => {
+        cb(null, isAllowedCorsOrigin(origin))
+      },
       credentials: true,
     },
   })

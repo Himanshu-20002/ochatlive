@@ -18,8 +18,17 @@ const envSchema = z.object({
 export const env = envSchema.parse(process.env)
 
 export const corsOrigins = env.CORS_ORIGINS.split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean)
+
+export function isAllowedCorsOrigin(origin?: string): boolean {
+  if (!origin) return true
+  const normalized = origin.trim().replace(/\/+$/, '')
+  if (corsOrigins.includes('*') || corsOrigins.includes(normalized)) return true
+  if (/^https:\/\/[a-z0-9-]+(?:-[a-z0-9-]+)*\.vercel\.app$/i.test(normalized)) return true
+  if (/^https:\/\/(?:www\.)?ochatlive\.com$/i.test(normalized)) return true
+  return false
+}
 
 export const googleClientIds = env.GOOGLE_CLIENT_ID.split(',')
   .map((id) => id.trim())

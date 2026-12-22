@@ -7,7 +7,7 @@ import fastifyStatic from '@fastify/static'
 import Fastify from 'fastify'
 import fs from 'node:fs/promises'
 
-import { corsOrigins, env } from './config/env'
+import { env, isAllowedCorsOrigin } from './config/env'
 import { prisma } from './db/prisma'
 import { authRoutes } from './modules/auth/auth.routes'
 import { chatRoutes } from './modules/chat/chat.routes'
@@ -41,7 +41,11 @@ async function bootstrap() {
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
   await app.register(cors, {
-    origin: corsOrigins,
+    origin: (origin, cb) => {
+      cb(null, isAllowedCorsOrigin(origin))
+    },
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true,
   })
   await app.register(rateLimit, {
