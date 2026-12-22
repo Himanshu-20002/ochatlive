@@ -104,13 +104,21 @@ export function getCachedSession(): { user: OChatUserProfile; wallet: OChatWalle
 export function setCachedSession(session: { user: OChatUserProfile; wallet: OChatWallet | null }) {
   if (typeof window === 'undefined') return
   try {
-    // Strip heavy inline base64 data URLs from cached photos so localStorage never hits 5MB quota
+    // Strip heavy inline base64 data URLs from cached photos & music so localStorage never hits 5MB quota
     const lightweightUser: OChatUserProfile = {
       ...session.user,
       photos: session.user.photos?.map((photo) => ({
         ...photo,
         url: photo.url.startsWith('data:') ? '' : photo.url,
       })),
+      profileMusic: session.user.profileMusic
+        ? {
+            ...session.user.profileMusic,
+            previewUrl: session.user.profileMusic.previewUrl.startsWith('data:')
+              ? ''
+              : session.user.profileMusic.previewUrl,
+          }
+        : session.user.profileMusic,
     }
     window.localStorage.setItem(
       SESSION_STORAGE_KEY,

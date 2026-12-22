@@ -24,9 +24,9 @@ const urlOrRelativePath = z
   .string()
   .trim()
   .min(1)
-  .max(600)
-  .refine((val) => val.startsWith('/') || /^https?:\/\//i.test(val), {
-    message: 'Must be a valid URL or relative asset path',
+  .max(4_000_000)
+  .refine((val) => val.startsWith('/') || /^https?:\/\//i.test(val) || val.startsWith('data:audio/'), {
+    message: 'Must be a valid URL, audio data URL, or relative asset path',
   })
 
 const profileMusicSchema = z.object({

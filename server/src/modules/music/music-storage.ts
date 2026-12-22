@@ -43,13 +43,15 @@ function ensureCloudinary() {
   }
 }
 
+const MAX_INLINE_AUDIO_BYTES = 2.5 * 1024 * 1024 // 2.5 MB (~3.3 MB base64, safe for MongoDB document)
+
 export async function uploadAudioToStorage(params: {
   buffer: Buffer
   mimetype: string
   userId: string
   fallbackOrigin?: string
 }): Promise<{ url: string; publicId: string }> {
-  const { buffer, mimetype, userId, fallbackOrigin } = params
+  const { buffer, mimetype, userId } = params
 
   if (isCloudinaryConfigured()) {
     ensureCloudinary()
@@ -74,17 +76,17 @@ export async function uploadAudioToStorage(params: {
     })
   }
 
-  await fs.mkdir(LOCAL_MUSIC_UPLOADS_DIR, { recursive: true })
-  const ext = MIME_TO_EXT[mimetype] ?? 'mp3'
-  const filename = `${userId}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`
-  const filePath = path.join(LOCAL_MUSIC_UPLOADS_DIR, filename)
-  await fs.writeFile(filePath, buffer)
+  // Persist directly in MongoDB as a base64 data URL so it plays reliably on all devices
+  // and survives ephemeral container restarts/redeploys (Render/Railway/Vercel).
+  if (buffer.length > MAX_INLINE_AUDIO_BYTES) {
+    throw new Error('Audio clip is too large after trimming. Please pick a shorter clip (max 20s).')
+  }
 
-  const configuredBase = env.PUBLIC_SERVER_URL.trim().replace(/\/+$/, '')
-  const base = configuredBase || (fallbackOrigin ?? `http://localhost:${env.PORT}`).replace(/\/+$/, '')
+  const normalizedMime = mimetype.startsWith('audio/') ? mimetype : 'audio/mpeg'
+  const dataUrl = `data:${normalizedMime};base64,${buffer.toString('base64')}`
 
   return {
-    url: `${base}/uploads/music/${filename}`,
-    publicId: `local:${filename}`,
+    url: dataUrl,
+    publicId: `inline:${userId}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
   }
 }
