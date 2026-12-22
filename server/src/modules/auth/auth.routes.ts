@@ -14,11 +14,25 @@ const googleAuthSchema = z.object({
   idToken: z.string().min(20, 'Valid Google ID token is required'),
 })
 
+const avatarUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(1_000_000)
+  .refine(
+    (val) =>
+      val.startsWith('/') ||
+      val.startsWith('http://') ||
+      val.startsWith('https://') ||
+      val.startsWith('data:image/'),
+    'Invalid avatar image format',
+  )
+
 const onboardingSchema = z.object({
   age: z.number().int().min(18, `${BRAND.name} is strictly for users 18 and above`).max(100),
   gender: z.enum(['BOY', 'GIRL', 'OTHER']).default('OTHER'),
   name: z.string().trim().min(2).max(40).optional(),
-  avatarUrl: z.string().trim().min(1).max(500).optional(),
+  avatarUrl: avatarUrlSchema.optional(),
   zone: z.string().trim().min(2).max(24).optional(),
   interests: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
 })
@@ -26,7 +40,7 @@ const onboardingSchema = z.object({
 const profileUpdateSchema = z.object({
   name: z.string().trim().min(2).max(40).optional(),
   bio: z.string().trim().max(160).optional(),
-  avatarUrl: z.string().trim().min(1).max(500).optional(),
+  avatarUrl: avatarUrlSchema.optional(),
   zone: z.string().trim().min(2).max(24).optional(),
   interests: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
 })
