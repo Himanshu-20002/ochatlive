@@ -1,7 +1,7 @@
 'use client'
 
+import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
-  BadgeCheck,
   Bell,
   Check,
   ChevronRight,
@@ -289,7 +289,7 @@ export function DashboardProfile() {
             <h1 id="profile-heading" className="font-serif text-2xl font-bold tracking-tight text-ink">
               {displayName}
             </h1>
-            <BadgeCheck className="size-5 text-lavender" aria-label="Verified" />
+            <VerifiedTick className="size-5" />
             <span className="inline-flex items-center rounded-full bg-blush/55 px-2.5 py-0.5 text-[11px] font-bold text-plum-text">
               {displayGenderSymbol} {displayAge}
             </span>

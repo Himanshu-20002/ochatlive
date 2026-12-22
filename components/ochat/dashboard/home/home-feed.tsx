@@ -1,11 +1,12 @@
 'use client'
 
-import { BadgeCheck, Flame, Heart, MessageCircle, MoreHorizontal } from 'lucide-react'
+import { Flame, Heart, MessageCircle, MoreHorizontal } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useState } from 'react'
 
 import { Avatar } from '@/components/ochat/avatar'
+import { VerifiedTick } from '@/components/ochat/verified-tick'
 import { feedPosts, type FeedPost } from '@/Data/home-dummy-data'
 import { cn } from '@/lib/utils'
 
@@ -22,7 +23,7 @@ function FeedAuthorHeader({ post, align = 'left' }: { post: FeedPost; align?: 'l
       <div className="min-w-0 flex-1">
         <div className={cn('flex items-center gap-1', isRight && 'justify-end')}>
           <span className="truncate text-sm font-bold text-ink">{post.author}</span>
-          {post.verified && <BadgeCheck className="size-4 shrink-0 text-lavender" aria-label="Verified" />}
+          {post.verified && <VerifiedTick className="size-4" />}
         </div>
         <p className="text-[11px] text-ink-soft">{post.meta}</p>
       </div>

@@ -1,8 +1,8 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
+import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
-  BadgeCheck,
   Crown,
   Eye,
   Gamepad2,
@@ -388,7 +388,7 @@ export function OfficialChatRoom() {
             <h1 className="truncate text-sm font-black tracking-tight text-surface drop-shadow-xs">
               {officialChatRoomMeta.title}
             </h1>
-            <BadgeCheck className="size-3.5 shrink-0 text-amber-300 drop-shadow-xs" aria-label="Official" />
+            <VerifiedTick className="size-4 drop-shadow-xs" label="Official" />
           </div>
           <p className="text-[10px] font-semibold text-amber-100/80 drop-shadow-xs">
             ID {officialChatRoomMeta.roomId}

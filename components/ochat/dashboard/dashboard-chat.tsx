@@ -1,8 +1,8 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
+import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
-  BadgeCheck,
   Bell,
   Crown,
   Heart,
@@ -566,9 +566,7 @@ export function DashboardChat() {
                         {isVip && (
                           <Crown className="size-3.5 shrink-0 fill-amber-400 text-amber-500" aria-label="VIP" />
                         )}
-                        {conv.peer.isVerified && (
-                          <BadgeCheck className="size-4 shrink-0 fill-lavender text-white" aria-label="Verified" />
-                        )}
+                        {conv.peer.isVerified && <VerifiedTick className="size-4" />}
                       </div>
 
                       <p

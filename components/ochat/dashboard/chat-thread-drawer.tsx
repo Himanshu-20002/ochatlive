@@ -1,9 +1,9 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
+import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
   ArrowLeft,
-  BadgeCheck,
   Check,
   CheckCheck,
   CircleDollarSign,
@@ -340,9 +340,7 @@ export function ChatThreadDrawer({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <h2 className="truncate text-[14px] font-extrabold tracking-tight">{conversation.peer.name}</h2>
-                  {conversation.peer.isVerified && (
-                    <BadgeCheck className="size-4 shrink-0 text-lavender-light" aria-label="Verified" />
-                  )}
+                  {conversation.peer.isVerified && <VerifiedTick className="size-4" />}
                   {!conversation.isOfficial &&
                     conversation.peer.subscriptionTier &&
                     conversation.peer.subscriptionTier !== 'FREE' && (

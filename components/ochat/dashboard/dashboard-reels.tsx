@@ -1,8 +1,8 @@
 'use client'
 
+import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
   ArrowUpRight,
-  BadgeCheck,
   Check,
   ChevronRight,
   Gift,
@@ -309,7 +309,7 @@ export function DashboardReels() {
                       <span className="text-sm font-extrabold tracking-tight text-surface drop-shadow-xs">
                         {reel.handle}
                       </span>
-                      {reel.verified && <BadgeCheck className="size-4 text-sky-300" aria-label="Verified" />}
+                      {reel.verified && <VerifiedTick className="size-4 drop-shadow-xs" />}
                     </div>
                     <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-surface/80">
                       <MapPin className="size-2.5" aria-hidden="true" />
