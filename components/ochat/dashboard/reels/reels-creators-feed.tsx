@@ -115,10 +115,10 @@ export function ReelsCreatorsFeed({ onBackToReels }: ReelsCreatorsFeedProps) {
         ))}
       </div>
 
-      {/* New to OChat 2-column grid */}
+      {/* New to OchatLive 2-column grid */}
       <section aria-labelledby="new-creators-heading" className="px-3.5 pt-4">
         <h2 id="new-creators-heading" className="text-sm font-extrabold tracking-tight text-ink">
-          New to OChat
+          New to OchatLive
         </h2>
 
         <ul className="mt-2.5 grid grid-cols-2 gap-3">

@@ -6,6 +6,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
+import { BRAND } from '@/lib/brand'
 import { cn } from '@/lib/utils'
 import { GetStartedButton } from './auth-dialog-provider'
 import { ctaButtonVariants } from './cta-button'
@@ -57,18 +58,18 @@ export function Navbar() {
         <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-4 px-4 sm:h-20 sm:gap-6 sm:px-8">
           <Link
             href="/"
-            aria-label="OChat home"
+            aria-label={`${BRAND.name} home`}
             className="flex items-center gap-2.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:gap-3"
           >
             <Image
-              src="/images/ochat-logo.png"
+              src={BRAND.logoPath}
               alt=""
               width={44}
               height={44}
               priority
               className="size-8 object-contain sm:size-11"
             />
-            <span className="font-serif text-xl font-semibold tracking-wide text-ink sm:text-2xl">OChat</span>
+            <span className="font-serif text-xl font-semibold tracking-wide text-ink sm:text-2xl">{BRAND.name}</span>
           </Link>
 
           <nav aria-label="Primary" className="hidden items-center gap-8 xl:flex">

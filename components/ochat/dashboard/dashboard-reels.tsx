@@ -115,7 +115,7 @@ export function DashboardReels() {
       onTouchEnd={handleTouchEnd}
       className="fixed inset-x-0 top-0 bottom-[66px] z-30 flex flex-col overflow-hidden bg-night-deep text-surface md:mx-auto md:max-w-md"
     >
-      {/* Top floating OChat Reels header */}
+      {/* Top floating OchatLive Reels header */}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 bg-linear-to-b from-night-deep/80 via-night-deep/35 to-transparent px-4 pt-[max(env(safe-area-inset-top),0.9rem)] pb-6">
         <div
           role="tablist"
@@ -263,7 +263,7 @@ export function DashboardReels() {
                   <span className="text-[11px] font-bold drop-shadow-xs">{formatCount(reel.comments)}</span>
                 </Link>
 
-                {/* OChat-unique Send Gift jewel button */}
+                {/* OchatLive-unique Send Gift jewel button */}
                 <button
                   type="button"
                   onClick={() => handleSendGift(reel)}
@@ -289,7 +289,7 @@ export function DashboardReels() {
                 </button>
               </div>
 
-              {/* Bottom-left OChat creator info, live room CTA, caption & sound bar */}
+              {/* Bottom-left OchatLive creator info, live room CTA, caption & sound bar */}
               <div className="pointer-events-none absolute right-18 bottom-5 left-4 z-20 flex flex-col gap-2.5">
                 <Link
                   href={reel.vibeActionHref}

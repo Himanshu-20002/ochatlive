@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 const placeholderPages: Record<string, string> = {
-  about: 'About OChat',
+  about: 'About OchatLive',
   contact: 'Contact',
   help: 'Help Centre',
   report: 'Report an Issue',
@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: PlaceholderPageProps): Promis
   const { slug } = await params
   const title = placeholderPages[slug]
 
-  return { title: title ? `${title} | OChat` : 'OChat' }
+  return { title: title ? `${title} | OchatLive` : 'OchatLive' }
 }
 
 export default async function PlaceholderPage({ params }: PlaceholderPageProps) {
@@ -42,7 +42,7 @@ export default async function PlaceholderPage({ params }: PlaceholderPageProps) 
         href="/"
         className="inline-flex items-center justify-center rounded-full bg-lavender px-6 py-3 text-sm font-semibold text-surface transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
       >
-        Back to OChat
+        Back to OchatLive
       </Link>
     </main>
   )

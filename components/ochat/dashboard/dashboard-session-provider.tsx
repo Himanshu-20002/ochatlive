@@ -210,7 +210,7 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
     clearStoredAuthToken()
     setUser(null)
     setWallet(null)
-    router.replace('/')
+    router.replace('/signup')
   }, [router])
 
   if (!user) {
@@ -218,7 +218,7 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
       <div className="flex min-h-dvh flex-1 flex-col items-center justify-center gap-2 bg-canvas px-6 text-center">
         <span className="size-6 animate-spin rounded-full border-2 border-lavender border-t-transparent" />
         <p className="text-xs font-semibold text-ink-soft">
-          {isLoading ? 'Verifying your OChat session...' : 'Redirecting to sign in...'}
+          {isLoading ? 'Verifying your OchatLive session...' : 'Redirecting to sign in...'}
         </p>
       </div>
     )

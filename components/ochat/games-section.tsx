@@ -45,7 +45,7 @@ export function GamesSection() {
             eyebrow="Games"
             titleId="games-title"
             title="Bring your friends. Let the fun begin."
-            description="Play together, share laughs and turn your time on OChat into something memorable."
+            description="Play together, share laughs and turn your time on OchatLive into something memorable."
           />
 
           <ul className="grid w-full gap-3 sm:gap-4">
@@ -79,7 +79,7 @@ export function GamesSection() {
           <Trophy aria-hidden="true" className="absolute top-6 left-2 z-20 size-6 text-gold sm:top-8 sm:left-4 sm:size-8" />
           <Dices aria-hidden="true" className="absolute right-2 bottom-16 z-20 size-7 text-plum sm:right-6 sm:bottom-20 sm:size-9" />
           <Star aria-hidden="true" className="absolute top-12 right-6 z-20 size-3.5 fill-gold text-gold sm:top-14 sm:size-4" />
-          <div role="img" aria-label="Preview of an OChat multiplayer game lobby" className="relative w-[205px] sm:w-[270px]">
+          <div role="img" aria-label="Preview of an OchatLive multiplayer game lobby" className="relative w-[205px] sm:w-[270px]">
             <PhoneFrame>
               <GameLobbyScreen />
             </PhoneFrame>

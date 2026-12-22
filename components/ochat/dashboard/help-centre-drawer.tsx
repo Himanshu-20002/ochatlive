@@ -149,7 +149,7 @@ export function HelpCentreDrawer({
                 </li>
                 <li>
                   <a
-                    href="mailto:support@ochatlive.com?subject=OChat%20Support"
+                    href="mailto:support@ochatlive.com?subject=OchatLive%20Support"
                     className="flex items-center gap-3 px-3.5 py-3 text-xs font-bold text-ink transition-colors hover:bg-canvas"
                   >
                     <Mail className="size-4 text-lavender" aria-hidden="true" />
@@ -168,7 +168,7 @@ export function HelpCentreDrawer({
                   </div>
 
                   <p className="mt-1.5 text-[11px] leading-relaxed text-rose-900/80">
-                    Permanently delete your OChat account, profile photos, chats, stories, Gold Coins, Crowns, and XP.
+                    Permanently delete your OchatLive account, profile photos, chats, stories, Gold Coins, Crowns, and XP.
                     This action cannot be undone.
                   </p>
 

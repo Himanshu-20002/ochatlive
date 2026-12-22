@@ -880,7 +880,7 @@ export function OfficialChatRoom() {
               <p className="mt-1.5 text-xs leading-relaxed text-purple-100/80">
                 {mySeat
                   ? `You're currently on ${mySeat.tier === 'vip' ? mySeat.label : `Seat ${mySeat.seatNumber}`}. Leaving will free your seat.`
-                  : 'Are you sure you want to leave Ochat Official Room?'}
+                  : 'Are you sure you want to leave OchatLive Official Room?'}
               </p>
 
               <div className="mt-5 grid grid-cols-2 gap-2.5">

@@ -54,8 +54,23 @@ export type AuthResponse = {
   accessToken: string
 }
 
+export type SavedProfileEntry = {
+  userId: string
+  name: string
+  avatarUrl: string | null
+  zone: string
+  level: number
+  email?: string | null
+  accessToken: string
+  savedAt: number
+  expiresAt: number
+}
+
 const TOKEN_STORAGE_KEY = 'ochat_access_token'
 const SESSION_STORAGE_KEY = 'ochat_session_cache'
+const SAVED_PROFILES_KEY = 'ochat_saved_profiles_v1'
+const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000
+const MAX_SAVED_PROFILES = 3
 
 function resolveApiBaseUrl(): string {
   const raw = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').trim().replace(/\/+$/, '')
@@ -101,6 +116,107 @@ export function clearStoredAuthToken() {
   window.localStorage.removeItem(SESSION_STORAGE_KEY)
 }
 
+function writeSavedProfiles(entries: SavedProfileEntry[]) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(SAVED_PROFILES_KEY, JSON.stringify(entries.slice(0, MAX_SAVED_PROFILES)))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getSavedProfiles(): SavedProfileEntry[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(SAVED_PROFILES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as SavedProfileEntry[]
+    if (!Array.isArray(parsed)) return []
+    const now = Date.now()
+    const valid = parsed.filter(
+      (entry) =>
+        entry &&
+        typeof entry.userId === 'string' &&
+        typeof entry.accessToken === 'string' &&
+        typeof entry.expiresAt === 'number' &&
+        entry.expiresAt > now,
+    )
+    if (valid.length !== parsed.length) {
+      writeSavedProfiles(valid)
+    }
+    return valid
+  } catch {
+    return []
+  }
+}
+
+export function saveProfileToVault(user: OChatUserProfile, accessToken: string) {
+  if (typeof window === 'undefined' || !user?.id || !accessToken) return
+  const now = Date.now()
+  const existing = getSavedProfiles().filter((entry) => entry.userId !== user.id)
+  const nextEntry: SavedProfileEntry = {
+    userId: user.id,
+    name: user.name,
+    avatarUrl: user.avatarUrl ?? null,
+    zone: user.zone?.trim() || 'Love Zone',
+    level: user.level ?? 1,
+    email: user.email ?? null,
+    accessToken,
+    savedAt: now,
+    expiresAt: now + ONE_YEAR_MS,
+  }
+  writeSavedProfiles([nextEntry, ...existing])
+}
+
+export function syncSavedProfileMeta(user: OChatUserProfile) {
+  if (typeof window === 'undefined' || !user?.id) return
+  const token = getStoredAuthToken()
+  if (token) {
+    saveProfileToVault(user, token)
+    return
+  }
+  const existing = getSavedProfiles()
+  const idx = existing.findIndex((entry) => entry.userId === user.id)
+  if (idx === -1) return
+  existing[idx] = {
+    ...existing[idx],
+    name: user.name,
+    avatarUrl: user.avatarUrl ?? null,
+    zone: user.zone?.trim() || existing[idx].zone,
+    level: user.level ?? existing[idx].level,
+  }
+  writeSavedProfiles(existing)
+}
+
+export function removeSavedProfile(userId: string): SavedProfileEntry[] {
+  const next = getSavedProfiles().filter((entry) => entry.userId !== userId)
+  writeSavedProfiles(next)
+  return next
+}
+
+export async function resumeSavedProfile(
+  userId: string,
+): Promise<{ user: OChatUserProfile; wallet: OChatWallet | null; needsOnboarding: boolean } | null> {
+  const entry = getSavedProfiles().find((p) => p.userId === userId)
+  if (!entry) return null
+
+  setStoredAuthToken(entry.accessToken)
+  const live = await fetchCurrentUser()
+  if (!live?.user) {
+    removeSavedProfile(userId)
+    clearStoredAuthToken()
+    return null
+  }
+
+  const latestToken = getStoredAuthToken() ?? entry.accessToken
+  saveProfileToVault(live.user, latestToken)
+  return {
+    user: live.user,
+    wallet: live.wallet,
+    needsOnboarding: !live.user.isAdultVerified || (live.user.photos?.length ?? 0) === 0,
+  }
+}
+
 export async function signInWithGoogleIdToken(idToken: string): Promise<AuthResponse> {
   const res = await fetch(`${API_BASE_URL}/api/v1/auth/google`, {
     method: 'POST',
@@ -115,6 +231,7 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<AuthResp
 
   setStoredAuthToken(data.accessToken)
   setCachedSession({ user: data.user, wallet: data.wallet ?? null })
+  saveProfileToVault(data.user, data.accessToken)
   return data
 }
 
@@ -144,6 +261,7 @@ export async function completeOnboarding(payload: {
   }
 
   setCachedSession({ user: data.user, wallet: data.wallet ?? null })
+  syncSavedProfileMeta(data.user)
   return data
 }
 
@@ -172,6 +290,7 @@ export async function updateUserProfile(payload: {
   }
 
   setCachedSession({ user: data.user, wallet: data.wallet ?? null })
+  syncSavedProfileMeta(data.user)
   return data
 }
 
@@ -183,13 +302,22 @@ export async function fetchCurrentUser(): Promise<{ user: OChatUserProfile; wall
     headers: { Authorization: `Bearer ${token}` },
   })
   if (res.status === 401 || res.status === 404) {
+    const cached = getCachedSession()
+    if (cached?.user?.id) {
+      removeSavedProfile(cached.user.id)
+    }
     clearStoredAuthToken()
     return null
   }
   if (!res.ok) return null
 
   const data = await res.json()
+  const activeToken = typeof data.refreshedToken === 'string' ? data.refreshedToken : token
+  if (data.refreshedToken) {
+    setStoredAuthToken(data.refreshedToken)
+  }
   setCachedSession({ user: data.user, wallet: data.wallet ?? null })
+  saveProfileToVault(data.user, activeToken)
   return data
 }
 
@@ -197,6 +325,7 @@ export async function deleteMyAccount(): Promise<void> {
   const token = getStoredAuthToken()
   if (!token) throw new Error('Please sign in to delete your account')
 
+  const cached = getCachedSession()
   const res = await fetch(`${API_BASE_URL}/api/v1/auth/account`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
@@ -204,6 +333,9 @@ export async function deleteMyAccount(): Promise<void> {
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     throw new Error(data.message ?? data.error ?? 'Could not delete account')
+  }
+  if (cached?.user?.id) {
+    removeSavedProfile(cached.user.id)
   }
   clearStoredAuthToken()
 }

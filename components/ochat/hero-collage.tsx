@@ -14,7 +14,7 @@ export function HeroCollage() {
       <div className="absolute inset-x-[8%] top-0 h-[82%] overflow-hidden rounded-t-full rounded-b-[2rem] shadow-phone ring-1 ring-gold/50 sm:rounded-b-[2.5rem]">
         <Image
           src="/images/live-room.png"
-          alt="Guests seated on a gilded stage in an OChat host room with a live audience"
+          alt="Guests seated on a gilded stage in an OchatLive host room with a live audience"
           fill
           priority
           sizes="(min-width: 1024px) 400px, 80vw"
@@ -40,7 +40,7 @@ export function HeroCollage() {
         <div className="absolute inset-[20%] overflow-hidden rounded-full ring-2 ring-canvas shadow-card sm:ring-4">
           <Image
             src="/images/gift-showcase.png"
-            alt="Virtual gifts arranged for sending in OChat"
+            alt="Virtual gifts arranged for sending in OchatLive"
             fill
             sizes="160px"
             className="object-cover"

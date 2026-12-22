@@ -51,25 +51,14 @@ export function AuthDialogProvider({ children }: { children: ReactNode }) {
             key="auth-modal-backdrop"
             role="dialog"
             aria-modal="true"
-            aria-label="OChat Sign In or Sign Up"
+            aria-label="OchatLive Sign In or Sign Up"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={closeAuthModal}
-            className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/45 backdrop-blur-xs sm:items-center sm:p-4"
+            transition={{ duration: 0.22 }}
+            className="fixed inset-0 z-[70] overflow-y-auto"
           >
-            <motion.div
-              key="auth-modal-card"
-              initial={{ opacity: 0, y: 28, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 20, scale: 0.98 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="flex w-full justify-center"
-            >
-              <GoogleAuthPanel onClose={closeAuthModal} />
-            </motion.div>
+            <GoogleAuthPanel onClose={closeAuthModal} />
           </motion.div>
         )}
       </AnimatePresence>

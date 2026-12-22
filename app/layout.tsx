@@ -4,6 +4,7 @@ import { Cormorant_Garamond, Manrope } from 'next/font/google'
 import type { ReactNode } from 'react'
 
 import { MotionProvider } from '@/components/ochat/motion-provider'
+import { BRAND } from '@/lib/brand'
 import './globals.css'
 
 const cormorant = Cormorant_Garamond({
@@ -21,17 +22,16 @@ const manrope = Manrope({
 })
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
-const siteTitle = 'OChat | Chat • Call • Play • Date'
-const siteDescription =
-  'Discover new people, join live host rooms, play multiplayer games and explore Blind Date experiences on OChat. Meet. Connect. Play. Feel the moment.'
-const ogImage = '/images/ochat-logo.png'
+const siteTitle = `${BRAND.name} | ${BRAND.tagline}`
+const siteDescription = `Discover new people, join live host rooms, play multiplayer games and explore Blind Date experiences on ${BRAND.name}. Meet. Connect. Play. Feel the moment.`
+const ogImage = BRAND.logoPath
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: siteTitle,
   description: siteDescription,
-  applicationName: 'OChat',
-  keywords: ['OChat', 'social app', 'live rooms', 'video calls', 'multiplayer games', 'Blind Date', 'chat'],
+  applicationName: BRAND.name,
+  keywords: [BRAND.name, 'social app', 'live rooms', 'video calls', 'multiplayer games', 'Blind Date', 'chat'],
   icons: {
     icon: ogImage,
     apple: ogImage,
@@ -39,10 +39,10 @@ export const metadata: Metadata = {
   openGraph: {
     title: siteTitle,
     description: siteDescription,
-    siteName: 'OChat',
+    siteName: BRAND.name,
     type: 'website',
     locale: 'en_US',
-    images: [{ url: ogImage, alt: 'OChat logo' }],
+    images: [{ url: ogImage, alt: `${BRAND.name} logo` }],
   },
   twitter: {
     card: 'summary_large_image',
@@ -64,7 +64,7 @@ export default function RootLayout({
   children: ReactNode
 }>) {
   return (
-    <html lang="en" className="bg-background">
+    <html lang="en" data-scroll-behavior="smooth" className="bg-background">
       <body className={`${manrope.variable} ${cormorant.variable} font-sans antialiased`}>
         <MotionProvider>{children}</MotionProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}

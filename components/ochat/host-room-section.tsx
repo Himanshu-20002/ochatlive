@@ -39,7 +39,7 @@ export function HostRoomSection() {
           <div className="relative aspect-[16/11] w-full sm:aspect-[16/8]">
             <Image
               src="/images/live-room.png"
-              alt="A palace-inspired OChat live room with elevated blush host seats, champagne-gold details and a seated audience"
+              alt="A palace-inspired OchatLive live room with elevated blush host seats, champagne-gold details and a seated audience"
               fill
               sizes="(min-width: 1280px) 1200px, 100vw"
               className="object-cover"

@@ -8,12 +8,12 @@ const journeySteps = [
   {
     number: '01',
     title: 'Create Your Profile',
-    description: 'Join OChat and set up your profile.',
+    description: 'Join OchatLive and set up your profile.',
     className: 'bg-lavender-light/45',
   },
   {
     number: '02',
-    title: 'Explore OChat',
+    title: 'Explore OchatLive',
     description: 'Discover people, rooms, games and experiences.',
     className: 'bg-blush/45',
   },
@@ -36,7 +36,7 @@ export function HowItWorks() {
         <SectionHeading
           eyebrow="How It Works"
           titleId="how-it-works-title"
-          title="Your OChat journey starts in three steps."
+          title="Your OchatLive journey starts in three steps."
         />
 
         <ol className="mt-8 flex flex-col gap-3.5 sm:mt-14 sm:gap-6 lg:flex-row lg:items-stretch">

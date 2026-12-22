@@ -4,10 +4,11 @@ import type { ReactNode } from 'react'
 import { DashboardBottomNav } from '@/components/ochat/dashboard/dashboard-bottom-nav'
 import { DashboardPreloader } from '@/components/ochat/dashboard/dashboard-preloader'
 import { DashboardSessionProvider } from '@/components/ochat/dashboard/dashboard-session-provider'
+import { BRAND } from '@/lib/brand'
 
 export const metadata: Metadata = {
-  title: 'Dashboard | OChat',
-  description: 'Your OChat home for people, live rooms, messages and your profile.',
+  title: `Dashboard | ${BRAND.name}`,
+  description: `Your ${BRAND.name} home for people, live rooms, messages and your profile.`,
 }
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {

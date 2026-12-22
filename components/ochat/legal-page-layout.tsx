@@ -16,7 +16,7 @@ export function LegalPageLayout({ title, subtitle, lastUpdated, children }: Lega
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-8">
           <Link href="/" className="flex items-center gap-2.5">
             <Image src="/images/ochat-logo.png" alt="" width={36} height={36} className="size-9 object-contain" />
-            <span className="font-serif text-xl font-semibold text-ink">OChat</span>
+            <span className="font-serif text-xl font-semibold text-ink">OchatLive</span>
           </Link>
           <Link
             href="/"

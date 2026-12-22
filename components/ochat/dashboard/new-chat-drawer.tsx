@@ -114,7 +114,7 @@ export function NewChatDrawer({ isOpen, onClose, onConversationReady }: NewChatD
                   </span>
                   <div>
                     <h2 className="font-serif text-lg font-semibold leading-tight text-ink">New Chat</h2>
-                    <p className="text-[11px] text-ink-soft">Find OChat members by name or 6-digit ID</p>
+                    <p className="text-[11px] text-ink-soft">Find OchatLive members by name or 6-digit ID</p>
                   </div>
                 </div>
                 <button
@@ -156,7 +156,7 @@ export function NewChatDrawer({ isOpen, onClose, onConversationReady }: NewChatD
                 </div>
               ) : users.length === 0 ? (
                 <p className="py-10 text-center text-xs font-medium text-ink-soft">
-                  No members found yet. Invite friends to join OChat!
+                  No members found yet. Invite friends to join OchatLive!
                 </p>
               ) : (
                 <ul className="flex flex-col gap-2">

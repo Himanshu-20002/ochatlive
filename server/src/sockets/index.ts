@@ -16,11 +16,38 @@ export type LivePresenceSnapshot = {
   rooms: Record<string, { liveCount: number; avatars: string[] }>
 }
 
+export type LiveSuperChatPin = {
+  id: string
+  userId: string
+  name: string
+  avatar: string
+  message: string
+  durationSeconds: number
+  expiresAt: string
+}
+
 const onlineSockets = new Map<string, Set<string>>()
 const onlineProfiles = new Map<string, ActiveUserSummary>()
 let dmNamespaceRef: Namespace | null = null
+let globalNamespaceRef: Namespace | null = null
+let activeSuperChats: LiveSuperChatPin[] = []
 let liveRoomsSnapshotProvider: (() => Record<string, { liveCount: number; avatars: string[]; users: ActiveUserSummary[] }>) | null = null
 let broadcastTimer: ReturnType<typeof setTimeout> | null = null
+
+export function getActiveSuperChats(): LiveSuperChatPin[] {
+  const now = Date.now()
+  activeSuperChats = activeSuperChats.filter((item) => new Date(item.expiresAt).getTime() > now)
+  return activeSuperChats
+}
+
+export function broadcastSuperChatPin(pin: LiveSuperChatPin): void {
+  const now = Date.now()
+  activeSuperChats = [
+    pin,
+    ...activeSuperChats.filter((item) => new Date(item.expiresAt).getTime() > now && item.id !== pin.id),
+  ].slice(0, 6)
+  globalNamespaceRef?.emit('superchat:pinned', pin)
+}
 
 export function isUserOnline(userId: string): boolean {
   const set = onlineSockets.get(userId)
@@ -81,6 +108,7 @@ export function attachSockets(
 
   // Global Chat & 30s/4s Super Chat Namespace
   const globalNs = io.of('/global-chat')
+  globalNamespaceRef = globalNs
   globalNs.on('connection', (socket) => {
     socket.on('chat:send', (payload: { author: string; text: string }) => {
       globalNs.emit('chat:message', {

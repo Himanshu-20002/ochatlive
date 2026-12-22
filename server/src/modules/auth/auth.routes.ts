@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { OAuth2Client } from 'google-auth-library'
 import { z } from 'zod'
 
+import { BRAND } from '../../config/brand.js'
 import { googleClientIds } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
 import { deleteStoredPhoto } from '../photos/photo-storage.js'
@@ -14,7 +15,7 @@ const googleAuthSchema = z.object({
 })
 
 const onboardingSchema = z.object({
-  age: z.number().int().min(18, 'OChat is strictly for users 18 and above').max(100),
+  age: z.number().int().min(18, `${BRAND.name} is strictly for users 18 and above`).max(100),
   gender: z.enum(['BOY', 'GIRL', 'OTHER']).default('OTHER'),
   name: z.string().trim().min(2).max(40).optional(),
   avatarUrl: z.string().trim().min(1).max(500).optional(),
@@ -99,7 +100,7 @@ function serializeUser(user: {
 
 const registerSchema = z.object({
   name: z.string().min(2).max(40),
-  age: z.number().int().min(18, 'OChat is strictly for users 18 and above'),
+  age: z.number().int().min(18, `${BRAND.name} is strictly for users 18 and above`),
   email: z.string().email().optional(),
   phone: z.string().min(8).optional(),
   gender: z.enum(['BOY', 'GIRL', 'OTHER']).default('OTHER'),
@@ -149,7 +150,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     const googleId = payload.sub
     const email = payload.email
-    const displayName = payload.name?.trim() || 'OChat Explorer'
+    const displayName = payload.name?.trim() || `${BRAND.name} Explorer`
     const avatarUrl = payload.picture
 
     let user = await prisma.user.findFirst({
@@ -202,7 +203,7 @@ export async function authRoutes(app: FastifyInstance) {
       console.log(`[mongodb] signed in existing Google user numericId=${user.numericId}`)
     }
 
-    const accessToken = app.jwt.sign({ sub: user.id, role: 'USER' }, { expiresIn: '7d' })
+    const accessToken = app.jwt.sign({ sub: user.id, role: 'USER' }, { expiresIn: '365d' })
 
     return reply.code(200).send({
       user: serializeUser(user),
@@ -267,11 +268,11 @@ export async function authRoutes(app: FastifyInstance) {
     })
   })
 
-  // Current Authenticated User Profile + Wallet
+  // Current Authenticated User Profile + Wallet (with silent 365d sliding refresh)
   app.get('/api/v1/auth/me', async (request, reply) => {
-    let decoded: { sub: string }
+    let decoded: { sub: string; iat?: number }
     try {
-      decoded = await request.jwtVerify<{ sub: string }>()
+      decoded = await request.jwtVerify<{ sub: string; iat?: number }>()
     } catch {
       return reply.code(401).send({ error: 'Unauthorized' })
     }
@@ -285,7 +286,18 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.code(404).send({ error: 'User not found' })
     }
 
-    return reply.send({ user: serializeUser(user), wallet: user.wallet })
+    const thirtyDaysSec = 30 * 24 * 60 * 60
+    const tokenAgeSec = decoded.iat ? Math.floor(Date.now() / 1000) - decoded.iat : 0
+    const refreshedToken =
+      tokenAgeSec >= thirtyDaysSec
+        ? app.jwt.sign({ sub: user.id, role: 'USER' }, { expiresIn: '365d' })
+        : undefined
+
+    return reply.send({
+      user: serializeUser(user),
+      wallet: user.wallet,
+      ...(refreshedToken ? { refreshedToken } : {}),
+    })
   })
 
   // Update Authenticated User Profile
@@ -353,7 +365,7 @@ export async function authRoutes(app: FastifyInstance) {
     await prisma.user.delete({ where: { id: userId } })
 
     console.log(`[mongodb] permanently deleted user numericId=${existing.numericId}`)
-    return reply.send({ ok: true, message: 'Your OChat account has been permanently deleted.' })
+    return reply.send({ ok: true, message: `Your ${BRAND.name} account has been permanently deleted.` })
   })
 
   // 18+ Registration + 50 Free Gold Coins Welcome Bonus
@@ -368,7 +380,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     const { name, age, gender } = parsed.data
     const userId = `usr_${Date.now()}`
-    const accessToken = app.jwt.sign({ sub: userId, role: 'USER' }, { expiresIn: '7d' })
+    const accessToken = app.jwt.sign({ sub: userId, role: 'USER' }, { expiresIn: '365d' })
 
     return reply.code(201).send({
       user: {

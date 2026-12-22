@@ -14,7 +14,7 @@ export function FAQSection() {
   return (
     <section id="faq" aria-labelledby="faq-title" className="scroll-mt-24 bg-canvas py-24 sm:py-32">
       <div className="mx-auto max-w-3xl px-5 sm:px-8">
-        <SectionHeading eyebrow="FAQ" titleId="faq-title" title="Curious about OChat?" />
+        <SectionHeading eyebrow="FAQ" titleId="faq-title" title="Curious about OchatLive?" />
 
         <div className="mt-14 divide-y divide-line border-y border-line">
           {faqItems.map((item, index) => {

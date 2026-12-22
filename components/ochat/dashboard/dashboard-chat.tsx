@@ -243,13 +243,13 @@ export function DashboardChat() {
           className="pointer-events-none absolute -top-12 -right-12 size-48 rounded-full bg-fuchsia-400/20 blur-3xl"
         />
 
-        {/* Top Bar: OChat Logo + Action Icons */}
+        {/* Top Bar: OchatLive Logo + Action Icons */}
         <div className="relative z-10 flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),0.9rem)]">
           <div className="flex items-center gap-2">
             <span className="grid size-7 place-items-center rounded-full bg-linear-to-br from-rose-400 via-pink-500 to-purple-500 shadow-sm">
               <Heart className="size-3.5 fill-white text-white" aria-hidden="true" />
             </span>
-            <span className="text-base font-extrabold tracking-tight text-white">OChat</span>
+            <span className="text-base font-extrabold tracking-tight text-white">OchatLive</span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -501,7 +501,7 @@ export function DashboardChat() {
               {filter === 'all' ? 'Start your first chat' : `No ${filter} conversations yet`}
             </p>
             <p className="mt-1 max-w-xs text-xs text-ink-soft">
-              Find OChat members by name or ID and say hi!
+              Find OchatLive members by name or ID and say hi!
             </p>
             <button
               type="button"

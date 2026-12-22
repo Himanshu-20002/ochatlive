@@ -13,6 +13,7 @@ import { authRoutes } from './modules/auth/auth.routes'
 import { chatRoutes } from './modules/chat/chat.routes'
 import { economyRoutes } from './modules/economy/economy.routes'
 import { healthRoutes } from './modules/health/health.routes'
+import { homeRoutes } from './modules/home/home.routes'
 import { missionsRoutes } from './modules/missions/missions.routes'
 import { LOCAL_MUSIC_UPLOADS_DIR } from './modules/music/music-storage'
 import { MAX_AUDIO_BYTES, musicRoutes } from './modules/music/music.routes'
@@ -83,6 +84,7 @@ async function bootstrap() {
   await app.register(photosRoutes)
   await app.register(musicRoutes)
   await app.register(chatRoutes)
+  await app.register(homeRoutes)
   await app.register(missionsRoutes)
   await app.register(roomsRoutes)
   await app.register(economyRoutes)

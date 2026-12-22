@@ -46,7 +46,7 @@ const MAX_PHOTOS = 6
 
 export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }: ImmersiveOnboardingProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
-  const [name, setName] = useState(initialName || 'OChat Explorer')
+  const [name, setName] = useState(initialName || 'OchatLive Explorer')
   const [age, setAge] = useState('21')
   const [gender, setGender] = useState<GenderOption>('OTHER')
   const [avatarUrl, setAvatarUrl] = useState<string>(googleAvatarUrl || PRESET_AVATARS[0].src)
@@ -151,7 +151,7 @@ export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }
       return
     }
     if (!Number.isInteger(parsedAge) || parsedAge < 18 || parsedAge > 100) {
-      setErrorText('You must be at least 18 years old to join OChat.')
+      setErrorText('You must be at least 18 years old to join OchatLive.')
       return
     }
     setErrorText(null)
@@ -264,7 +264,7 @@ export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <p className="truncate text-sm font-extrabold">{name.trim() || 'OChat Explorer'}</p>
+                  <p className="truncate text-sm font-extrabold">{name.trim() || 'OchatLive Explorer'}</p>
                   <span className="rounded-full bg-amber-400/25 px-2 py-0.5 text-[9px] font-black text-amber-200">
                     {age || '18'}
                   </span>
@@ -576,7 +576,7 @@ export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="font-serif text-xl font-medium text-ink">What brings you to OChat?</h2>
+                <h2 className="font-serif text-xl font-medium text-ink">What brings you to OchatLive?</h2>
                 <p className="text-xs text-ink-soft">Pick 3 to 6 vibes — shown on your profile.</p>
               </div>
               <span
@@ -697,7 +697,7 @@ export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }
                 className="bg-brand-primary flex flex-1 items-center justify-center gap-2 rounded-full py-3 text-sm font-bold text-white shadow-card transition-transform active:scale-[0.98] disabled:opacity-60"
               >
                 <ShieldCheck className="size-4" aria-hidden="true" />
-                {saving ? 'Entering OChat...' : 'Claim 50 Coins & Enter'}
+                {saving ? 'Entering OchatLive...' : 'Claim 50 Coins & Enter'}
               </button>
             </div>
           </motion.div>

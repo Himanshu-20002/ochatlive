@@ -49,7 +49,7 @@ export function HomeFooter() {
   return (
     <footer
       ref={footerRef}
-      aria-label="OChat Home Footer"
+      aria-label="OchatLive Home Footer"
       className="relative mt-4 -mb-28 overflow-hidden border-t border-line/60 bg-[#f3f3f5]"
     >
       {/* Decorative white leaf silhouette on bottom-right */}
@@ -67,7 +67,7 @@ export function HomeFooter() {
       <div className="relative z-10 flex min-h-[148px] items-start justify-between px-5 pt-5 pb-10">
         <div>
           <p className="text-[36px] leading-none font-extrabold tracking-tight text-[#808286]">
-            Ochat<span className="text-[#e53928]">.</span>
+            OchatLive<span className="text-[#e53928]">.</span>
           </p>
           <p className="mt-2 flex items-center gap-1.5 text-[15px] font-medium text-[#7b7d82]">
             <span>Crafted with</span>
@@ -127,7 +127,7 @@ export function HomeFooter() {
         ))}
       </div>
 
-      {/* Bottom festival promo strip — OChat night & lavender-blush theme */}
+      {/* Bottom festival promo strip — OchatLive night & lavender-blush theme */}
       <div className="bg-night-deep relative flex flex-col items-center overflow-hidden px-4 pt-2 pb-[calc(4.25rem+1.25rem+env(safe-area-inset-bottom))]">
         <div
           aria-hidden="true"

@@ -55,7 +55,7 @@ export function BlindDateSection() {
               <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[20px] ring-1 ring-gold/40 sm:aspect-[16/11]">
                 <Image
                   src="/images/rooms/blind-date-room.jpg"
-                  alt="Inside an OChat Blind Date Room showing two silhouetted guests seated behind frosted glass screens across a candlelit table"
+                  alt="Inside an OchatLive Blind Date Room showing two silhouetted guests seated behind frosted glass screens across a candlelit table"
                   fill
                   sizes="(min-width: 1024px) 560px, 100vw"
                   className="object-cover object-[64%_50%]"

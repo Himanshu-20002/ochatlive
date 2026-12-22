@@ -36,7 +36,7 @@ export function DiscoverPhones() {
   return (
     <div
       role="img"
-      aria-label="Three OChat app screens: the discover home feed, a live host room and a Blind Date experience"
+      aria-label="Three OchatLive app screens: the discover home feed, a live host room and a Blind Date experience"
       className="relative isolate flex min-h-[420px] items-center justify-center py-8 sm:min-h-[520px]"
     >
       <div aria-hidden="true" className="absolute inset-x-6 top-1/2 -z-10 aspect-square w-[80%] -translate-y-1/2 rounded-full bg-brand-primary opacity-35 blur-3xl" />

@@ -14,7 +14,7 @@ const safetyCards: SafetyCard[] = [
   {
     icon: ShieldCheck,
     title: '18+ Community',
-    description: 'OChat is intended for adults aged 18 and above.',
+    description: 'OchatLive is intended for adults aged 18 and above.',
   },
   {
     icon: BadgeCheck,
@@ -45,7 +45,7 @@ export function SafetySection() {
           eyebrow="Trust & Safety"
           titleId="safety-title"
           title="Connections should always feel comfortable."
-          description="Your comfort matters. OChat is designed with features that encourage respectful and responsible interactions."
+          description="Your comfort matters. OchatLive is designed with features that encourage respectful and responsible interactions."
         />
 
         <ul className="mt-8 grid grid-cols-2 gap-3 sm:mt-14 sm:gap-6 lg:grid-cols-4">

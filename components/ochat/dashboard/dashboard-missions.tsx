@@ -189,7 +189,7 @@ export function DashboardMissions() {
               <span className="grid size-5 place-items-center rounded-full bg-linear-to-br from-rose-400 to-purple-500">
                 <Heart className="size-2.5 fill-white text-white" aria-hidden="true" />
               </span>
-              <span className="text-xs font-extrabold tracking-tight text-purple-100">OChat</span>
+              <span className="text-xs font-extrabold tracking-tight text-purple-100">OchatLive</span>
             </div>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-white">Daily Reward</h1>
             <p className="mt-0.5 text-xs leading-snug text-purple-100/85">

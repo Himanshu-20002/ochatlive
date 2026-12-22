@@ -3,21 +3,21 @@ import type { Metadata } from 'next'
 import { LegalPageLayout } from '@/components/ochat/legal-page-layout'
 
 export const metadata: Metadata = {
-  title: 'Terms of Service | OChat',
-  description: 'Terms and conditions governing use of the OChat social voice, chat, and gaming platform.',
+  title: 'Terms of Service | OchatLive',
+  description: 'Terms and conditions governing use of the OchatLive social voice, chat, and gaming platform.',
 }
 
 export default function TermsOfServicePage() {
   return (
     <LegalPageLayout
       title="Terms of Service"
-      subtitle="By creating an account or accessing OChat, you agree to follow these Terms of Service and our Community Guidelines."
+      subtitle="By creating an account or accessing OchatLive, you agree to follow these Terms of Service and our Community Guidelines."
       lastUpdated="December 12, 2026"
     >
       <section>
         <h2 className="text-base font-bold text-ink">1. Eligibility (18+ Only)</h2>
         <p className="mt-1.5 text-ink-soft">
-          OChat is strictly intended for users aged 18 years and older. By signing up with Google and completing
+          OchatLive is strictly intended for users aged 18 years and older. By signing up with Google and completing
           onboarding, you represent that you are at least 18 years of age.
         </p>
       </section>
@@ -34,7 +34,7 @@ export default function TermsOfServicePage() {
         <h2 className="text-base font-bold text-ink">3. Virtual Coins, Gifts &amp; Crowns</h2>
         <p className="mt-1.5 text-ink-soft">
           Gold Coins, Crowns, and virtual gifts are digital in-app items used for interactive gifting and room features
-          on OChat. Welcome bonus coins are promotional credits and hold no cash value outside platform rules.
+          on OchatLive. Welcome bonus coins are promotional credits and hold no cash value outside platform rules.
         </p>
       </section>
 

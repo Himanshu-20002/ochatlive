@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
+import { BRAND } from '../../config/brand.js'
 import { prisma } from '../../db/prisma.js'
 import { emitToUser, isUserOnline } from '../../sockets/index.js'
 import { uploadPhotoToStorage } from '../photos/photo-storage.js'
@@ -78,7 +79,7 @@ async function ensureOfficialThread(userId: string): Promise<void> {
             {
               senderId: null,
               kind: 'SYSTEM',
-              text: 'Welcome to OChat! 🎉 Your 50 Free Gold Coins are ready. Say hi to new friends or join a live voice room!',
+              text: `Welcome to ${BRAND.name}! 🎉 Your 50 Free Gold Coins are ready. Say hi to new friends or join a live voice room!`,
             },
             {
               senderId: null,
@@ -179,7 +180,7 @@ export async function chatRoutes(app: FastifyInstance) {
           peer: {
             id: 'ochat-team',
             numericId: 100000,
-            name: 'OChat Team',
+            name: BRAND.officialTeamName,
             avatarUrl: '/images/ochat-logo.png',
             subscriptionTier: 'OFFICIAL',
             isVerified: true,
@@ -210,7 +211,7 @@ export async function chatRoutes(app: FastifyInstance) {
         peer: {
           id: peer?.id ?? peerId,
           numericId: peer?.numericId ?? 0,
-          name: peer?.name ?? 'OChat User',
+          name: peer?.name ?? `${BRAND.name} User`,
           avatarUrl: peer?.avatarUrl ?? '/images/avatars/boy-1.webp',
           subscriptionTier: peer?.subscriptionTier ?? 'FREE',
           isVerified: false,
@@ -475,7 +476,7 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.code(404).send({ error: 'Conversation not found.' })
     }
     if (conv.isOfficial) {
-      return reply.code(400).send({ error: 'OChat Team inbox is read-only.' })
+      return reply.code(400).send({ error: `${BRAND.officialTeamName} inbox is read-only.` })
     }
 
     const { kind, text, mediaUrl, giftName, giftEmoji, giftCoins, callDuration } = parsed.data

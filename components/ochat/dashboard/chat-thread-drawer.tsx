@@ -353,7 +353,7 @@ export function ChatThreadDrawer({
                   {peerTyping
                     ? 'typing...'
                     : conversation.isOfficial
-                      ? 'Official OChat Announcements'
+                      ? 'Official OchatLive Announcements'
                       : conversation.peer.online
                         ? `Online · ${conversation.peer.zone}`
                         : conversation.peer.zone}
@@ -589,7 +589,7 @@ export function ChatThreadDrawer({
               {/* Floating Glass Pill Composer */}
               {conversation.isOfficial ? (
                 <div className="pointer-events-auto rounded-full border border-lavender/20 bg-white/80 px-4 py-2.5 text-center text-xs font-semibold text-ink-soft shadow-xs backdrop-blur-md">
-                  Official OChat Team announcements · Replies disabled
+                  Official OchatLive Team announcements · Replies disabled
                 </div>
               ) : (
                 <form

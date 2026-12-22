@@ -36,7 +36,7 @@ export function HeroSection() {
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
               <GetStartedButton />
               <CtaButton href="#features" variant="secondary">
-                Explore OChat
+                Explore OchatLive
               </CtaButton>
             </div>
           </Reveal>

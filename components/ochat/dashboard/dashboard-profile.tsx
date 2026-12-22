@@ -370,7 +370,7 @@ export function DashboardProfile() {
         ))}
       </dl>
 
-      {/* OChat Quick Action Tiles */}
+      {/* OchatLive Quick Action Tiles */}
       <section aria-label="Quick profile shortcuts" className="mx-3.5 mt-3 grid grid-cols-4 gap-2">
         {profileQuickActions.map((action) => (
           <Link
