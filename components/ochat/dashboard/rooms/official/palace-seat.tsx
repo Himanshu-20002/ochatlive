@@ -54,10 +54,17 @@ export function PalaceSeat({ seat, onClick, entranceDelay, locked = false }: Pal
           )}
         >
           {isSpeaking && (
-            <span
-              aria-hidden="true"
-              className="absolute -inset-0.5 animate-ping rounded-full bg-amber-300/55 [animation-duration:1.8s]"
-            />
+            <>
+              <span
+                aria-hidden="true"
+                className="animate-fx-rose-pulse pointer-events-none absolute -inset-1.5 rounded-full border-2 border-emerald-300/80"
+              />
+              <span
+                aria-hidden="true"
+                style={{ animationDelay: '650ms' }}
+                className="animate-fx-rose-pulse pointer-events-none absolute -inset-1 rounded-full border border-amber-300/75"
+              />
+            </>
           )}
 
           {occupant ? (

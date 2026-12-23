@@ -46,6 +46,7 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
 
   const throneSrc = THRONE_IMAGES[occupant.gender]
   const isGirl = occupant.gender === 'girl'
+  const isSpeaking = Boolean(occupant.isSpeaking && !occupant.isMuted)
 
   return (
     <button
@@ -77,27 +78,38 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
         />
 
         {/* Player portrait nestled cleanly inside the throne backrest */}
-        <span
-          className={cn(
-            'relative z-10 -mt-2.5 block size-7 overflow-hidden rounded-full ring-[1.5px] shadow-card transition-transform duration-200 group-hover:scale-105 sm:size-7.5',
-            occupant.isSpeaking
-              ? isGirl
-                ? 'ring-pink-300 shadow-[0_0_10px_rgba(244,114,182,0.9)]'
-                : 'ring-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.9)]'
-              : 'ring-white/90',
+        <span className="relative z-10 -mt-2.5 block size-7 sm:size-7.5">
+          {isSpeaking && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'animate-fx-rose-pulse pointer-events-none absolute -inset-1.5 rounded-full border-2',
+                isGirl ? 'border-pink-300/85' : 'border-emerald-300/85',
+              )}
+            />
           )}
-        >
-          <img
-            src={occupant.avatar}
-            alt={occupant.name}
-            referrerPolicy="no-referrer"
-            onError={(e) => {
-              if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                e.currentTarget.src = PRESET_AVATARS[0].src
-              }
-            }}
-            className="h-full w-full object-cover"
-          />
+          <span
+            className={cn(
+              'relative block size-full overflow-hidden rounded-full ring-[1.5px] shadow-card transition-transform duration-200 group-hover:scale-105',
+              isSpeaking
+                ? isGirl
+                  ? 'ring-pink-300 shadow-[0_0_12px_rgba(244,114,182,0.95)]'
+                  : 'ring-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.95)]'
+                : 'ring-white/90',
+            )}
+          >
+            <img
+              src={occupant.avatar}
+              alt={occupant.name}
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                  e.currentTarget.src = PRESET_AVATARS[0].src
+                }
+              }}
+              className="h-full w-full object-cover"
+            />
+          </span>
         </span>
 
         {occupant.isMuted && (
