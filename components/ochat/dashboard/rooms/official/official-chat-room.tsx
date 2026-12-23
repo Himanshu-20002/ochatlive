@@ -32,6 +32,7 @@ import {
 } from '@/Data/official-chat-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { API_BASE_URL, getStoredAuthToken } from '@/lib/auth-client'
+import { useRoomVoice } from '@/lib/use-room-voice'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../../dashboard-session-provider'
 import { useUserProfileSheet } from '../../user-profile-sheet'
@@ -54,6 +55,7 @@ type ServerSeatSnapshot = {
   seatNumber: number
   occupant: {
     userId: string
+    socketId?: string
     name: string
     avatar: string
     gender: 'boy' | 'girl'
@@ -106,6 +108,9 @@ export function OfficialChatRoom() {
   const isCurrentUserHost = Boolean(user?.isHost)
 
   const [seats, setSeats] = useState<OfficialSeat[]>(createEmptyOfficialSeats)
+  const [seatedSocketIds, setSeatedSocketIds] = useState<string[]>([])
+  const [speakingUsers, setSpeakingUsers] = useState<Record<string, boolean>>({})
+  const [roomSocket, setRoomSocket] = useState<Socket | null>(null)
   const [viewers, setViewers] = useState<RoomViewer[]>([])
   const [liveCount, setLiveCount] = useState(1)
   const [isMicOn, setIsMicOn] = useState(false)
@@ -126,6 +131,11 @@ export function OfficialChatRoom() {
   const applyServerSeats = (serverSeats: ServerSeatSnapshot[]) => {
     const base = createEmptyOfficialSeats()
     const map = new Map(serverSeats.map((s) => [s.seatNumber, s.occupant]))
+    setSeatedSocketIds(
+      serverSeats
+        .map((s) => s.occupant?.socketId)
+        .filter((id): id is string => Boolean(id)),
+    )
     setSeats(
       base.map((seat) => {
         const occ = map.get(seat.seatNumber)
@@ -137,7 +147,7 @@ export function OfficialChatRoom() {
             name: occ.name,
             avatar: occ.avatar,
             isMuted: occ.isMuted,
-            isSpeaking: !occ.isMuted,
+            isSpeaking: !occ.isMuted && Boolean(speakingUsers[occ.userId]),
             isCurrentUser: occ.userId === currentUserId,
           },
         }
@@ -160,6 +170,7 @@ export function OfficialChatRoom() {
       transports: ['websocket', 'polling'],
     })
     socketRef.current = socket
+    setRoomSocket(socket)
 
     socket.on('connect', () => {
       socket.emit('room:join', {
@@ -198,6 +209,26 @@ export function OfficialChatRoom() {
     socket.on('room:seats_updated', (payload: { seats: ServerSeatSnapshot[]; viewers?: RoomViewer[] }) => {
       applyServerSeats(payload.seats)
       if (payload.viewers) setViewers(payload.viewers)
+    })
+
+    socket.on('seat:speaking', (payload: { userId?: string; isSpeaking?: boolean }) => {
+      if (!payload?.userId) return
+      const uid = payload.userId
+      const speaking = Boolean(payload.isSpeaking)
+      setSpeakingUsers((prev) => ({ ...prev, [uid]: speaking }))
+      setSeats((prev) =>
+        prev.map((seat) =>
+          seat.occupant?.userId === uid
+            ? {
+                ...seat,
+                occupant: {
+                  ...seat.occupant,
+                  isSpeaking: !seat.occupant.isMuted && speaking,
+                },
+              }
+            : seat,
+        ),
+      )
     })
 
     socket.on('room:presence', (payload: { liveCount: number; viewers?: RoomViewer[] }) => {
@@ -245,6 +276,23 @@ export function OfficialChatRoom() {
   const guestSeats = seats.filter((s) => s.tier === 'guest')
   const mySeat = seats.find((s) => s.occupant?.isCurrentUser) ?? null
   const isUserSeated = Boolean(mySeat)
+
+  const { audioBlocked, unlockAudio } = useRoomVoice({
+    socket: roomSocket,
+    roomCode: officialChatRoomMeta.roomId,
+    isSeated: isUserSeated,
+    isMicOn,
+    isSpeakerOn: isAudioOn,
+    seatedSocketIds,
+    onMicError: (msg) => {
+      setIsMicOn(false)
+      socketRef.current?.emit('seat:mute', {
+        roomCode: officialChatRoomMeta.roomId,
+        isMuted: true,
+      })
+      showToast(msg)
+    },
+  })
 
   const showToast = (text: string) => {
     setToastText(text)
@@ -421,6 +469,18 @@ export function OfficialChatRoom() {
       </header>
 
       {/* Minimal Top-Right Audience Avatars */}
+      {audioBlocked && (
+        <div className="relative z-30 flex justify-center px-4 pb-1">
+          <button
+            type="button"
+            onClick={unlockAudio}
+            className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/90 px-3.5 py-1 text-[11px] font-extrabold text-ink shadow-md transition active:scale-95"
+          >
+            <Volume2 className="size-3.5" aria-hidden="true" />
+            Tap to enable room audio
+          </button>
+        </div>
+      )}
       {viewers.length > 0 && (
         <div className="relative z-20 flex justify-end px-3.5 pb-0.5">
           <button

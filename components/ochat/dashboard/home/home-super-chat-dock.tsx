@@ -23,6 +23,12 @@ import {
 } from '@/lib/home-client'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../dashboard-session-provider'
+import {
+  getSuperChatEffectMeta,
+  SUPER_CHAT_EFFECTS,
+  SuperChatDockAura,
+  SuperChatEffectPreview,
+} from './super-chat-effects'
 
 const RING_RADIUS = 21
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
@@ -38,57 +44,10 @@ const DURATION_OPTIONS: {
   { seconds: 60, label: '60s Pin', coins: 35, xp: 30, tag: '2× TIME' },
 ]
 
-const EFFECT_OPTIONS: {
-  id: SuperChatEffect
-  emoji: string
-  label: string
-  from: string
-  to: string
-  activeClass: string
-  glowClass: string
-}[] = [
-  {
-    id: 'fire',
-    emoji: '🔥',
-    label: 'Fire',
-    from: '#F97316',
-    to: '#EF4444',
-    activeClass: 'border-orange-400 bg-orange-50/90 text-orange-900 shadow-[0_4px_14px_rgba(249,115,22,0.22)]',
-    glowClass: 'shadow-[0_0_12px_rgba(249,115,22,0.55)]',
-  },
-  {
-    id: 'love',
-    emoji: '💖',
-    label: 'Love',
-    from: '#EC4899',
-    to: '#F43F5E',
-    activeClass: 'border-rose-400 bg-rose-50/90 text-rose-900 shadow-[0_4px_14px_rgba(244,63,94,0.22)]',
-    glowClass: 'shadow-[0_0_12px_rgba(244,63,94,0.55)]',
-  },
-  {
-    id: 'royal',
-    emoji: '👑',
-    label: 'Royal',
-    from: '#F59E0B',
-    to: '#9333EA',
-    activeClass: 'border-amber-400 bg-amber-50/90 text-amber-950 shadow-[0_4px_14px_rgba(245,158,11,0.24)]',
-    glowClass: 'shadow-[0_0_12px_rgba(245,158,11,0.55)]',
-  },
-  {
-    id: 'spark',
-    emoji: '⚡',
-    label: 'Electric',
-    from: '#06B6D4',
-    to: '#8B5CF6',
-    activeClass: 'border-cyan-400 bg-cyan-50/90 text-cyan-950 shadow-[0_4px_14px_rgba(6,182,212,0.22)]',
-    glowClass: 'shadow-[0_0_12px_rgba(6,182,212,0.55)]',
-  },
-]
-
 const QUICK_SUPERCHAT_PROMPTS = [
-  '🔥 Join me in Game Party!',
-  '🎵 Check out my Profile Song',
-  '👋 Looking for new friends!',
+  'Join me in Game Party!',
+  'Check out my Profile Song',
+  'Looking for new friends!',
 ] as const
 
 type HomeSuperChatDockProps = {
@@ -211,8 +170,7 @@ export function HomeSuperChatDock({
           {livePins.map(({ item, remaining }) => {
             const progress = Math.max(0, Math.min(1, remaining / item.durationSeconds))
             const dashOffset = RING_CIRCUMFERENCE * (1 - progress)
-            const effectMeta =
-              EFFECT_OPTIONS.find((e) => e.id === item.effect) ?? EFFECT_OPTIONS[0]
+            const effectMeta = getSuperChatEffectMeta(item.effect)
             const gradId = `sc-grad-${item.id}`
 
             return (
@@ -223,6 +181,8 @@ export function HomeSuperChatDock({
                 aria-label={`Super Chat from ${item.name}, ${remaining} seconds left`}
                 className="animate-super-chat-pop relative grid size-12 shrink-0 place-items-center rounded-full transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
+                <SuperChatDockAura effect={item.effect} />
+
                 <svg
                   viewBox="0 0 48 48"
                   aria-hidden="true"
@@ -259,7 +219,7 @@ export function HomeSuperChatDock({
                 <span
                   className={cn(
                     'relative size-9 overflow-hidden rounded-full ring-2 ring-surface',
-                    effectMeta.glowClass,
+                    effectMeta.dockGlowClass,
                   )}
                 >
                   <img
@@ -275,17 +235,7 @@ export function HomeSuperChatDock({
                   />
                 </span>
 
-                {/* Animated Pin Effect Badge */}
-                <motion.span
-                  aria-hidden="true"
-                  animate={{ scale: [1, 1.24, 1], rotate: [0, -8, 8, 0] }}
-                  transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
-                  className="absolute -top-0.5 -right-0.5 text-[11px] leading-none drop-shadow-xs"
-                >
-                  {effectMeta.emoji}
-                </motion.span>
-
-                <span className="absolute -bottom-1 rounded-full bg-ink px-1.5 py-0.2 text-[9px] font-bold text-surface shadow-xs tabular-nums">
+                <span className="absolute -bottom-1 z-10 rounded-full bg-ink px-1.5 py-0.2 text-[9px] font-bold text-surface shadow-xs tabular-nums">
                   {remaining}s
                 </span>
               </button>
@@ -441,13 +391,13 @@ export function HomeSuperChatDock({
                       </div>
                     </div>
 
-                    {/* Selectable Pin Animation Effect */}
+                    {/* Selectable Pin Animation Effect (Real GPU SVG/CSS FX, zero emojis) */}
                     <div className="mt-3">
                       <p className="mb-1.5 text-[11px] font-extrabold tracking-wide text-ink-soft uppercase">
-                        2. Choose Pin Animation
+                        2. Choose Pin Effect
                       </p>
                       <div className="grid grid-cols-4 gap-2">
-                        {EFFECT_OPTIONS.map((effect) => {
+                        {SUPER_CHAT_EFFECTS.map((effect) => {
                           const isSelected = selectedEffect === effect.id
                           return (
                             <button
@@ -455,19 +405,13 @@ export function HomeSuperChatDock({
                               type="button"
                               onClick={() => setSelectedEffect(effect.id)}
                               className={cn(
-                                'flex flex-col items-center justify-center gap-1 rounded-[16px] border py-2.5 text-center transition-all active:scale-95',
+                                'flex flex-col items-center justify-center gap-1 rounded-[16px] border py-2 text-center transition-all active:scale-95',
                                 isSelected
-                                  ? effect.activeClass
-                                  : 'border-line bg-canvas/70 text-ink-soft hover:border-lavender/50',
+                                  ? effect.pickerActiveClass
+                                  : 'border-line bg-canvas/85 text-ink-soft hover:border-lavender/50',
                               )}
                             >
-                              <motion.span
-                                animate={isSelected ? { scale: [1, 1.25, 1] } : undefined}
-                                transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-                                className="text-lg leading-none"
-                              >
-                                {effect.emoji}
-                              </motion.span>
+                              <SuperChatEffectPreview effect={effect.id} active={isSelected} />
                               <span className="text-[10.5px] font-extrabold">{effect.label}</span>
                             </button>
                           )

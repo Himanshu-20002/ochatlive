@@ -641,6 +641,157 @@
   animation: palace-star-twinkle 4.5s ease-in-out infinite;
 }
 
+/* Lightweight GPU-composited Super Chat Pin Effects (transform & opacity only) */
+@keyframes fx-flame-flicker {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1) scaleX(1) rotate(-2deg);
+    opacity: 0.92;
+  }
+  33% {
+    transform: translate3d(0, -1.5px, 0) scaleY(1.12) scaleX(0.94) rotate(2deg);
+    opacity: 1;
+  }
+  66% {
+    transform: translate3d(0, -0.5px, 0) scaleY(0.95) scaleX(1.05) rotate(-1deg);
+    opacity: 0.88;
+  }
+}
+
+@keyframes fx-ember-rise {
+  0% {
+    transform: translate3d(0, 4px, 0) scale(0.5);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(var(--ember-x, 4px), -20px, 0) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes fx-rose-pulse {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.36);
+    opacity: 0;
+  }
+}
+
+@keyframes fx-gold-sheen {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.85;
+  }
+  45%,
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes fx-electric-arc {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.97) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.06) rotate(4deg);
+  }
+  35% {
+    opacity: 0.55;
+    transform: scale(0.99) rotate(-3deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.05) rotate(2deg);
+  }
+  70% {
+    opacity: 0.6;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes fx-star-glint {
+  0%,
+  100% {
+    transform: scale(0.45) rotate(0deg);
+    opacity: 0.25;
+  }
+  50% {
+    transform: scale(1.15) rotate(45deg);
+    opacity: 1;
+  }
+}
+
+.animate-fx-flame {
+  transform-origin: center bottom;
+  animation: fx-flame-flicker 1.15s ease-in-out infinite;
+}
+
+.animate-fx-ember {
+  animation: fx-ember-rise var(--ember-dur, 1.5s) ease-out infinite;
+  animation-delay: var(--ember-delay, 0s);
+}
+
+.animate-fx-rose-pulse {
+  animation: fx-rose-pulse 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-fx-gold-sheen {
+  animation: fx-gold-sheen 2.6s ease-in-out infinite;
+}
+
+.animate-fx-electric {
+  animation: fx-electric-arc 1.25s steps(2, end) infinite;
+}
+
+.animate-fx-glint {
+  animation: fx-star-glint var(--glint-dur, 1.8s) ease-in-out infinite;
+  animation-delay: var(--glint-delay, 0s);
+}
+
+@keyframes fx-border-orbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fx-reveal-flash {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.animate-fx-border-orbit {
+  animation: fx-border-orbit 3.6s linear infinite;
+}
+
+.animate-fx-reveal-flash {
+  animation: fx-reveal-flash 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 html {
   scroll-behavior: smooth;
   scrollbar-width: none;

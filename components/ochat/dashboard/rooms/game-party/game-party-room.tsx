@@ -13,6 +13,8 @@ import {
   MicOff,
   Send,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -30,6 +32,7 @@ import {
 } from '@/Data/game-party-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { API_BASE_URL, getStoredAuthToken } from '@/lib/auth-client'
+import { useRoomVoice } from '@/lib/use-room-voice'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../../dashboard-session-provider'
 import { useUserProfileSheet } from '../../user-profile-sheet'
@@ -46,6 +49,7 @@ type ServerSeatSnapshot = {
   seatNumber: number
   occupant: {
     userId: string
+    socketId?: string
     name: string
     avatar: string
     gender: SeatGender
@@ -71,9 +75,13 @@ export function GamePartyRoom() {
   const currentUserSeatGender: SeatGender = user?.gender === 'GIRL' ? 'girl' : 'boy'
 
   const [partySeats, setPartySeats] = useState<PartySeat[]>(createEmptySeats)
+  const [seatedSocketIds, setSeatedSocketIds] = useState<string[]>([])
+  const [speakingUsers, setSpeakingUsers] = useState<Record<string, boolean>>({})
+  const [roomSocket, setRoomSocket] = useState<Socket | null>(null)
   const [viewers, setViewers] = useState<RoomViewer[]>([])
   const [liveCount, setLiveCount] = useState(1)
   const [isMicOn, setIsMicOn] = useState(false)
+  const [isSpeakerOn, setIsSpeakerOn] = useState(true)
   const [messages, setMessages] = useState<RoomChatMessage[]>([])
   const [chatInput, setChatInput] = useState('')
   const [activeSheet, setActiveSheet] = useState<'none' | 'games' | 'gifts' | 'viewers'>('none')
@@ -95,7 +103,29 @@ export function GamePartyRoom() {
     toastTimerRef.current = window.setTimeout(() => setToastText(null), 2200)
   }
 
+  const { audioBlocked, unlockAudio } = useRoomVoice({
+    socket: roomSocket,
+    roomCode: gamePartyRoomMeta.roomId,
+    isSeated: Boolean(mySeat),
+    isMicOn,
+    isSpeakerOn,
+    seatedSocketIds,
+    onMicError: (msg) => {
+      setIsMicOn(false)
+      socketRef.current?.emit('seat:mute', {
+        roomCode: gamePartyRoomMeta.roomId,
+        isMuted: true,
+      })
+      showToast(msg)
+    },
+  })
+
   const applyServerSeats = (serverSeats: ServerSeatSnapshot[]) => {
+    setSeatedSocketIds(
+      serverSeats
+        .map((s) => s.occupant?.socketId)
+        .filter((id): id is string => Boolean(id)),
+    )
     setPartySeats(
       serverSeats.map((s) => ({
         id: `seat-${s.seatNumber}`,
@@ -107,7 +137,7 @@ export function GamePartyRoom() {
               avatar: s.occupant.avatar,
               gender: s.occupant.gender,
               isMuted: s.occupant.isMuted,
-              isSpeaking: !s.occupant.isMuted,
+              isSpeaking: !s.occupant.isMuted && Boolean(speakingUsers[s.occupant.userId]),
               isCurrentUser: s.occupant.userId === currentUserId,
             }
           : undefined,
@@ -131,6 +161,7 @@ export function GamePartyRoom() {
       transports: ['websocket', 'polling'],
     })
     socketRef.current = socket
+    setRoomSocket(socket)
 
     const joinPayload = {
       roomCode: gamePartyRoomMeta.roomId,
@@ -164,6 +195,26 @@ export function GamePartyRoom() {
     socket.on('room:seats_updated', (payload: { seats: ServerSeatSnapshot[]; viewers?: RoomViewer[] }) => {
       applyServerSeats(payload.seats)
       if (payload.viewers) setViewers(payload.viewers)
+    })
+
+    socket.on('seat:speaking', (payload: { userId?: string; isSpeaking?: boolean }) => {
+      if (!payload?.userId) return
+      const uid = payload.userId
+      const speaking = Boolean(payload.isSpeaking)
+      setSpeakingUsers((prev) => ({ ...prev, [uid]: speaking }))
+      setPartySeats((prev) =>
+        prev.map((seat) =>
+          seat.occupant?.userId === uid
+            ? {
+                ...seat,
+                occupant: {
+                  ...seat.occupant,
+                  isSpeaking: !seat.occupant.isMuted && speaking,
+                },
+              }
+            : seat,
+        ),
+      )
     })
 
     socket.on('room:presence', (payload: { liveCount: number; viewers?: RoomViewer[] }) => {
@@ -312,6 +363,18 @@ export function GamePartyRoom() {
       )}
 
       {/* Minimal Top-Right Audience Avatars (only shown when unseated viewers are present) */}
+      {audioBlocked && (
+        <div className="relative z-30 flex justify-center px-4 pb-1">
+          <button
+            type="button"
+            onClick={unlockAudio}
+            className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/90 px-3.5 py-1 text-[11px] font-extrabold text-ink shadow-md transition active:scale-95"
+          >
+            <Volume2 className="size-3.5" aria-hidden="true" />
+            Tap to enable room audio
+          </button>
+        </div>
+      )}
       {viewers.length > 0 && (
         <div className="relative z-20 flex justify-end px-3.5 pb-1">
           <button
@@ -472,6 +535,25 @@ export function GamePartyRoom() {
             )}
           >
             {isMicOn ? <Mic className="size-4.5" /> : <MicOff className="size-4.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !isSpeakerOn
+              setIsSpeakerOn(next)
+              showToast(next ? 'Room speaker on' : 'Room speaker muted')
+            }}
+            aria-label={isSpeakerOn ? 'Mute room speaker' : 'Unmute room speaker'}
+            aria-pressed={isSpeakerOn}
+            className={cn(
+              'grid size-10 shrink-0 place-items-center rounded-full border transition-all active:scale-90',
+              isSpeakerOn
+                ? 'border-white/15 bg-white/10 text-surface/85'
+                : 'border-rose-400/50 bg-rose-500/25 text-rose-200',
+            )}
+          >
+            {isSpeakerOn ? <Volume2 className="size-4.5" /> : <VolumeX className="size-4.5" />}
           </button>
 
           <button

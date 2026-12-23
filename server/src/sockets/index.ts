@@ -278,6 +278,7 @@ export function attachSockets(
       occupant: occ
         ? {
             userId: occ.userId,
+            socketId: occ.socketId,
             name: occ.name,
             avatar: occ.avatar,
             gender: occ.gender,
@@ -500,6 +501,67 @@ export function attachSockets(
         })
       }
     })
+
+    // Real-time Voice Activity Detection (Speaking indicator)
+    socket.on('seat:speaking', (payload: { roomCode?: string; isSpeaking?: boolean }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      const member = socket.data.member as LiveRoomMember | undefined
+      if (!roomCode || !member) return
+      roomNs.to(`room:${roomCode}`).emit('seat:speaking', {
+        roomCode,
+        userId: member.userId,
+        isSpeaking: Boolean(payload?.isSpeaking),
+      })
+    })
+
+    // Room-scoped WebRTC Audio Signaling (offer / answer / ICE candidate)
+    socket.on(
+      'rtc:offer',
+      (payload: { roomCode?: string; targetSocketId?: string; sdp?: unknown }) => {
+        const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+        const targetId = payload?.targetSocketId
+        if (!roomCode || !targetId || !payload?.sdp) return
+        const state = liveRooms.get(roomCode)
+        if (!state || !state.members.has(socket.id) || !state.members.has(targetId)) return
+        roomNs.to(targetId).emit('rtc:offer', {
+          roomCode,
+          fromSocketId: socket.id,
+          sdp: payload.sdp,
+        })
+      },
+    )
+
+    socket.on(
+      'rtc:answer',
+      (payload: { roomCode?: string; targetSocketId?: string; sdp?: unknown }) => {
+        const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+        const targetId = payload?.targetSocketId
+        if (!roomCode || !targetId || !payload?.sdp) return
+        const state = liveRooms.get(roomCode)
+        if (!state || !state.members.has(socket.id) || !state.members.has(targetId)) return
+        roomNs.to(targetId).emit('rtc:answer', {
+          roomCode,
+          fromSocketId: socket.id,
+          sdp: payload.sdp,
+        })
+      },
+    )
+
+    socket.on(
+      'rtc:ice',
+      (payload: { roomCode?: string; targetSocketId?: string; candidate?: unknown }) => {
+        const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+        const targetId = payload?.targetSocketId
+        if (!roomCode || !targetId || !payload?.candidate) return
+        const state = liveRooms.get(roomCode)
+        if (!state || !state.members.has(socket.id) || !state.members.has(targetId)) return
+        roomNs.to(targetId).emit('rtc:ice', {
+          roomCode,
+          fromSocketId: socket.id,
+          candidate: payload.candidate,
+        })
+      },
+    )
 
     socket.on('room:chat', (payload: { roomCode?: string; text?: string }) => {
       const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
