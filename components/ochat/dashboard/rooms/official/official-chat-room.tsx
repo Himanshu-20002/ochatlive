@@ -108,9 +108,6 @@ export function OfficialChatRoom() {
   const isCurrentUserHost = Boolean(user?.isHost)
 
   const [seats, setSeats] = useState<OfficialSeat[]>(createEmptyOfficialSeats)
-  const [seatedSocketIds, setSeatedSocketIds] = useState<string[]>([])
-  const [speakingUsers, setSpeakingUsers] = useState<Record<string, boolean>>({})
-  const [roomSocket, setRoomSocket] = useState<Socket | null>(null)
   const [viewers, setViewers] = useState<RoomViewer[]>([])
   const [liveCount, setLiveCount] = useState(1)
   const [isMicOn, setIsMicOn] = useState(false)
@@ -131,11 +128,6 @@ export function OfficialChatRoom() {
   const applyServerSeats = (serverSeats: ServerSeatSnapshot[]) => {
     const base = createEmptyOfficialSeats()
     const map = new Map(serverSeats.map((s) => [s.seatNumber, s.occupant]))
-    setSeatedSocketIds(
-      serverSeats
-        .map((s) => s.occupant?.socketId)
-        .filter((id): id is string => Boolean(id)),
-    )
     setSeats(
       base.map((seat) => {
         const occ = map.get(seat.seatNumber)
@@ -147,7 +139,7 @@ export function OfficialChatRoom() {
             name: occ.name,
             avatar: occ.avatar,
             isMuted: occ.isMuted,
-            isSpeaking: !occ.isMuted && Boolean(speakingUsers[occ.userId]),
+            isSpeaking: false,
             isCurrentUser: occ.userId === currentUserId,
           },
         }
@@ -170,7 +162,6 @@ export function OfficialChatRoom() {
       transports: ['websocket', 'polling'],
     })
     socketRef.current = socket
-    setRoomSocket(socket)
 
     socket.on('connect', () => {
       socket.emit('room:join', {
@@ -209,26 +200,6 @@ export function OfficialChatRoom() {
     socket.on('room:seats_updated', (payload: { seats: ServerSeatSnapshot[]; viewers?: RoomViewer[] }) => {
       applyServerSeats(payload.seats)
       if (payload.viewers) setViewers(payload.viewers)
-    })
-
-    socket.on('seat:speaking', (payload: { userId?: string; isSpeaking?: boolean }) => {
-      if (!payload?.userId) return
-      const uid = payload.userId
-      const speaking = Boolean(payload.isSpeaking)
-      setSpeakingUsers((prev) => ({ ...prev, [uid]: speaking }))
-      setSeats((prev) =>
-        prev.map((seat) =>
-          seat.occupant?.userId === uid
-            ? {
-                ...seat,
-                occupant: {
-                  ...seat.occupant,
-                  isSpeaking: !seat.occupant.isMuted && speaking,
-                },
-              }
-            : seat,
-        ),
-      )
     })
 
     socket.on('room:presence', (payload: { liveCount: number; viewers?: RoomViewer[] }) => {
@@ -277,13 +248,11 @@ export function OfficialChatRoom() {
   const mySeat = seats.find((s) => s.occupant?.isCurrentUser) ?? null
   const isUserSeated = Boolean(mySeat)
 
-  const { audioBlocked, unlockAudio } = useRoomVoice({
-    socket: roomSocket,
+  const { audioBlocked, activeSpeakerIds, unlockAudio } = useRoomVoice({
     roomCode: officialChatRoomMeta.roomId,
     isSeated: isUserSeated,
     isMicOn,
     isSpeakerOn: isAudioOn,
-    seatedSocketIds,
     onMicError: (msg) => {
       setIsMicOn(false)
       socketRef.current?.emit('seat:mute', {
@@ -293,6 +262,26 @@ export function OfficialChatRoom() {
       showToast(msg)
     },
   })
+
+  // Sync LiveKit server-side active speakers directly onto seat wave rings
+  useEffect(() => {
+    const activeSet = new Set(activeSpeakerIds)
+    setSeats((prev) =>
+      prev.map((seat) =>
+        seat.occupant
+          ? {
+              ...seat,
+              occupant: {
+                ...seat.occupant,
+                isSpeaking:
+                  !seat.occupant.isMuted &&
+                  Boolean(seat.occupant.userId && activeSet.has(seat.occupant.userId)),
+              },
+            }
+          : seat,
+      ),
+    )
+  }, [activeSpeakerIds])
 
   const showToast = (text: string) => {
     setToastText(text)

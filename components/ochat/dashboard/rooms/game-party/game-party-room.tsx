@@ -75,9 +75,6 @@ export function GamePartyRoom() {
   const currentUserSeatGender: SeatGender = user?.gender === 'GIRL' ? 'girl' : 'boy'
 
   const [partySeats, setPartySeats] = useState<PartySeat[]>(createEmptySeats)
-  const [seatedSocketIds, setSeatedSocketIds] = useState<string[]>([])
-  const [speakingUsers, setSpeakingUsers] = useState<Record<string, boolean>>({})
-  const [roomSocket, setRoomSocket] = useState<Socket | null>(null)
   const [viewers, setViewers] = useState<RoomViewer[]>([])
   const [liveCount, setLiveCount] = useState(1)
   const [isMicOn, setIsMicOn] = useState(false)
@@ -103,13 +100,11 @@ export function GamePartyRoom() {
     toastTimerRef.current = window.setTimeout(() => setToastText(null), 2200)
   }
 
-  const { audioBlocked, unlockAudio } = useRoomVoice({
-    socket: roomSocket,
+  const { audioBlocked, activeSpeakerIds, unlockAudio } = useRoomVoice({
     roomCode: gamePartyRoomMeta.roomId,
     isSeated: Boolean(mySeat),
     isMicOn,
     isSpeakerOn,
-    seatedSocketIds,
     onMicError: (msg) => {
       setIsMicOn(false)
       socketRef.current?.emit('seat:mute', {
@@ -120,12 +115,27 @@ export function GamePartyRoom() {
     },
   })
 
-  const applyServerSeats = (serverSeats: ServerSeatSnapshot[]) => {
-    setSeatedSocketIds(
-      serverSeats
-        .map((s) => s.occupant?.socketId)
-        .filter((id): id is string => Boolean(id)),
+  // Sync LiveKit server-side active speakers directly onto throne wave rings
+  useEffect(() => {
+    const activeSet = new Set(activeSpeakerIds)
+    setPartySeats((prev) =>
+      prev.map((seat) =>
+        seat.occupant
+          ? {
+              ...seat,
+              occupant: {
+                ...seat.occupant,
+                isSpeaking:
+                  !seat.occupant.isMuted &&
+                  Boolean(seat.occupant.userId && activeSet.has(seat.occupant.userId)),
+              },
+            }
+          : seat,
+      ),
     )
+  }, [activeSpeakerIds])
+
+  const applyServerSeats = (serverSeats: ServerSeatSnapshot[]) => {
     setPartySeats(
       serverSeats.map((s) => ({
         id: `seat-${s.seatNumber}`,
@@ -137,7 +147,7 @@ export function GamePartyRoom() {
               avatar: s.occupant.avatar,
               gender: s.occupant.gender,
               isMuted: s.occupant.isMuted,
-              isSpeaking: !s.occupant.isMuted && Boolean(speakingUsers[s.occupant.userId]),
+              isSpeaking: false,
               isCurrentUser: s.occupant.userId === currentUserId,
             }
           : undefined,
@@ -161,7 +171,6 @@ export function GamePartyRoom() {
       transports: ['websocket', 'polling'],
     })
     socketRef.current = socket
-    setRoomSocket(socket)
 
     const joinPayload = {
       roomCode: gamePartyRoomMeta.roomId,
@@ -195,26 +204,6 @@ export function GamePartyRoom() {
     socket.on('room:seats_updated', (payload: { seats: ServerSeatSnapshot[]; viewers?: RoomViewer[] }) => {
       applyServerSeats(payload.seats)
       if (payload.viewers) setViewers(payload.viewers)
-    })
-
-    socket.on('seat:speaking', (payload: { userId?: string; isSpeaking?: boolean }) => {
-      if (!payload?.userId) return
-      const uid = payload.userId
-      const speaking = Boolean(payload.isSpeaking)
-      setSpeakingUsers((prev) => ({ ...prev, [uid]: speaking }))
-      setPartySeats((prev) =>
-        prev.map((seat) =>
-          seat.occupant?.userId === uid
-            ? {
-                ...seat,
-                occupant: {
-                  ...seat.occupant,
-                  isSpeaking: !seat.occupant.isMuted && speaking,
-                },
-              }
-            : seat,
-        ),
-      )
     })
 
     socket.on('room:presence', (payload: { liveCount: number; viewers?: RoomViewer[] }) => {
