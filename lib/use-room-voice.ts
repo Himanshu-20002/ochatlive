@@ -18,6 +18,7 @@ function buildIceServers(): RTCIceServer[] {
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
   ]
   const turnUrl = (process.env.NEXT_PUBLIC_TURN_URL ?? '').trim()
   if (turnUrl) {
@@ -33,11 +34,11 @@ function buildIceServers(): RTCIceServer[] {
 const ICE_SERVERS = buildIceServers()
 
 /**
- * Rock-solid single-transceiver WebRTC Room Voice engine.
- * - Uses a single `sendrecv` audio transceiver per peer + `replaceTrack()` so toggling
- *   mic or taking a seat works instantaneously without SDP transceiver mismatches.
+ * Production WebRTC Room Voice engine.
+ * - Uses a single audio transceiver per peer with automatic renegotiation whenever
+ *   a user unmutes their mic (fixes Chrome/Safari `a=inactive` silence when sitting down muted).
+ * - Implements polite-peer rollback so simultaneous offers never collide.
  * - Attaches remote `<audio>` elements to `document.body` for reliable iOS/Android playback.
- * - Audience viewers connect without requesting mic permission and hear all seated speakers live.
  */
 export function useRoomVoice({
   socket,
@@ -78,7 +79,6 @@ export function useRoomVoice({
     onMicErrorRef.current = onMicError
   }, [isSeated, isMicOn, onMicError])
 
-  // Track socket connect/disconnect reactively so peer reconciliation always fires after connect
   useEffect(() => {
     if (!socket) {
       setSocketConnected(false)
@@ -151,7 +151,6 @@ export function useRoomVoice({
           }
           const rms = Math.sqrt(sumSq / data.length)
           const now = Date.now()
-          // Only trigger wave on real voice speech above ambient noise floor, with 350ms smooth release
           if (rms > 0.032) {
             lastVoiceAt = now
             emitSpeaking(true)
@@ -171,6 +170,7 @@ export function useRoomVoice({
     if (pc) {
       pc.onicecandidate = null
       pc.ontrack = null
+      pc.oniceconnectionstatechange = null
       pc.onconnectionstatechange = null
       try {
         pc.close()
@@ -197,21 +197,35 @@ export function useRoomVoice({
     return existing ?? null
   }, [])
 
-  const syncLocalTrackToPeer = useCallback(async (pc: RTCPeerConnection) => {
-    const localTrack = localStreamRef.current?.getAudioTracks()[0] ?? null
-    const transceiver = getAudioTransceiver(pc)
-    if (!transceiver) return false
+  const attachOrUpdateLocalTrack = useCallback(
+    async (pc: RTCPeerConnection): Promise<boolean> => {
+      const localTrack = localStreamRef.current?.getAudioTracks()[0] ?? null
+      let transceiver = getAudioTransceiver(pc)
 
-    try {
-      transceiver.direction = 'sendrecv'
-      if (transceiver.sender.track?.id !== localTrack?.id) {
-        await transceiver.sender.replaceTrack(localTrack)
+      if (!transceiver) {
+        transceiver = pc.addTransceiver(localTrack ?? 'audio', {
+          direction: localTrack ? 'sendrecv' : 'recvonly',
+          streams: localStreamRef.current ? [localStreamRef.current] : [],
+        })
+        return Boolean(localTrack)
       }
-      return true
-    } catch {
-      return false
-    }
-  }, [getAudioTransceiver])
+
+      const desiredDirection: RTCRtpTransceiverDirection = localTrack ? 'sendrecv' : 'recvonly'
+      const directionChanged = transceiver.direction !== desiredDirection
+      const trackChanged = transceiver.sender.track?.id !== localTrack?.id
+
+      try {
+        transceiver.direction = desiredDirection
+        if (trackChanged) {
+          await transceiver.sender.replaceTrack(localTrack)
+        }
+        return directionChanged || (Boolean(localTrack) && trackChanged)
+      } catch {
+        return false
+      }
+    },
+    [getAudioTransceiver],
+  )
 
   const getOrCreatePeer = useCallback(
     (peerSocketId: string): RTCPeerConnection => {
@@ -248,12 +262,29 @@ export function useRoomVoice({
         audio.srcObject = remoteStream
         audio
           .play()
-          .then(() => setAudioBlocked(false))
-          .catch(() => setAudioBlocked(true))
+          .then(() => {
+            setAudioBlocked(false)
+          })
+          .catch(() => {
+            setAudioBlocked(true)
+          })
+      }
+
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'disconnected') {
+          try {
+            pc.restartIce()
+          } catch {
+            // Ignore
+          }
+        } else if (pc.iceConnectionState === 'failed') {
+          console.warn('[voice] ICE failed with peer', peerSocketId, '— TURN relay may be required on strict mobile NATs')
+          closePeer(peerSocketId)
+        }
       }
 
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        if (pc.connectionState === 'closed') {
           closePeer(peerSocketId)
         }
       }
@@ -267,22 +298,13 @@ export function useRoomVoice({
     async (peerSocketId: string) => {
       if (!socket?.connected) return
       const pc = getOrCreatePeer(peerSocketId)
+      if (pc.signalingState !== 'stable') return
 
-      let transceiver = getAudioTransceiver(pc)
-      if (!transceiver) {
-        // Always negotiate a single bidirectional `sendrecv` audio transceiver
-        // so both sides can seamlessly attach/detach mic tracks via `replaceTrack()`!
-        const localTrack = localStreamRef.current?.getAudioTracks()[0] ?? null
-        transceiver = pc.addTransceiver(localTrack ?? 'audio', {
-          direction: 'sendrecv',
-          streams: localStreamRef.current ? [localStreamRef.current] : [],
-        })
-      } else {
-        await syncLocalTrackToPeer(pc)
-      }
+      await attachOrUpdateLocalTrack(pc)
 
       try {
         const offer = await pc.createOffer()
+        if (pc.signalingState !== 'stable') return
         await pc.setLocalDescription(offer)
         socket.emit('rtc:offer', {
           roomCode,
@@ -293,7 +315,7 @@ export function useRoomVoice({
         // Ignore transient signaling race
       }
     },
-    [getAudioTransceiver, getOrCreatePeer, roomCode, socket, syncLocalTrackToPeer],
+    [attachOrUpdateLocalTrack, getOrCreatePeer, roomCode, socket],
   )
 
   const stopLocalMic = useCallback(() => {
@@ -306,7 +328,6 @@ export function useRoomVoice({
       localStreamRef.current = null
     }
     setMicActive(false)
-    // Detach local mic from all peers via replaceTrack(null) while keeping remote audio playing
     for (const pc of peersRef.current.values()) {
       const transceiver = getAudioTransceiver(pc)
       if (transceiver) {
@@ -322,8 +343,11 @@ export function useRoomVoice({
       }
       setMicActive(true)
       startVad(localStreamRef.current)
-      for (const pc of peersRef.current.values()) {
-        await syncLocalTrackToPeer(pc)
+      for (const [peerId, pc] of peersRef.current.entries()) {
+        const needsRenegotiate = await attachOrUpdateLocalTrack(pc)
+        if (needsRenegotiate && pc.signalingState === 'stable') {
+          void sendOfferToPeer(peerId)
+        }
       }
       return localStreamRef.current
     }
@@ -347,16 +371,19 @@ export function useRoomVoice({
       setMicActive(true)
       startVad(stream)
 
-      // Attach newly acquired mic track to every connected peer instantly via replaceTrack()
-      for (const pc of peersRef.current.values()) {
-        await syncLocalTrackToPeer(pc)
+      // Attach mic track AND renegotiate every peer so `recvonly`/`inactive` upgrades to `sendrecv`!
+      for (const [peerId, pc] of peersRef.current.entries()) {
+        await attachOrUpdateLocalTrack(pc)
+        if (pc.signalingState === 'stable') {
+          void sendOfferToPeer(peerId)
+        }
       }
       return stream
     } catch {
       onMicErrorRef.current?.('Microphone permission denied. Allow mic access to speak.')
       return null
     }
-  }, [startVad, syncLocalTrackToPeer])
+  }, [attachOrUpdateLocalTrack, sendOfferToPeer, startVad])
 
   // Manage local mic lifecycle based on (isSeated, isMicOn)
   useEffect(() => {
@@ -375,7 +402,7 @@ export function useRoomVoice({
     }
   }, [emitSpeaking, ensureLocalMic, isMicOn, isSeated, stopLocalMic])
 
-  // Wire Socket.IO WebRTC signaling listeners
+  // Wire Socket.IO WebRTC signaling listeners (with polite-peer glare rollback)
   useEffect(() => {
     if (!socket) return
 
@@ -399,11 +426,17 @@ export function useRoomVoice({
     }) => {
       if (payload.roomCode !== roomCode || !payload.fromSocketId) return
       const pc = getOrCreatePeer(payload.fromSocketId)
+      const myId = socket.id ?? ''
+      const isPolite = myId > payload.fromSocketId
+
       try {
-        // Set remote description FIRST so the incoming `m=audio` transceiver exists,
-        // then attach our local mic track onto that exact transceiver before answering!
+        if (pc.signalingState !== 'stable') {
+          if (!isPolite) return
+          await pc.setLocalDescription({ type: 'rollback' })
+        }
+
         await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp))
-        await syncLocalTrackToPeer(pc)
+        await attachOrUpdateLocalTrack(pc)
         const answer = await pc.createAnswer()
         await pc.setLocalDescription(answer)
         socket.emit('rtc:answer', {
@@ -413,7 +446,7 @@ export function useRoomVoice({
         })
         await flushPendingIce(payload.fromSocketId, pc)
       } catch {
-        // Ignore signaling race
+        // Ignore transient glare
       }
     }
 
@@ -424,13 +457,10 @@ export function useRoomVoice({
     }) => {
       if (payload.roomCode !== roomCode || !payload.fromSocketId) return
       const pc = peersRef.current.get(payload.fromSocketId)
-      if (!pc) return
+      if (!pc || pc.signalingState !== 'have-local-offer') return
       try {
-        if (pc.signalingState !== 'stable') {
-          await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp))
-          await syncLocalTrackToPeer(pc)
-          await flushPendingIce(payload.fromSocketId, pc)
-        }
+        await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp))
+        await flushPendingIce(payload.fromSocketId, pc)
       } catch {
         // Ignore stale answer
       }
@@ -465,7 +495,7 @@ export function useRoomVoice({
       socket.off('rtc:answer', onAnswer)
       socket.off('rtc:ice', onIce)
     }
-  }, [getOrCreatePeer, roomCode, socket, syncLocalTrackToPeer])
+  }, [attachOrUpdateLocalTrack, getOrCreatePeer, roomCode, socket])
 
   // Reconcile peer connections whenever socket connects or seated speakers change
   const seatedKey = seatedSocketIds.slice().sort().join(',')
@@ -475,14 +505,12 @@ export function useRoomVoice({
 
     const targetPeers = new Set(seatedSocketIds.filter((id) => id && id !== myId))
 
-    // Close connections to speakers who stepped down or left
     for (const existingPeerId of Array.from(peersRef.current.keys())) {
       if (!targetPeers.has(existingPeerId)) {
         closePeer(existingPeerId)
       }
     }
 
-    // Open connections to new seated speakers using deterministic polite-peer tie-breaker
     for (const peerId of targetPeers) {
       if (peersRef.current.has(peerId)) continue
       const shouldInitiate = !isSeated || myId < peerId
@@ -502,7 +530,6 @@ export function useRoomVoice({
     }
   }, [])
 
-  // Auto-unlock mobile audio on the user's very next tap anywhere in the room if blocked
   useEffect(() => {
     if (!audioBlocked) return
     const handleGesture = () => unlockAudio()
@@ -510,7 +537,6 @@ export function useRoomVoice({
     return () => window.removeEventListener('pointerdown', handleGesture)
   }, [audioBlocked, unlockAudio])
 
-  // Full cleanup when leaving room / unmounting
   useEffect(() => {
     return () => {
       stopLocalMic()
