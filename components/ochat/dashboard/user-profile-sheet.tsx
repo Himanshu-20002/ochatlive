@@ -5,16 +5,20 @@ import {
   Check,
   Copy,
   Crown,
+  Gift,
   Heart,
+  Link2,
   Loader2,
   MessageCircle,
   Music2,
   Pause,
   Pencil,
   Play,
+  Shield,
   Sparkles,
   UserCheck,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -32,9 +36,13 @@ import { createPortal } from 'react-dom'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import { startConversation } from '@/lib/chat-client'
 import {
+  type ConnectionKind,
   fetchUserProfileCard,
   followUser,
   getCachedUserProfileCard,
+  PROFILE_GIFT_CATALOG,
+  sendConnectionRequest,
+  sendProfileGift,
   unfollowUser,
   type PublicUserProfileCard,
 } from '@/lib/users-client'
@@ -69,7 +77,7 @@ export function useUserProfileSheet(): UserProfileSheetContextValue {
 
 export function UserProfileSheetProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
-  const { updateFollowingCount } = useDashboardSession()
+  const { updateFollowingCount, updateWallet } = useDashboardSession()
 
   const [mounted, setMounted] = useState(false)
   const [activeUserId, setActiveUserId] = useState<string | null>(null)
@@ -77,9 +85,12 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
   const [profile, setProfile] = useState<PublicUserProfileCard | null>(null)
   const [loading, setLoading] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
+  const [successText, setSuccessText] = useState<string | null>(null)
 
   const [followBusy, setFollowBusy] = useState(false)
   const [chatBusy, setChatBusy] = useState(false)
+  const [actionPanel, setActionPanel] = useState<'none' | 'connect' | 'gift'>('none')
+  const [actionBusy, setActionBusy] = useState(false)
   const [copiedId, setCopiedId] = useState(false)
   const [isPlayingSong, setIsPlayingSong] = useState(false)
   const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, boolean>>({})
@@ -111,6 +122,8 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
       setActiveUserId(userId)
       setSeed(initialSeed ?? null)
       setErrorText(null)
+      setSuccessText(null)
+      setActionPanel('none')
       setCopiedId(false)
       setFailedPhotoIds({})
 
@@ -207,6 +220,40 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
       setErrorText(err instanceof Error ? err.message : 'Could not start chat')
     } finally {
       setChatBusy(false)
+    }
+  }
+
+  const handleSendConnection = async (kind: ConnectionKind) => {
+    if (!profile || profile.isSelf || actionBusy) return
+    setActionBusy(true)
+    setErrorText(null)
+    setSuccessText(null)
+    try {
+      await sendConnectionRequest(profile.id, kind)
+      const label = kind === 'LOVER' ? 'Lover' : kind === 'FRIEND' ? 'Bestie / Friend' : 'Bro / Sis'
+      setSuccessText(`${label} connection request sent to ${profile.name}!`)
+      setActionPanel('none')
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not send connection request')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const handleSendGift = async (giftId: string) => {
+    if (!profile || profile.isSelf || actionBusy) return
+    setActionBusy(true)
+    setErrorText(null)
+    setSuccessText(null)
+    try {
+      const res = await sendProfileGift(profile.id, giftId)
+      updateWallet(res.wallet)
+      setSuccessText(`Sent ${res.giftEmoji} ${res.giftName} to ${profile.name}!`)
+      setActionPanel('none')
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not send gift')
+    } finally {
+      setActionBusy(false)
     }
   }
 
@@ -479,8 +526,74 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
                   </p>
                 )}
 
+                {successText && (
+                  <p
+                    role="status"
+                    className="mt-3 rounded-[14px] bg-emerald-50 px-3 py-2 text-center text-xs font-semibold text-emerald-700"
+                  >
+                    {successText}
+                  </p>
+                )}
+
+                {/* Inline Connect or Gift Picker when expanded */}
+                {!profile?.isSelf && actionPanel === 'connect' && (
+                  <div className="mt-3 rounded-[18px] border border-lavender/20 bg-white p-2.5 shadow-xs">
+                    <p className="mb-2 text-center text-[11px] font-bold text-ink-soft">
+                      Send Connection Request to {displayName}
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { kind: 'LOVER', label: 'Lover', icon: Heart, cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+                          { kind: 'FRIEND', label: 'Friend', icon: Users, cls: 'bg-purple-50 text-plum-text border-purple-200' },
+                          { kind: 'BRO_SIS', label: 'Bro / Sis', icon: Shield, cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+                        ] as const
+                      ).map((opt) => {
+                        const Icon = opt.icon
+                        return (
+                          <button
+                            key={opt.kind}
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() => void handleSendConnection(opt.kind)}
+                            className={cn(
+                              'flex flex-col items-center gap-1 rounded-[14px] border py-2 text-[11px] font-extrabold transition active:scale-95 disabled:opacity-50',
+                              opt.cls,
+                            )}
+                          >
+                            <Icon className="size-4" aria-hidden="true" />
+                            <span>{opt.label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {!profile?.isSelf && actionPanel === 'gift' && (
+                  <div className="mt-3 rounded-[18px] border border-amber-200/80 bg-amber-50/40 p-2.5 shadow-xs">
+                    <p className="mb-2 text-center text-[11px] font-bold text-amber-900">
+                      Send a Real Gift to {displayName}
+                    </p>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {PROFILE_GIFT_CATALOG.map((gift) => (
+                        <button
+                          key={gift.id}
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() => void handleSendGift(gift.id)}
+                          className="flex flex-col items-center gap-0.5 rounded-[12px] border border-amber-200/70 bg-white py-1.5 text-center transition hover:border-amber-400 active:scale-95 disabled:opacity-50"
+                        >
+                          <span className="text-lg leading-none">{gift.emoji}</span>
+                          <span className="text-[9.5px] font-extrabold text-amber-800">{gift.coins}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Bottom Action Bar */}
-                <div className="mt-5 flex items-center gap-2.5">
+                <div className="mt-4 flex items-center gap-2">
                   {profile?.isSelf ? (
                     <button
                       type="button"
@@ -500,7 +613,7 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
                         disabled={!profile || followBusy}
                         onClick={() => void handleToggleFollow()}
                         className={cn(
-                          'flex flex-1 items-center justify-center gap-1.5 rounded-full px-5 py-3 text-sm font-bold transition active:scale-[0.98] disabled:opacity-60',
+                          'flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-3 text-xs font-bold transition active:scale-[0.98] disabled:opacity-60',
                           profile?.isFollowing
                             ? 'bg-lavender/14 text-plum-text ring-1 ring-lavender/30 hover:bg-lavender/22'
                             : 'bg-gradient-to-r from-rose-500 via-fuchsia-500 to-violet-500 text-white shadow-[0_8px_22px_rgba(236,72,153,0.32)] hover:brightness-105',
@@ -526,7 +639,7 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
                         type="button"
                         disabled={!profile || chatBusy}
                         onClick={() => void handleStartMessage()}
-                        className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-ink/90 active:scale-[0.98] disabled:opacity-60"
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-ink/90 active:scale-[0.98] disabled:opacity-60"
                       >
                         {chatBusy ? (
                           <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -534,6 +647,42 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
                           <MessageCircle className="size-4" aria-hidden="true" />
                         )}
                         <span>Message</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!profile}
+                        onClick={() =>
+                          setActionPanel((prev) => (prev === 'connect' ? 'none' : 'connect'))
+                        }
+                        aria-label="Send connection request"
+                        title="Connect (Lover / Friend / Bro-Sis)"
+                        className={cn(
+                          'grid size-11 shrink-0 place-items-center rounded-full border transition active:scale-95 disabled:opacity-50',
+                          actionPanel === 'connect'
+                            ? 'border-fuchsia-400 bg-fuchsia-100 text-fuchsia-700'
+                            : 'border-line bg-white text-plum-text hover:bg-canvas',
+                        )}
+                      >
+                        <Link2 className="size-4" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!profile}
+                        onClick={() =>
+                          setActionPanel((prev) => (prev === 'gift' ? 'none' : 'gift'))
+                        }
+                        aria-label="Send gift"
+                        title="Send Gift"
+                        className={cn(
+                          'grid size-11 shrink-0 place-items-center rounded-full border transition active:scale-95 disabled:opacity-50',
+                          actionPanel === 'gift'
+                            ? 'border-amber-400 bg-amber-100 text-amber-800'
+                            : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100',
+                        )}
+                      >
+                        <Gift className="size-4" aria-hidden="true" />
                       </button>
                     </>
                   )}

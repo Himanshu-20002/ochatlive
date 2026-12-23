@@ -26,21 +26,25 @@ import {
 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useState } from 'react'
 
 import { profileInterests } from '@/Data/dashboard-data'
 import { OCHAT_INTEREST_OPTIONS, PRESET_AVATARS } from '@/Data/onboarding-data'
 import {
   profileBadges,
-  profileConnections,
   profileIdentity,
   profileQuickActions,
-  profileReceivedGifts,
   profileSocialStats,
   profileWallet,
   type ProfileQuickAction,
   type ProfileWalletItem,
 } from '@/Data/profile-dummy-data'
+import { getDmSocket } from '@/lib/chat-client'
+import {
+  fetchUserSocialShowcase,
+  respondToConnectionRequest,
+  type UserSocialShowcase,
+} from '@/lib/users-client'
 import { cn } from '@/lib/utils'
 import { ConnectionsGuideDrawer } from './connections-guide-drawer'
 import { useDashboardSession } from './dashboard-session-provider'
@@ -48,6 +52,7 @@ import { HelpCentreDrawer } from './help-centre-drawer'
 import { ProfileMomentsCard } from './profile-moments-card'
 import { ProfileMusicPlayer } from './profile-music-player'
 import { ProfileZoneBadge } from './profile-zone-badge'
+import { useUserProfileSheet } from './user-profile-sheet'
 
 type SettingsItem = {
   label: string
@@ -89,8 +94,48 @@ export function DashboardProfile() {
   const { user, wallet, isGuest, saveProfile, updatePhotos, updateProfileMusic, logout } = useDashboardSession()
   const [copiedId, setCopiedId] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
+  const { openUserProfile } = useUserProfileSheet()
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isConnectionsOpen, setIsConnectionsOpen] = useState(false)
+  const [social, setSocial] = useState<UserSocialShowcase>({
+    connections: [],
+    maxConnections: 4,
+    pendingRequests: [],
+    gifts: [],
+    totalGiftsReceived: 0,
+  })
+  const [respondingId, setRespondingId] = useState<string | null>(null)
+  const [socialError, setSocialError] = useState<string | null>(null)
+
+  const loadSocial = useCallback(() => {
+    if (!user?.id) return
+    fetchUserSocialShowcase(user.id)
+      .then((res) => setSocial(res))
+      .catch(() => {})
+  }, [user?.id])
+
+  useEffect(() => {
+    loadSocial()
+    const socket = getDmSocket()
+    const onSocialUpdated = () => loadSocial()
+    socket?.on('profile:social_updated', onSocialUpdated)
+    return () => {
+      socket?.off('profile:social_updated', onSocialUpdated)
+    }
+  }, [loadSocial])
+
+  const handleRespondRequest = async (id: string, action: 'accept' | 'decline') => {
+    setRespondingId(id)
+    setSocialError(null)
+    try {
+      await respondToConnectionRequest(id, action)
+      loadSocial()
+    } catch (err) {
+      setSocialError(err instanceof Error ? err.message : 'Could not update request')
+    } finally {
+      setRespondingId(null)
+    }
+  }
   const [editName, setEditName] = useState('')
   const [editBio, setEditBio] = useState('')
   const [editAvatarUrl, setEditAvatarUrl] = useState('')
@@ -389,7 +434,7 @@ export function DashboardProfile() {
         ))}
       </section>
 
-      {/* Connections (3/9) Collectible Cards */}
+      {/* Connections (0/4) — 100% Real Data Only */}
       <section
         aria-labelledby="connections-heading"
         className="mx-3.5 mt-3 rounded-[22px] border border-line bg-surface p-4 shadow-card"
@@ -400,7 +445,7 @@ export function DashboardProfile() {
               Connections
             </h2>
             <span className="text-xs font-semibold text-ink-soft">
-              ({isNewUser ? 0 : Math.min(4, profileConnections.length)}/4)
+              ({social.connections.length}/{social.maxConnections})
             </span>
             <button
               type="button"
@@ -421,62 +466,135 @@ export function DashboardProfile() {
           </button>
         </div>
 
-        {isNewUser ? (
-          <div className="mt-3 rounded-2xl border border-dashed border-line bg-canvas px-4 py-5 text-center text-xs text-ink-soft">
-            No connections yet — meet people in live rooms to add your first Friend, Bro/Sis, or Lover!
-          </div>
-        ) : (
-          <ul className="mt-3 grid grid-cols-3 gap-2.5">
-          {profileConnections.map((conn) => (
-            <li key={conn.id}>
-              <Link
-                href="/dashboard/chat"
-                className={cn(
-                  'group relative flex flex-col justify-between overflow-hidden rounded-[18px] border bg-linear-to-b p-2 shadow-xs transition-transform active:scale-95',
-                  conn.cardBg,
-                )}
-              >
-                {/* Top-left heart level badge */}
-                <span
-                  className={cn(
-                    'inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-black text-surface shadow-xs',
-                    conn.levelBg,
-                  )}
+        {socialError && (
+          <p role="alert" className="mt-2 rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700">
+            {socialError}
+          </p>
+        )}
+
+        {/* Incoming Pending Connection Requests */}
+        {social.pendingRequests.length > 0 && (
+          <div className="mt-3 space-y-2">
+            {social.pendingRequests.map((req) => {
+              const roleLabel =
+                req.kind === 'LOVER' ? 'Lover' : req.kind === 'FRIEND' ? 'Bestie / Friend' : 'Bro / Sis'
+              return (
+                <div
+                  key={req.id}
+                  className="flex items-center gap-2.5 rounded-[16px] border border-fuchsia-200/80 bg-fuchsia-50/55 px-3 py-2"
                 >
-                  <Heart className="size-2.5 fill-surface text-surface" aria-hidden="true" />
-                  {conn.level}
-                </span>
-
-                {/* Center collectible emblem */}
-                <div className="my-2.5 flex justify-center">
-                  <span
-                    aria-hidden="true"
-                    className="grid size-11 place-items-center rounded-full bg-surface/65 text-2xl shadow-inner backdrop-blur-xs transition-transform duration-300 group-hover:scale-110"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openUserProfile(req.sender.id, {
+                        name: req.sender.name,
+                        avatarUrl: req.sender.avatarUrl,
+                        zone: req.sender.zone,
+                      })
+                    }
+                    className="size-8 shrink-0 overflow-hidden rounded-full ring-2 ring-white"
                   >
-                    {conn.emblem}
-                  </span>
-                </div>
-
-                {/* Bottom avatar + name + golden role pill */}
-                <div className="flex items-center gap-1.5">
-                  <span className="relative size-7 shrink-0 overflow-hidden rounded-full ring-2 ring-surface shadow-xs">
-                    <Image src={conn.avatar} alt={conn.name} fill sizes="28px" className="object-cover" />
-                  </span>
+                    <img
+                      src={req.sender.avatarUrl}
+                      alt={req.sender.name}
+                      referrerPolicy="no-referrer"
+                      className="size-full object-cover"
+                    />
+                  </button>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[10px] font-extrabold text-ink">{conn.name}</p>
-                    <span className="mt-0.5 inline-block rounded-full bg-amber-400/90 px-1.5 py-0.2 text-[8px] font-black text-ink">
-                      {conn.role}
-                    </span>
+                    <p className="truncate text-xs font-bold text-ink">{req.sender.name}</p>
+                    <p className="truncate text-[10.5px] text-ink-soft">
+                      Requested <strong className="text-plum-text">{roleLabel}</strong> bond
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={respondingId === req.id}
+                      onClick={() => void handleRespondRequest(req.id, 'accept')}
+                      className="rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 px-2.5 py-1 text-[10.5px] font-bold text-white shadow-xs transition active:scale-95 disabled:opacity-50"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      disabled={respondingId === req.id}
+                      onClick={() => void handleRespondRequest(req.id, 'decline')}
+                      className="rounded-full border border-line bg-white px-2 py-1 text-[10.5px] font-bold text-ink-soft transition hover:text-ink disabled:opacity-50"
+                    >
+                      Decline
+                    </button>
                   </div>
                 </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+              )
+            })}
+          </div>
+        )}
+
+        {social.connections.length === 0 ? (
+          <div className="mt-3 rounded-2xl border border-dashed border-line bg-canvas px-4 py-5 text-center text-xs text-ink-soft">
+            No connections yet — open any profile card to send your first Friend, Bro/Sis, or Lover request!
+          </div>
+        ) : (
+          <ul className="mt-3 grid grid-cols-2 gap-2.5">
+            {social.connections.map((conn) => {
+              const isLover = conn.kind === 'LOVER'
+              const isBroSis = conn.kind === 'BRO_SIS'
+              const roleLabel = isLover ? 'Lover' : isBroSis ? 'Bro / Sis' : 'Friend'
+              const cardBg = isLover
+                ? 'border-rose-200/80 from-rose-50/90 to-pink-50/60'
+                : isBroSis
+                  ? 'border-amber-200/80 from-amber-50/90 to-orange-50/60'
+                  : 'border-purple-200/80 from-purple-50/90 to-fuchsia-50/50'
+              const attribution =
+                conn.sender.id === user?.id
+                  ? `You → ${conn.receiver.name}`
+                  : `From ${conn.sender.name}`
+
+              return (
+                <li key={conn.id}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openUserProfile(conn.peer.id, {
+                        name: conn.peer.name,
+                        avatarUrl: conn.peer.avatarUrl,
+                        zone: conn.peer.zone,
+                      })
+                    }
+                    className={cn(
+                      'flex w-full items-center gap-2.5 rounded-[18px] border bg-gradient-to-br p-2.5 text-left shadow-xs transition-transform active:scale-95',
+                      cardBg,
+                    )}
+                  >
+                    <span className="size-10 shrink-0 overflow-hidden rounded-full ring-2 ring-white shadow-xs">
+                      <img
+                        src={conn.peer.avatarUrl}
+                        alt={conn.peer.name}
+                        referrerPolicy="no-referrer"
+                        className="size-full object-cover"
+                      />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1">
+                        <p className="truncate text-xs font-extrabold text-ink">{conn.peer.name}</p>
+                      </div>
+                      <span className="mt-0.5 inline-block rounded-full bg-white/85 px-2 py-0.5 text-[9.5px] font-extrabold text-plum-text">
+                        {roleLabel}
+                      </span>
+                      <p className="mt-0.5 truncate text-[9.5px] font-medium text-ink-soft">
+                        {attribution}
+                      </p>
+                    </div>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
         )}
       </section>
 
-      {/* Gift Showcase */}
+      {/* Gift Showcase — 100% Real Received Gifts Only (with sender attribution) */}
       <section
         aria-labelledby="gift-wall-heading"
         className="mx-3.5 mt-3 rounded-[22px] border border-line bg-surface p-4 shadow-card"
@@ -486,31 +604,45 @@ export function DashboardProfile() {
             Gift Showcase
           </h2>
           <span className="text-[11px] font-semibold text-plum-text">
-            {isNewUser ? '0 received' : '88 received'}
+            {social.totalGiftsReceived} received
           </span>
         </div>
 
-        {isNewUser ? (
+        {social.gifts.length === 0 ? (
           <div className="mt-3 rounded-2xl border border-dashed border-line bg-canvas px-4 py-5 text-center text-xs text-ink-soft">
-            No gifts received yet — join a live room or stage to collect gifts!
+            No gifts received yet — gifts sent to you in Chats or on your Profile will appear here!
           </div>
         ) : (
-          <ul className="mt-3 grid grid-cols-4 gap-2">
-          {profileReceivedGifts.map((gift) => (
-            <li
-              key={gift.id}
-              className="flex flex-col items-center gap-1 rounded-2xl bg-canvas px-1.5 py-2.5 text-center"
-            >
-              <span aria-hidden="true" className="text-xl">
-                {gift.emoji}
-              </span>
-              <span className="truncate text-[10px] font-bold text-ink">{gift.name}</span>
-              <span className="rounded-full bg-lavender-light/45 px-2 py-0.2 text-[9px] font-extrabold text-plum-text">
-                ×{gift.count}
-              </span>
-            </li>
-          ))}
-        </ul>
+          <ul className="mt-3 grid grid-cols-3 gap-2">
+            {social.gifts.map((gift) => (
+              <li key={gift.id}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openUserProfile(gift.sender.id, {
+                      name: gift.sender.name,
+                      avatarUrl: gift.sender.avatarUrl,
+                      zone: gift.sender.zone,
+                    })
+                  }
+                  className="flex w-full flex-col items-center gap-1 rounded-2xl border border-line/70 bg-canvas px-2 py-2.5 text-center transition hover:border-lavender/50 active:scale-95"
+                >
+                  <span aria-hidden="true" className="text-2xl leading-none">
+                    {gift.giftEmoji}
+                  </span>
+                  <span className="max-w-full truncate text-[10.5px] font-extrabold text-ink">
+                    {gift.giftName}
+                  </span>
+                  <span className="max-w-full truncate text-[9.5px] font-semibold text-plum-text">
+                    From {gift.sender.name}
+                  </span>
+                  <span className="rounded-full bg-amber-100/80 px-1.5 py-0.2 text-[8.5px] font-extrabold text-amber-800">
+                    {gift.coins} 🪙
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
@@ -748,7 +880,7 @@ export function DashboardProfile() {
       <ConnectionsGuideDrawer
         open={isConnectionsOpen}
         onClose={() => setIsConnectionsOpen(false)}
-        currentCount={isNewUser ? 0 : profileConnections.length}
+        currentCount={social.connections.length}
       />
     </div>
   )

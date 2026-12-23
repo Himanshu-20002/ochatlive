@@ -526,6 +526,16 @@ export async function chatRoutes(app: FastifyInstance) {
                   referenceId: id,
                 },
               }),
+              prisma.giftRecord.create({
+                data: {
+                  senderId: userId,
+                  receiverId: peerId,
+                  giftName: giftName ?? 'Gift',
+                  giftEmoji: giftEmoji ?? '🎁',
+                  coins: cost,
+                  source: 'CHAT',
+                },
+              }),
             ]
           : []),
       ])

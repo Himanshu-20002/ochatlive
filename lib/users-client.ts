@@ -1,4 +1,57 @@
-import { API_BASE_URL, getStoredAuthToken, type OChatProfileMusic } from './auth-client'
+import { API_BASE_URL, getStoredAuthToken, type OChatProfileMusic, type OChatWallet } from './auth-client'
+
+export type ConnectionKind = 'LOVER' | 'FRIEND' | 'BRO_SIS'
+
+export type SocialPersonSummary = {
+  id: string
+  name: string
+  avatarUrl: string
+  zone: string
+}
+
+export type UserConnectionItem = {
+  id: string
+  kind: ConnectionKind
+  sender: SocialPersonSummary
+  receiver: SocialPersonSummary
+  peer: SocialPersonSummary
+  createdAt: string
+}
+
+export type PendingConnectionRequest = {
+  id: string
+  kind: ConnectionKind
+  sender: SocialPersonSummary
+  receiver: SocialPersonSummary
+  createdAt: string
+}
+
+export type ReceivedGiftItem = {
+  id: string
+  giftName: string
+  giftEmoji: string
+  coins: number
+  source: string
+  sender: SocialPersonSummary
+  receiver: SocialPersonSummary
+  createdAt: string
+}
+
+export type UserSocialShowcase = {
+  connections: UserConnectionItem[]
+  maxConnections: number
+  pendingRequests: PendingConnectionRequest[]
+  gifts: ReceivedGiftItem[]
+  totalGiftsReceived: number
+}
+
+export const PROFILE_GIFT_CATALOG = [
+  { id: 'rose', name: 'Rose', emoji: '🌹', coins: 10 },
+  { id: 'heart', name: 'Love Heart', emoji: '💖', coins: 20 },
+  { id: 'bouquet', name: 'Bouquet', emoji: '💐', coins: 50 },
+  { id: 'crown', name: 'Royal Crown', emoji: '👑', coins: 100 },
+  { id: 'ring', name: 'Diamond Ring', emoji: '💍', coins: 250 },
+] as const
 
 export type PublicUserProfileCard = {
   id: string
@@ -140,4 +193,125 @@ export async function unfollowUser(userId: string): Promise<FollowToggleResponse
   }
 
   return data as FollowToggleResponse
+}
+
+export async function fetchUserSocialShowcase(userId: string): Promise<UserSocialShowcase> {
+  const token = getStoredAuthToken()
+  if (!token) {
+    return {
+      connections: [],
+      maxConnections: 4,
+      pendingRequests: [],
+      gifts: [],
+      totalGiftsReceived: 0,
+    }
+  }
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/users/${encodeURIComponent(userId)}/social`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.error ?? 'Could not load connections & gifts')
+  }
+  return {
+    connections: (data.connections ?? []) as UserConnectionItem[],
+    maxConnections: Number(data.maxConnections ?? 4),
+    pendingRequests: (data.pendingRequests ?? []) as PendingConnectionRequest[],
+    gifts: (data.gifts ?? []) as ReceivedGiftItem[],
+    totalGiftsReceived: Number(data.totalGiftsReceived ?? 0),
+  }
+}
+
+export async function sendConnectionRequest(
+  userId: string,
+  kind: ConnectionKind,
+): Promise<{ ok: boolean; requestId: string; kind: ConnectionKind }> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to send a connection request')
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/users/${encodeURIComponent(userId)}/connection-request`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ kind }),
+    },
+  )
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.error ?? 'Could not send connection request')
+  }
+  return data
+}
+
+export async function respondToConnectionRequest(
+  connectionId: string,
+  action: 'accept' | 'decline',
+): Promise<{ ok: boolean; accepted: boolean }> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to respond')
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/connections/${encodeURIComponent(connectionId)}/respond`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ action }),
+    },
+  )
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.error ?? 'Could not respond to connection request')
+  }
+  return data
+}
+
+export async function removeConnection(connectionId: string): Promise<void> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to manage connections')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/connections/${encodeURIComponent(connectionId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.error ?? 'Could not remove connection')
+  }
+}
+
+export async function sendProfileGift(
+  userId: string,
+  giftId: string,
+): Promise<{
+  ok: boolean
+  giftId: string
+  giftName: string
+  giftEmoji: string
+  coins: number
+  wallet: OChatWallet
+}> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to send gifts')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/users/${encodeURIComponent(userId)}/gift`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ giftId }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.error ?? 'Could not send gift')
+  }
+  return data
 }

@@ -118,11 +118,13 @@ model RelationshipTag {
   senderId   String           @db.ObjectId
   receiverId String           @db.ObjectId
   kind       RelationshipKind
-  coinCost   Int
+  coinCost   Int              @default(0)
   accepted   Boolean          @default(false)
   createdAt  DateTime         @default(now())
 
   @@unique([senderId, receiverId])
+  @@index([receiverId, accepted])
+  @@index([senderId, accepted])
 }
 
 model Room {
@@ -291,4 +293,18 @@ model UserFollow {
   @@unique([followerId, followingId])
   @@index([followerId])
   @@index([followingId])
+}
+
+model GiftRecord {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  senderId   String   @db.ObjectId
+  receiverId String   @db.ObjectId
+  giftName   String
+  giftEmoji  String
+  coins      Int
+  source     String   @default("PROFILE") // PROFILE | CHAT | ROOM
+  createdAt  DateTime @default(now())
+
+  @@index([receiverId, createdAt])
+  @@index([senderId, createdAt])
 }

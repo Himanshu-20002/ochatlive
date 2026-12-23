@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
 
 import { sanitizePublicMediaUrl } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
@@ -7,6 +8,55 @@ import { emitToUser, isUserOnline } from '../../sockets/index.js'
 const OBJECT_ID_RE = /^[a-f0-9]{24}$/i
 const VISIT_THROTTLE_MS = 10 * 60 * 1000 // 10 min per (viewer, target) to prevent tap spam
 const visitThrottleMap = new Map<string, number>()
+
+const CONNECTION_SLOT_LIMITS = {
+  LOVER: 1,
+  FRIEND: 2,
+  BRO_SIS: 1,
+} as const
+const MAX_TOTAL_CONNECTIONS = 4
+
+const PROFILE_GIFT_CATALOG = [
+  { id: 'rose', name: 'Rose', emoji: '🌹', coins: 10 },
+  { id: 'heart', name: 'Love Heart', emoji: '💖', coins: 20 },
+  { id: 'bouquet', name: 'Bouquet', emoji: '💐', coins: 50 },
+  { id: 'crown', name: 'Royal Crown', emoji: '👑', coins: 100 },
+  { id: 'ring', name: 'Diamond Ring', emoji: '💍', coins: 250 },
+] as const
+
+const connectionRequestSchema = z.object({
+  kind: z.enum(['LOVER', 'FRIEND', 'BRO_SIS']),
+})
+
+const connectionRespondSchema = z.object({
+  action: z.enum(['accept', 'decline']),
+})
+
+const profileGiftSchema = z.object({
+  giftId: z.string().trim().min(1).max(32),
+})
+
+async function checkConnectionSlotAvailable(
+  userId: string,
+  kind: 'LOVER' | 'FRIEND' | 'BRO_SIS',
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const accepted = await prisma.relationshipTag.findMany({
+    where: {
+      accepted: true,
+      OR: [{ senderId: userId }, { receiverId: userId }],
+    },
+    select: { kind: true },
+  })
+  if (accepted.length >= MAX_TOTAL_CONNECTIONS) {
+    return { ok: false, reason: `Maximum ${MAX_TOTAL_CONNECTIONS} connections reached.` }
+  }
+  const kindCount = accepted.filter((item) => item.kind === kind).length
+  if (kindCount >= CONNECTION_SLOT_LIMITS[kind]) {
+    const label = kind === 'LOVER' ? 'Lover' : kind === 'FRIEND' ? 'Bestie / Friend' : 'Bro / Sis'
+    return { ok: false, reason: `${label} slot limit (${CONNECTION_SLOT_LIMITS[kind]}) reached.` }
+  }
+  return { ok: true }
+}
 
 function shouldRecordVisit(viewerId: string, targetId: string): boolean {
   if (viewerId === targetId) return false
@@ -303,6 +353,395 @@ export async function usersRoutes(app: FastifyInstance) {
       followsMe: Boolean(reverseFollow),
       followersCount,
       myFollowingCount,
+    })
+  })
+
+  // Real Connections (0/4) + Real Gift Showcase (who sent to whom) — zero fake data
+  app.get<{ Params: { userId: string } }>('/api/v1/users/:userId/social', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const viewerId = decoded.sub
+    const targetId = request.params.userId?.trim()
+    if (!targetId || !OBJECT_ID_RE.test(targetId)) {
+      return reply.code(400).send({ error: 'Invalid user ID' })
+    }
+
+    const isSelf = viewerId === targetId
+
+    const [acceptedTags, pendingTags, receivedGifts, totalGiftsReceived] = await Promise.all([
+      prisma.relationshipTag.findMany({
+        where: {
+          accepted: true,
+          OR: [{ senderId: targetId }, { receiverId: targetId }],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: MAX_TOTAL_CONNECTIONS,
+      }),
+      isSelf
+        ? prisma.relationshipTag.findMany({
+            where: { receiverId: targetId, accepted: false },
+            orderBy: { createdAt: 'desc' },
+            take: 20,
+          })
+        : Promise.resolve([]),
+      prisma.giftRecord.findMany({
+        where: { receiverId: targetId },
+        orderBy: { createdAt: 'desc' },
+        take: 24,
+      }),
+      prisma.giftRecord.count({ where: { receiverId: targetId } }),
+    ])
+
+    // Collect all referenced user IDs in one batch query (no N+1)
+    const userIds = new Set<string>([targetId])
+    for (const t of acceptedTags) {
+      userIds.add(t.senderId)
+      userIds.add(t.receiverId)
+    }
+    for (const p of pendingTags) {
+      userIds.add(p.senderId)
+    }
+    for (const g of receivedGifts) {
+      userIds.add(g.senderId)
+      userIds.add(g.receiverId)
+    }
+
+    const users = await prisma.user.findMany({
+      where: { id: { in: Array.from(userIds) } },
+      select: { id: true, name: true, avatarUrl: true, zone: true },
+    })
+    const userMap = new Map(
+      users.map((u) => [
+        u.id,
+        {
+          id: u.id,
+          name: u.name,
+          avatarUrl: sanitizePublicMediaUrl(u.avatarUrl) || '/images/avatars/boy-1.webp',
+          zone: u.zone?.trim() || 'Love Zone',
+        },
+      ]),
+    )
+
+    const fallbackPerson = (id: string) =>
+      userMap.get(id) ?? {
+        id,
+        name: 'OchatLive Member',
+        avatarUrl: '/images/avatars/boy-1.webp',
+        zone: 'Love Zone',
+      }
+
+    const connections = acceptedTags.map((tag) => {
+      const sender = fallbackPerson(tag.senderId)
+      const receiver = fallbackPerson(tag.receiverId)
+      const peer = tag.senderId === targetId ? receiver : sender
+      return {
+        id: tag.id,
+        kind: tag.kind,
+        sender,
+        receiver,
+        peer,
+        createdAt: tag.createdAt.toISOString(),
+      }
+    })
+
+    const pendingRequests = pendingTags.map((tag) => ({
+      id: tag.id,
+      kind: tag.kind,
+      sender: fallbackPerson(tag.senderId),
+      receiver: fallbackPerson(tag.receiverId),
+      createdAt: tag.createdAt.toISOString(),
+    }))
+
+    const gifts = receivedGifts.map((gift) => ({
+      id: gift.id,
+      giftName: gift.giftName,
+      giftEmoji: gift.giftEmoji,
+      coins: gift.coins,
+      source: gift.source,
+      sender: fallbackPerson(gift.senderId),
+      receiver: fallbackPerson(gift.receiverId),
+      createdAt: gift.createdAt.toISOString(),
+    }))
+
+    return reply.send({
+      connections,
+      maxConnections: MAX_TOTAL_CONNECTIONS,
+      pendingRequests,
+      gifts,
+      totalGiftsReceived,
+    })
+  })
+
+  // Send a Connection Request (LOVER / FRIEND / BRO_SIS)
+  app.post<{ Params: { userId: string } }>(
+    '/api/v1/users/:userId/connection-request',
+    async (request, reply) => {
+      let decoded: { sub: string }
+      try {
+        decoded = await request.jwtVerify<{ sub: string }>()
+      } catch {
+        return reply.code(401).send({ error: 'Unauthorized' })
+      }
+
+      const senderId = decoded.sub
+      const receiverId = request.params.userId?.trim()
+      if (!receiverId || !OBJECT_ID_RE.test(receiverId)) {
+        return reply.code(400).send({ error: 'Invalid user ID' })
+      }
+      if (senderId === receiverId) {
+        return reply.code(400).send({ error: 'You cannot send a connection request to yourself.' })
+      }
+
+      const parsed = connectionRequestSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'Invalid connection type.' })
+      }
+      const { kind } = parsed.data
+
+      const receiver = await prisma.user.findUnique({
+        where: { id: receiverId },
+        select: { id: true, isBanned: true },
+      })
+      if (!receiver || receiver.isBanned) {
+        return reply.code(404).send({ error: 'User not found.' })
+      }
+
+      // Check if any connection or request already exists between these two users
+      const existing = await prisma.relationshipTag.findFirst({
+        where: {
+          OR: [
+            { senderId, receiverId },
+            { senderId: receiverId, receiverId: senderId },
+          ],
+        },
+      })
+      if (existing) {
+        if (existing.accepted) {
+          return reply.code(409).send({ error: 'You are already connected with this user.' })
+        }
+        return reply.code(409).send({ error: 'A connection request is already pending between you two.' })
+      }
+
+      const [senderSlot, receiverSlot] = await Promise.all([
+        checkConnectionSlotAvailable(senderId, kind),
+        checkConnectionSlotAvailable(receiverId, kind),
+      ])
+      if (!senderSlot.ok) return reply.code(400).send({ error: senderSlot.reason })
+      if (!receiverSlot.ok) {
+        return reply.code(400).send({ error: 'This user has no available slots for that connection type.' })
+      }
+
+      const created = await prisma.relationshipTag.create({
+        data: {
+          senderId,
+          receiverId,
+          kind,
+          coinCost: 0,
+          accepted: false,
+        },
+      })
+
+      emitToUser(receiverId, 'profile:social_updated', { kind: 'connection_request' })
+
+      return reply.code(201).send({
+        ok: true,
+        requestId: created.id,
+        kind: created.kind,
+      })
+    },
+  )
+
+  // Accept or Decline an incoming Connection Request
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/connections/:id/respond',
+    async (request, reply) => {
+      let decoded: { sub: string }
+      try {
+        decoded = await request.jwtVerify<{ sub: string }>()
+      } catch {
+        return reply.code(401).send({ error: 'Unauthorized' })
+      }
+
+      const userId = decoded.sub
+      const connId = request.params.id?.trim()
+      if (!connId || !OBJECT_ID_RE.test(connId)) {
+        return reply.code(400).send({ error: 'Invalid connection ID' })
+      }
+
+      const parsed = connectionRespondSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'Invalid action.' })
+      }
+
+      const tag = await prisma.relationshipTag.findUnique({ where: { id: connId } })
+      if (!tag || tag.receiverId !== userId) {
+        return reply.code(404).send({ error: 'Connection request not found.' })
+      }
+      if (tag.accepted) {
+        return reply.send({ ok: true, accepted: true })
+      }
+
+      if (parsed.data.action === 'decline') {
+        await prisma.relationshipTag.delete({ where: { id: connId } })
+        emitToUser(tag.senderId, 'profile:social_updated', { kind: 'connection_declined' })
+        return reply.send({ ok: true, accepted: false })
+      }
+
+      // Re-verify slot limits for both users before accepting
+      const [senderSlot, receiverSlot] = await Promise.all([
+        checkConnectionSlotAvailable(tag.senderId, tag.kind),
+        checkConnectionSlotAvailable(tag.receiverId, tag.kind),
+      ])
+      if (!receiverSlot.ok) return reply.code(400).send({ error: receiverSlot.reason })
+      if (!senderSlot.ok) {
+        return reply.code(400).send({ error: 'The sender no longer has an open connection slot.' })
+      }
+
+      await prisma.relationshipTag.update({
+        where: { id: connId },
+        data: { accepted: true },
+      })
+
+      emitToUser(tag.senderId, 'profile:social_updated', { kind: 'connection_accepted' })
+      emitToUser(tag.receiverId, 'profile:social_updated', { kind: 'connection_accepted' })
+
+      return reply.send({ ok: true, accepted: true })
+    },
+  )
+
+  // Remove an accepted connection or cancel a pending request
+  app.delete<{ Params: { id: string } }>('/api/v1/connections/:id', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const userId = decoded.sub
+    const connId = request.params.id?.trim()
+    if (!connId || !OBJECT_ID_RE.test(connId)) {
+      return reply.code(400).send({ error: 'Invalid connection ID' })
+    }
+
+    const tag = await prisma.relationshipTag.findUnique({ where: { id: connId } })
+    if (!tag || (tag.senderId !== userId && tag.receiverId !== userId)) {
+      return reply.code(404).send({ error: 'Connection not found.' })
+    }
+
+    await prisma.relationshipTag.delete({ where: { id: connId } })
+    const otherId = tag.senderId === userId ? tag.receiverId : tag.senderId
+    emitToUser(otherId, 'profile:social_updated', { kind: 'connection_removed' })
+
+    return reply.send({ ok: true })
+  })
+
+  // Send a real Gold Coin Gift directly to a user (records exact sender -> receiver in GiftRecord)
+  app.post<{ Params: { userId: string } }>('/api/v1/users/:userId/gift', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const senderId = decoded.sub
+    const receiverId = request.params.userId?.trim()
+    if (!receiverId || !OBJECT_ID_RE.test(receiverId)) {
+      return reply.code(400).send({ error: 'Invalid user ID' })
+    }
+    if (senderId === receiverId) {
+      return reply.code(400).send({ error: 'You cannot send a gift to yourself.' })
+    }
+
+    const parsed = profileGiftSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Invalid gift selection.' })
+    }
+
+    const gift = PROFILE_GIFT_CATALOG.find((g) => g.id === parsed.data.giftId)
+    if (!gift) {
+      return reply.code(400).send({ error: 'Gift not found.' })
+    }
+
+    const receiver = await prisma.user.findUnique({
+      where: { id: receiverId },
+      select: { id: true, name: true, isBanned: true },
+    })
+    if (!receiver || receiver.isBanned) {
+      return reply.code(404).send({ error: 'User not found.' })
+    }
+
+    // Atomic conditional coin debit
+    const debit = await prisma.wallet.updateMany({
+      where: {
+        userId: senderId,
+        purchasedGoldCoins: { gte: gift.coins },
+      },
+      data: {
+        purchasedGoldCoins: { decrement: gift.coins },
+      },
+    })
+    if (debit.count === 0) {
+      return reply.code(400).send({ error: `Not enough Gold Coins (need ${gift.coins} coins).` })
+    }
+
+    const [updatedWallet, createdGift] = await prisma.$transaction([
+      prisma.wallet.findUniqueOrThrow({ where: { userId: senderId } }),
+      prisma.giftRecord.create({
+        data: {
+          senderId,
+          receiverId,
+          giftName: gift.name,
+          giftEmoji: gift.emoji,
+          coins: gift.coins,
+          source: 'PROFILE',
+        },
+      }),
+      prisma.coinTransaction.create({
+        data: {
+          userId: senderId,
+          kind: 'GIFT_SENT',
+          amount: -gift.coins,
+          balanceType: 'PURCHASED',
+          referenceId: receiverId,
+        },
+      }),
+      prisma.wallet.upsert({
+        where: { userId: receiverId },
+        update: { earnedGoldCoins: { increment: gift.coins } },
+        create: {
+          userId: receiverId,
+          purchasedGoldCoins: 0,
+          earnedGoldCoins: gift.coins,
+          crowns: 0,
+        },
+      }),
+      prisma.coinTransaction.create({
+        data: {
+          userId: receiverId,
+          kind: 'GIFT_EARNED',
+          amount: gift.coins,
+          balanceType: 'EARNED',
+          referenceId: senderId,
+        },
+      }),
+    ])
+
+    emitToUser(receiverId, 'profile:social_updated', { kind: 'gift_received' })
+
+    return reply.code(201).send({
+      ok: true,
+      giftId: createdGift.id,
+      giftName: gift.name,
+      giftEmoji: gift.emoji,
+      coins: gift.coins,
+      wallet: updatedWallet,
     })
   })
 }
