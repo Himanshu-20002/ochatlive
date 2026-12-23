@@ -1,7 +1,7 @@
 import type { Server as HttpServer } from 'node:http'
 import { type Namespace, Server as SocketIOServer } from 'socket.io'
 
-import { isAllowedCorsOrigin } from '../config/env'
+import { isAllowedCorsOrigin, sanitizePublicMediaUrl } from '../config/env'
 import { prisma } from '../db/prisma'
 
 type ActiveUserSummary = {
@@ -16,6 +16,8 @@ export type LivePresenceSnapshot = {
   rooms: Record<string, { liveCount: number; avatars: string[] }>
 }
 
+export type SuperChatEffect = 'fire' | 'love' | 'royal' | 'spark'
+
 export type LiveSuperChatPin = {
   id: string
   userId: string
@@ -23,8 +25,24 @@ export type LiveSuperChatPin = {
   avatar: string
   message: string
   durationSeconds: number
+  effect: SuperChatEffect
   expiresAt: string
 }
+
+export type LiveGlobalChatMessage = {
+  id: string
+  userId: string
+  author: string
+  avatar: string
+  zone: string
+  text: string
+  isSuperChat?: boolean
+  effect?: SuperChatEffect
+  createdAt: string
+}
+
+const MAX_GLOBAL_HISTORY = 25
+const recentGlobalMessages: LiveGlobalChatMessage[] = []
 
 const onlineSockets = new Map<string, Set<string>>()
 const onlineProfiles = new Map<string, ActiveUserSummary>()
@@ -47,6 +65,24 @@ export function broadcastSuperChatPin(pin: LiveSuperChatPin): void {
     ...activeSuperChats.filter((item) => new Date(item.expiresAt).getTime() > now && item.id !== pin.id),
   ].slice(0, 6)
   globalNamespaceRef?.emit('superchat:pinned', pin)
+
+  // Persist the Super Chat inside the live Global Chat stream so it never disappears
+  const chatMsg: LiveGlobalChatMessage = {
+    id: `gc-${pin.id}`,
+    userId: pin.userId,
+    author: pin.name,
+    avatar: pin.avatar,
+    zone: 'Super Chat',
+    text: pin.message,
+    isSuperChat: true,
+    effect: pin.effect,
+    createdAt: new Date(now).toISOString(),
+  }
+  recentGlobalMessages.push(chatMsg)
+  if (recentGlobalMessages.length > MAX_GLOBAL_HISTORY) {
+    recentGlobalMessages.shift()
+  }
+  globalNamespaceRef?.emit('chat:message', chatMsg)
 }
 
 export function isUserOnline(userId: string): boolean {
@@ -108,27 +144,68 @@ export function attachSockets(
     },
   })
 
-  // Global Chat & 30s/4s Super Chat Namespace
+  // Global Chat & 30s/60s Super Chat Namespace (zero DB writes: 25-msg ring buffer + JWT sender auth)
+  const GLOBAL_CHAT_COOLDOWN_MS = 1200
+  const globalChatCooldowns = new Map<string, number>()
+
   const globalNs = io.of('/global-chat')
   globalNamespaceRef = globalNs
-  globalNs.on('connection', (socket) => {
-    socket.on('chat:send', (payload: { author: string; text: string }) => {
-      globalNs.emit('chat:message', {
-        id: `gc-${Date.now()}`,
-        author: payload.author,
-        text: payload.text,
-        createdAt: new Date().toISOString(),
-      })
-    })
 
-    socket.on('superchat:send', (payload: { name: string; message: string }) => {
-      globalNs.emit('superchat:pinned', {
-        id: `sc-${Date.now()}`,
-        name: payload.name,
-        message: payload.message,
-        dockDurationSeconds: 30,
-        globalPinSeconds: 4,
-      })
+  globalNs.on('connection', async (socket) => {
+    // Send recent real live messages immediately on connect
+    if (recentGlobalMessages.length > 0) {
+      socket.emit('chat:history', recentGlobalMessages)
+    }
+
+    // Resolve authenticated sender once per connection (zero DB query per chat message)
+    let senderProfile: { userId: string; name: string; avatar: string; zone: string } | null = null
+    const rawToken =
+      typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null
+    if (rawToken && verifyToken) {
+      const decoded = await verifyToken(rawToken)
+      if (decoded?.sub) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: decoded.sub },
+          select: { id: true, name: true, avatarUrl: true, zone: true, isBanned: true },
+        })
+        if (dbUser && !dbUser.isBanned) {
+          senderProfile = {
+            userId: dbUser.id,
+            name: dbUser.name,
+            avatar: sanitizePublicMediaUrl(dbUser.avatarUrl) || '/images/avatars/boy-1.webp',
+            zone: dbUser.zone?.trim() || 'Love Zone',
+          }
+        }
+      }
+    }
+
+    socket.on('chat:send', (payload: { text?: string }) => {
+      if (!senderProfile) return
+      const text = typeof payload?.text === 'string' ? payload.text.trim().slice(0, 120) : ''
+      if (!text) return
+
+      const now = Date.now()
+      const lastSent = globalChatCooldowns.get(senderProfile.userId) ?? 0
+      if (now - lastSent < GLOBAL_CHAT_COOLDOWN_MS) return
+      if (globalChatCooldowns.size > 3000) globalChatCooldowns.clear()
+      globalChatCooldowns.set(senderProfile.userId, now)
+
+      const msg: LiveGlobalChatMessage = {
+        id: `gc-${now}-${Math.random().toString(36).slice(2, 7)}`,
+        userId: senderProfile.userId,
+        author: senderProfile.name,
+        avatar: senderProfile.avatar,
+        zone: senderProfile.zone,
+        text,
+        createdAt: new Date(now).toISOString(),
+      }
+
+      recentGlobalMessages.push(msg)
+      if (recentGlobalMessages.length > MAX_GLOBAL_HISTORY) {
+        recentGlobalMessages.shift()
+      }
+
+      globalNs.emit('chat:message', msg)
     })
   })
 

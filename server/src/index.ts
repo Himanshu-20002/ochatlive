@@ -20,6 +20,7 @@ import { MAX_AUDIO_BYTES, musicRoutes } from './modules/music/music.routes'
 import { LOCAL_UPLOADS_DIR } from './modules/photos/photo-storage'
 import { photosRoutes } from './modules/photos/photos.routes'
 import { roomsRoutes } from './modules/rooms/rooms.routes'
+import { usersRoutes } from './modules/users/users.routes'
 import { attachSockets } from './sockets'
 
 async function bootstrap() {
@@ -91,6 +92,7 @@ async function bootstrap() {
   await app.register(homeRoutes)
   await app.register(missionsRoutes)
   await app.register(roomsRoutes)
+  await app.register(usersRoutes)
   await app.register(economyRoutes)
 
   attachSockets(app.server, async (token: string) => {

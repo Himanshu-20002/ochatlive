@@ -377,7 +377,10 @@ export async function authRoutes(app: FastifyInstance) {
     // Best-effort cleanup of uploaded photo files
     await Promise.all(existing.photos.map((p) => deleteStoredPhoto(p.publicId).catch(() => {})))
 
-    // Clean up conversations & relationship tags referencing this user, then delete User (cascades remaining relations)
+    // Clean up conversations, follows & relationship tags referencing this user, then delete User
+    await prisma.userFollow.deleteMany({
+      where: { OR: [{ followerId: userId }, { followingId: userId }] },
+    })
     await prisma.relationshipTag.deleteMany({
       where: { OR: [{ senderId: userId }, { receiverId: userId }] },
     })

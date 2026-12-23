@@ -50,6 +50,7 @@ type DashboardSessionContextValue = {
   }) => Promise<void>
   updatePhotos: (photos: OChatUserPhoto[]) => void
   updateProfileMusic: (music: OChatProfileMusic | null) => void
+  updateFollowingCount: (followingCount: number) => void
   logout: () => void
 }
 
@@ -134,13 +135,32 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
     const onPresenceSummary = (snap: LivePresenceSnapshot) => {
       if (active && snap) setLivePresence(snap)
     }
+    const onProfileStats = (payload: { followersCount?: number; visitorsCount?: number }) => {
+      if (!active || !payload) return
+      setUser((prev) => {
+        if (!prev) return prev
+        const nextUser = {
+          ...prev,
+          ...(typeof payload.followersCount === 'number'
+            ? { followersCount: payload.followersCount }
+            : {}),
+          ...(typeof payload.visitorsCount === 'number'
+            ? { visitorsCount: payload.visitorsCount }
+            : {}),
+        }
+        setCachedSession({ user: nextUser, wallet })
+        return nextUser
+      })
+    }
     socket?.on('dm:new_message', onNewMessage)
     socket?.on('presence:summary', onPresenceSummary)
+    socket?.on('profile:stats', onProfileStats)
 
     return () => {
       active = false
       socket?.off('dm:new_message', onNewMessage)
       socket?.off('presence:summary', onPresenceSummary)
+      socket?.off('profile:stats', onProfileStats)
     }
   }, [user?.id])
 
@@ -206,6 +226,18 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
     [],
   )
 
+  const updateFollowingCount = useCallback(
+    (followingCount: number) => {
+      setUser((prev) => {
+        if (!prev) return prev
+        const nextUser = { ...prev, followingCount }
+        setCachedSession({ user: nextUser, wallet })
+        return nextUser
+      })
+    },
+    [wallet],
+  )
+
   const logout = useCallback(() => {
     const token = getStoredAuthToken()
     if (user && token) {
@@ -245,6 +277,7 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
         saveProfile,
         updatePhotos,
         updateProfileMusic,
+        updateFollowingCount,
         logout,
       }}
     >

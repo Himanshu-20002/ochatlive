@@ -15,11 +15,75 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
-import { type LiveSuperChat, sendSuperChat } from '@/lib/home-client'
+import {
+  type LiveSuperChat,
+  sendSuperChat,
+  type SuperChatDuration,
+  type SuperChatEffect,
+} from '@/lib/home-client'
+import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../dashboard-session-provider'
 
 const RING_RADIUS = 21
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
+
+const DURATION_OPTIONS: {
+  seconds: SuperChatDuration
+  label: string
+  coins: number
+  xp: number
+  tag?: string
+}[] = [
+  { seconds: 30, label: '30s Pin', coins: 20, xp: 15 },
+  { seconds: 60, label: '60s Pin', coins: 35, xp: 30, tag: '2× TIME' },
+]
+
+const EFFECT_OPTIONS: {
+  id: SuperChatEffect
+  emoji: string
+  label: string
+  from: string
+  to: string
+  activeClass: string
+  glowClass: string
+}[] = [
+  {
+    id: 'fire',
+    emoji: '🔥',
+    label: 'Fire',
+    from: '#F97316',
+    to: '#EF4444',
+    activeClass: 'border-orange-400 bg-orange-50/90 text-orange-900 shadow-[0_4px_14px_rgba(249,115,22,0.22)]',
+    glowClass: 'shadow-[0_0_12px_rgba(249,115,22,0.55)]',
+  },
+  {
+    id: 'love',
+    emoji: '💖',
+    label: 'Love',
+    from: '#EC4899',
+    to: '#F43F5E',
+    activeClass: 'border-rose-400 bg-rose-50/90 text-rose-900 shadow-[0_4px_14px_rgba(244,63,94,0.22)]',
+    glowClass: 'shadow-[0_0_12px_rgba(244,63,94,0.55)]',
+  },
+  {
+    id: 'royal',
+    emoji: '👑',
+    label: 'Royal',
+    from: '#F59E0B',
+    to: '#9333EA',
+    activeClass: 'border-amber-400 bg-amber-50/90 text-amber-950 shadow-[0_4px_14px_rgba(245,158,11,0.24)]',
+    glowClass: 'shadow-[0_0_12px_rgba(245,158,11,0.55)]',
+  },
+  {
+    id: 'spark',
+    emoji: '⚡',
+    label: 'Electric',
+    from: '#06B6D4',
+    to: '#8B5CF6',
+    activeClass: 'border-cyan-400 bg-cyan-50/90 text-cyan-950 shadow-[0_4px_14px_rgba(6,182,212,0.22)]',
+    glowClass: 'shadow-[0_0_12px_rgba(6,182,212,0.55)]',
+  },
+]
 
 const QUICK_SUPERCHAT_PROMPTS = [
   '🔥 Join me in Game Party!',
@@ -49,8 +113,15 @@ export function HomeSuperChatDock({
   const [isComposerOpen, setIsComposerOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [message, setMessage] = useState('')
+  const [selectedDuration, setSelectedDuration] = useState<SuperChatDuration>(30)
+  const [selectedEffect, setSelectedEffect] = useState<SuperChatEffect>('fire')
   const [sending, setSending] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
+
+  const activeTier =
+    DURATION_OPTIONS.find((d) => d.seconds === selectedDuration) ?? DURATION_OPTIONS[0]
+  const activeCost = selectedDuration === 30 ? costCoins : activeTier.coins
+  const activeXp = selectedDuration === 30 ? xpReward : activeTier.xp
 
   useEffect(() => {
     setMounted(true)
@@ -87,7 +158,10 @@ export function HomeSuperChatDock({
     setSending(true)
     setErrorText(null)
     try {
-      const res = await sendSuperChat(trimmed)
+      const res = await sendSuperChat(trimmed, {
+        durationSeconds: selectedDuration,
+        effect: selectedEffect,
+      })
       syncRewards({ wallet: res.wallet, xp: res.xp, level: res.level })
       setMessage('')
       setIsComposerOpen(false)
@@ -102,10 +176,10 @@ export function HomeSuperChatDock({
 
   return (
     <>
-      <div className="relative z-20 flex flex-col gap-3">
+      <div className="pointer-events-none relative z-30 flex flex-col gap-3">
         {/* Row 1: Cleanly aligned real active count pill + notification bell */}
         <div className="flex items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/40 bg-white/25 px-3 py-1.5 shadow-xs backdrop-blur-md">
+          <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/40 bg-white/25 px-3 py-1.5 shadow-xs backdrop-blur-md">
             <span
               aria-hidden="true"
               className="inline-block size-2 animate-pulse rounded-full bg-emerald-400 ring-2 ring-emerald-400/35"
@@ -118,7 +192,7 @@ export function HomeSuperChatDock({
           <button
             type="button"
             aria-label="Notifications"
-            className="relative grid size-10 shrink-0 place-items-center rounded-full bg-surface/90 text-rose-500 shadow-card backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="pointer-events-auto relative grid size-10 shrink-0 place-items-center rounded-full bg-surface/90 text-rose-500 shadow-card backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <Bell className="size-4.5 fill-rose-500/90" aria-hidden="true" />
             <span
@@ -132,11 +206,14 @@ export function HomeSuperChatDock({
         <div
           role="group"
           aria-label="30-second pinned Super Chats"
-          className="inline-flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-full border border-white/45 bg-white/25 px-2.5 py-1.5 shadow-card backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="pointer-events-auto inline-flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-full border border-white/45 bg-white/25 px-2.5 py-1.5 shadow-card backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {livePins.map(({ item, remaining }) => {
             const progress = Math.max(0, Math.min(1, remaining / item.durationSeconds))
             const dashOffset = RING_CIRCUMFERENCE * (1 - progress)
+            const effectMeta =
+              EFFECT_OPTIONS.find((e) => e.id === item.effect) ?? EFFECT_OPTIONS[0]
+            const gradId = `sc-grad-${item.id}`
 
             return (
               <button
@@ -164,7 +241,7 @@ export function HomeSuperChatDock({
                     cy="24"
                     r={RING_RADIUS}
                     fill="none"
-                    stroke="url(#superChatGradient)"
+                    stroke={`url(#${gradId})`}
                     strokeWidth="2.75"
                     strokeLinecap="round"
                     strokeDasharray={RING_CIRCUMFERENCE}
@@ -172,14 +249,19 @@ export function HomeSuperChatDock({
                     className="transition-[stroke-dashoffset] duration-700 ease-linear"
                   />
                   <defs>
-                    <linearGradient id="superChatGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#F59E0B" />
-                      <stop offset="100%" stopColor="#F43F5E" />
+                    <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor={effectMeta.from} />
+                      <stop offset="100%" stopColor={effectMeta.to} />
                     </linearGradient>
                   </defs>
                 </svg>
 
-                <span className="relative size-9 overflow-hidden rounded-full ring-2 ring-surface">
+                <span
+                  className={cn(
+                    'relative size-9 overflow-hidden rounded-full ring-2 ring-surface',
+                    effectMeta.glowClass,
+                  )}
+                >
                   <img
                     src={item.avatar || PRESET_AVATARS[0].src}
                     alt={item.name}
@@ -192,6 +274,16 @@ export function HomeSuperChatDock({
                     className="h-full w-full object-cover"
                   />
                 </span>
+
+                {/* Animated Pin Effect Badge */}
+                <motion.span
+                  aria-hidden="true"
+                  animate={{ scale: [1, 1.24, 1], rotate: [0, -8, 8, 0] }}
+                  transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+                  className="absolute -top-0.5 -right-0.5 text-[11px] leading-none drop-shadow-xs"
+                >
+                  {effectMeta.emoji}
+                </motion.span>
 
                 <span className="absolute -bottom-1 rounded-full bg-ink px-1.5 py-0.2 text-[9px] font-bold text-surface shadow-xs tabular-nums">
                   {remaining}s
@@ -302,28 +394,84 @@ export function HomeSuperChatDock({
                   </div>
 
                   <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)] sm:px-5">
-                    {/* 3 Super Chat Benefits */}
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="flex flex-col items-center rounded-[16px] border border-amber-200/80 bg-amber-50/70 p-2.5 text-center">
-                        <Pin className="size-4 text-rose-500" aria-hidden="true" />
-                        <span className="mt-1 text-[10.5px] font-extrabold text-ink">30s Top Pin</span>
-                        <span className="mt-0.5 text-[9.5px] leading-tight text-ink-soft">
-                          Pinned at top of Home
-                        </span>
+                    {/* Selectable Pin Duration (30s vs 60s) */}
+                    <div>
+                      <p className="mb-1.5 text-[11px] font-extrabold tracking-wide text-ink-soft uppercase">
+                        1. Choose Pin Duration
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {DURATION_OPTIONS.map((opt) => {
+                          const isSelected = selectedDuration === opt.seconds
+                          const displayCoins = opt.seconds === 30 ? costCoins : opt.coins
+                          const displayXp = opt.seconds === 30 ? xpReward : opt.xp
+                          return (
+                            <button
+                              key={opt.seconds}
+                              type="button"
+                              onClick={() => setSelectedDuration(opt.seconds)}
+                              className={cn(
+                                'relative flex flex-col items-start rounded-[16px] border p-3 text-left transition-all active:scale-[0.98]',
+                                isSelected
+                                  ? 'border-rose-400 bg-gradient-to-br from-amber-50/90 via-rose-50/80 to-purple-50/90 shadow-sm ring-1 ring-rose-300/60'
+                                  : 'border-line bg-canvas/70 hover:border-lavender/50',
+                              )}
+                            >
+                              {opt.tag && (
+                                <span className="absolute -top-2 right-2.5 rounded-full bg-gradient-to-r from-amber-400 to-rose-500 px-2 py-0.5 text-[8.5px] font-black tracking-wide text-white uppercase shadow-xs">
+                                  {opt.tag}
+                                </span>
+                              )}
+                              <div className="flex items-center gap-1.5">
+                                <Pin
+                                  className={cn(
+                                    'size-3.5',
+                                    isSelected ? 'text-rose-500' : 'text-ink-soft',
+                                  )}
+                                  aria-hidden="true"
+                                />
+                                <span className="text-xs font-extrabold text-ink">{opt.label}</span>
+                              </div>
+                              <div className="mt-1 flex items-center gap-2 text-[10.5px] font-bold">
+                                <span className="text-amber-700">{displayCoins} Coins</span>
+                                <span className="text-plum-text">· +{displayXp} XP</span>
+                              </div>
+                            </button>
+                          )
+                        })}
                       </div>
-                      <div className="flex flex-col items-center rounded-[16px] border border-fuchsia-200/80 bg-fuchsia-50/70 p-2.5 text-center">
-                        <Sparkles className="size-4 text-fuchsia-600" aria-hidden="true" />
-                        <span className="mt-1 text-[10.5px] font-extrabold text-ink">Spotlight</span>
-                        <span className="mt-0.5 text-[9.5px] leading-tight text-ink-soft">
-                          4s global banner flash
-                        </span>
-                      </div>
-                      <div className="flex flex-col items-center rounded-[16px] border border-purple-200/80 bg-purple-50/70 p-2.5 text-center">
-                        <Crown className="size-4 text-amber-500" aria-hidden="true" />
-                        <span className="mt-1 text-[10.5px] font-extrabold text-ink">+{xpReward} XP</span>
-                        <span className="mt-0.5 text-[9.5px] leading-tight text-ink-soft">
-                          Level up faster
-                        </span>
+                    </div>
+
+                    {/* Selectable Pin Animation Effect */}
+                    <div className="mt-3">
+                      <p className="mb-1.5 text-[11px] font-extrabold tracking-wide text-ink-soft uppercase">
+                        2. Choose Pin Animation
+                      </p>
+                      <div className="grid grid-cols-4 gap-2">
+                        {EFFECT_OPTIONS.map((effect) => {
+                          const isSelected = selectedEffect === effect.id
+                          return (
+                            <button
+                              key={effect.id}
+                              type="button"
+                              onClick={() => setSelectedEffect(effect.id)}
+                              className={cn(
+                                'flex flex-col items-center justify-center gap-1 rounded-[16px] border py-2.5 text-center transition-all active:scale-95',
+                                isSelected
+                                  ? effect.activeClass
+                                  : 'border-line bg-canvas/70 text-ink-soft hover:border-lavender/50',
+                              )}
+                            >
+                              <motion.span
+                                animate={isSelected ? { scale: [1, 1.25, 1] } : undefined}
+                                transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                                className="text-lg leading-none"
+                              >
+                                {effect.emoji}
+                              </motion.span>
+                              <span className="text-[10.5px] font-extrabold">{effect.label}</span>
+                            </button>
+                          )
+                        })}
                       </div>
                     </div>
 
@@ -375,25 +523,42 @@ export function HomeSuperChatDock({
                           <CircleDollarSign className="size-4 text-amber-600" aria-hidden="true" />
                           Your Balance: {wallet?.purchasedGoldCoins ?? 0} Coins
                         </span>
-                        <span className="font-black text-rose-600">Cost: {costCoins} 🪙</span>
+                        <span className="font-black text-rose-600">
+                          {selectedDuration}s · {activeCost} 🪙
+                        </span>
                       </div>
 
                       <button
                         type="submit"
                         disabled={sending || message.trim().length < 2}
-                        className="flex w-full items-center justify-center gap-2 rounded-full bg-linear-to-r from-amber-400 via-rose-500 to-purple-600 py-3 text-xs font-extrabold text-white shadow-card transition-transform active:scale-[0.98] disabled:opacity-55"
+                        className="relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-linear-to-r from-amber-500 via-rose-500 to-fuchsia-600 py-3.5 text-xs font-extrabold text-white shadow-[0_10px_24px_rgba(244,63,94,0.38)] transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-85"
                       >
-                        {sending ? (
-                          <>
-                            <Loader2 className="size-4 animate-spin" />
-                            Pinning Super Chat...
-                          </>
-                        ) : (
-                          <>
-                            <Zap className="size-4 fill-amber-200" />
-                            Pin Super Chat · {costCoins} Coins
-                          </>
-                        )}
+                        {/* Lightweight GPU left-to-right light sweep shimmer */}
+                        <motion.span
+                          aria-hidden="true"
+                          initial={{ x: '-140%' }}
+                          animate={{ x: '260%' }}
+                          transition={{
+                            duration: 2.2,
+                            repeat: Infinity,
+                            repeatDelay: 1.5,
+                            ease: 'easeInOut',
+                          }}
+                          className="pointer-events-none absolute inset-y-0 left-0 w-1/3 -skew-x-20 bg-gradient-to-r from-transparent via-white/40 to-transparent will-change-transform"
+                        />
+                        <span className="relative z-10 inline-flex items-center gap-2">
+                          {sending ? (
+                            <>
+                              <Loader2 className="size-4 animate-spin" />
+                              Pinning Super Chat...
+                            </>
+                          ) : (
+                            <>
+                              <Zap className="size-4 fill-amber-200" />
+                              Pin {selectedDuration}s Super Chat · {activeCost} Coins (+{activeXp} XP)
+                            </>
+                          )}
+                        </span>
                       </button>
                     </form>
                   </div>

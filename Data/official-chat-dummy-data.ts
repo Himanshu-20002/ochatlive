@@ -22,6 +22,7 @@ export type OfficialSeat = {
   tier: OfficialSeatTier
   label: string
   occupant?: {
+    userId?: string
     name: string
     avatar: string
     badge?: string

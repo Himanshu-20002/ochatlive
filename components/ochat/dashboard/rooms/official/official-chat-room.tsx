@@ -34,6 +34,7 @@ import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { API_BASE_URL, getStoredAuthToken } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../../dashboard-session-provider'
+import { useUserProfileSheet } from '../../user-profile-sheet'
 import { PalaceSeat } from './palace-seat'
 
 function createEmptyOfficialSeats(): OfficialSeat[] {
@@ -97,6 +98,7 @@ const LOUNGE_ACTIVITIES = [
 export function OfficialChatRoom() {
   const router = useRouter()
   const { user } = useDashboardSession()
+  const { openUserProfile } = useUserProfileSheet()
   const currentUserId = user?.id ?? 'guest'
   const currentUserName = user?.name ?? 'Guest'
   const currentUserAvatar = user?.avatarUrl || PRESET_AVATARS[0].src
@@ -131,6 +133,7 @@ export function OfficialChatRoom() {
         return {
           ...seat,
           occupant: {
+            userId: occ.userId,
             name: occ.name,
             avatar: occ.avatar,
             isMuted: occ.isMuted,
@@ -263,7 +266,12 @@ export function OfficialChatRoom() {
     }
 
     if (seat.occupant) {
-      showToast(`${seat.occupant.name} is on ${seat.tier === 'vip' ? seat.label : `Seat ${seat.seatNumber}`}`)
+      if (seat.occupant.userId) {
+        openUserProfile(seat.occupant.userId, {
+          name: seat.occupant.name,
+          avatarUrl: seat.occupant.avatar,
+        })
+      }
       return
     }
 

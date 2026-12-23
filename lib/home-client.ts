@@ -9,6 +9,9 @@ export type StageUser = {
   zone: string
 }
 
+export type SuperChatEffect = 'fire' | 'love' | 'royal' | 'spark'
+export type SuperChatDuration = 30 | 60
+
 export type LiveSuperChat = {
   id: string
   userId: string
@@ -16,7 +19,20 @@ export type LiveSuperChat = {
   avatar: string
   message: string
   durationSeconds: number
+  effect?: SuperChatEffect
   expiresAt: string
+}
+
+export type LiveGlobalChatMessage = {
+  id: string
+  userId: string
+  author: string
+  avatar: string
+  zone: string
+  text: string
+  isSuperChat?: boolean
+  effect?: SuperChatEffect
+  createdAt: string
 }
 
 export type HomeStageResponse = {
@@ -30,11 +46,21 @@ export type HomeStageResponse = {
 const CLIENT_STAGE_CACHE_MS = 30 * 1000
 let cachedStage: { expiresAt: number; data: HomeStageResponse } | null = null
 let globalChatSocket: Socket | null = null
+let globalChatToken: string | null = null
 
 export function getGlobalChatSocket(): Socket | null {
   if (typeof window === 'undefined') return null
+  const token = getStoredAuthToken()
+
+  if (globalChatSocket && globalChatToken !== token) {
+    globalChatSocket.disconnect()
+    globalChatSocket = null
+  }
+
   if (!globalChatSocket) {
+    globalChatToken = token
     globalChatSocket = io(`${API_BASE_URL}/global-chat`, {
+      auth: token ? { token } : undefined,
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 8,
     })
@@ -76,7 +102,10 @@ export async function fetchHomeStage(force = false): Promise<HomeStageResponse> 
   return parsed
 }
 
-export async function sendSuperChat(message: string): Promise<{
+export async function sendSuperChat(
+  message: string,
+  options?: { durationSeconds?: SuperChatDuration; effect?: SuperChatEffect },
+): Promise<{
   superChat: LiveSuperChat
   wallet: OChatWallet
   xp: number
@@ -92,7 +121,11 @@ export async function sendSuperChat(message: string): Promise<{
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({
+      message,
+      durationSeconds: options?.durationSeconds ?? 30,
+      effect: options?.effect ?? 'fire',
+    }),
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {

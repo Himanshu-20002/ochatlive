@@ -225,6 +225,21 @@ export function DashboardChat() {
       .slice(0, 8)
   }, [conversations, stories])
 
+  // Support deep-linking directly into a conversation (e.g. from User Profile Sheet "Message")
+  const openedFromQueryRef = useRef(false)
+  useEffect(() => {
+    if (openedFromQueryRef.current || conversations.length === 0 || typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const openId = params.get('open')
+    if (!openId) return
+    const match = conversations.find((c) => c.id === openId)
+    if (match) {
+      openedFromQueryRef.current = true
+      handleOpenConversation(match)
+      window.history.replaceState({}, '', '/dashboard/chat')
+    }
+  }, [conversations, handleOpenConversation])
+
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-[#f5effb]">
       <input

@@ -5,14 +5,21 @@ import { sanitizePublicMediaUrl } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
 import { broadcastSuperChatPin, getActiveSuperChats } from '../../sockets/index.js'
 
-const SUPER_CHAT_COST_COINS = 20
-const SUPER_CHAT_XP_REWARD = 15
+const SUPER_CHAT_TIERS = {
+  30: { costCoins: 20, xpReward: 15 },
+  60: { costCoins: 35, xpReward: 30 },
+} as const
+
+const SUPER_CHAT_COST_COINS = SUPER_CHAT_TIERS[30].costCoins
+const SUPER_CHAT_XP_REWARD = SUPER_CHAT_TIERS[30].xpReward
 const SUPER_CHAT_DURATION_SEC = 30
 const SUPER_CHAT_COOLDOWN_MS = 5000
 const STAGE_USERS_CACHE_TTL_MS = 60 * 1000
 
 const superChatSchema = z.object({
   message: z.string().trim().min(2, 'Write at least 2 characters').max(80, 'Max 80 characters'),
+  durationSeconds: z.union([z.literal(30), z.literal(60)]).default(30),
+  effect: z.enum(['fire', 'love', 'royal', 'spark']).default('fire'),
 })
 
 type CachedStageUser = {
@@ -103,20 +110,23 @@ export async function homeRoutes(app: FastifyInstance) {
       })
     }
 
+    const { message, durationSeconds, effect } = parsed.data
+    const tier = SUPER_CHAT_TIERS[durationSeconds]
+
     // Atomic conditional deduction prevents race-condition negative balances under concurrent taps
     const debitResult = await prisma.wallet.updateMany({
       where: {
         userId,
-        purchasedGoldCoins: { gte: SUPER_CHAT_COST_COINS },
+        purchasedGoldCoins: { gte: tier.costCoins },
       },
       data: {
-        purchasedGoldCoins: { decrement: SUPER_CHAT_COST_COINS },
+        purchasedGoldCoins: { decrement: tier.costCoins },
       },
     })
 
     if (debitResult.count === 0) {
       return reply.code(400).send({
-        error: `You need ${SUPER_CHAT_COST_COINS} Gold Coins to pin a Super Chat.`,
+        error: `You need ${tier.costCoins} Gold Coins to pin a ${durationSeconds}s Super Chat.`,
       })
     }
 
@@ -127,7 +137,7 @@ export async function homeRoutes(app: FastifyInstance) {
     if (!user) return reply.code(404).send({ error: 'User not found.' })
 
     const prevLevel = user.level
-    const nextXp = user.xp + SUPER_CHAT_XP_REWARD
+    const nextXp = user.xp + tier.xpReward
     const nextLevel = Math.max(prevLevel, Math.floor(nextXp / 100) + 1)
 
     const [updatedWallet, updatedUser] = await prisma.$transaction([
@@ -141,7 +151,7 @@ export async function homeRoutes(app: FastifyInstance) {
         data: {
           userId,
           kind: 'SUPER_CHAT',
-          amount: -SUPER_CHAT_COST_COINS,
+          amount: -tier.costCoins,
           balanceType: 'PURCHASED',
           referenceId: `sc-${now}`,
         },
@@ -159,10 +169,11 @@ export async function homeRoutes(app: FastifyInstance) {
       id: `sc-${now}-${Math.random().toString(36).slice(2, 6)}`,
       userId: user.id,
       name: user.name,
-      avatar: user.avatarUrl || '/images/avatars/boy-1.webp',
-      message: parsed.data.message,
-      durationSeconds: SUPER_CHAT_DURATION_SEC,
-      expiresAt: new Date(now + SUPER_CHAT_DURATION_SEC * 1000).toISOString(),
+      avatar: sanitizePublicMediaUrl(user.avatarUrl) || '/images/avatars/boy-1.webp',
+      message,
+      durationSeconds,
+      effect,
+      expiresAt: new Date(now + durationSeconds * 1000).toISOString(),
     }
 
     broadcastSuperChatPin(pin)

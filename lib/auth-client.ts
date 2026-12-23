@@ -383,9 +383,15 @@ export async function fetchCurrentUser(): Promise<{ user: OChatUserProfile; wall
   const token = getStoredAuthToken()
   if (!token) return null
 
-  const res = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch {
+    // Keep cached session intact if backend is temporarily unreachable/restarting
+    return null
+  }
   if (res.status === 401 || res.status === 404) {
     const cached = getCachedSession()
     if (cached?.user?.id) {

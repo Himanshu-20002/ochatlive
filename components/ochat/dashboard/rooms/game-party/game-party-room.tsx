@@ -32,6 +32,7 @@ import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { API_BASE_URL, getStoredAuthToken } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../../dashboard-session-provider'
+import { useUserProfileSheet } from '../../user-profile-sheet'
 import { ThroneSeat } from './throne-seat'
 
 function createEmptySeats(): PartySeat[] {
@@ -62,6 +63,7 @@ type RoomViewer = {
 export function GamePartyRoom() {
   const router = useRouter()
   const { user } = useDashboardSession()
+  const { openUserProfile } = useUserProfileSheet()
 
   const currentUserId = user?.id ?? 'guest'
   const currentUserName = user?.name ?? 'Guest'
@@ -100,6 +102,7 @@ export function GamePartyRoom() {
         seatNumber: s.seatNumber,
         occupant: s.occupant
           ? {
+              userId: s.occupant.userId,
               name: s.occupant.name,
               avatar: s.occupant.avatar,
               gender: s.occupant.gender,
@@ -207,8 +210,11 @@ export function GamePartyRoom() {
         isMuted: !isMicOn,
       })
       showToast(`Seated on Seat ${seat.seatNumber}!`)
-    } else {
-      showToast(`${seat.occupant.name} is on Seat ${seat.seatNumber}`)
+    } else if (seat.occupant.userId) {
+      openUserProfile(seat.occupant.userId, {
+        name: seat.occupant.name,
+        avatarUrl: seat.occupant.avatar,
+      })
     }
   }
 

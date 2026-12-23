@@ -32,6 +32,7 @@ import {
 } from '@/lib/chat-client'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from './dashboard-session-provider'
+import { useUserProfileSheet } from './user-profile-sheet'
 
 const ICEBREAKER_CHIPS = ['👋 Hey!', '🎮 Up for a game?', '🎵 Love your vibe'] as const
 
@@ -62,6 +63,7 @@ export function ChatThreadDrawer({
   onConversationUpdated,
 }: ChatThreadDrawerProps) {
   const { user, wallet, updateWallet } = useDashboardSession()
+  const { openUserProfile } = useUserProfileSheet()
   const [mounted, setMounted] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [loading, setLoading] = useState(false)
@@ -320,43 +322,61 @@ export function ChatThreadDrawer({
                 <ArrowLeft className="size-4.5" />
               </button>
 
-              <div className="relative size-10 shrink-0">
-                <img
-                  src={conversation.peer.avatarUrl || PRESET_AVATARS[0].src}
-                  alt={conversation.peer.name}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                      e.currentTarget.src = PRESET_AVATARS[0].src
-                    }
-                  }}
-                  className="size-10 rounded-full object-cover ring-2 ring-white/30"
-                />
-                {conversation.peer.online && (
-                  <span className="absolute right-0 bottom-0 size-2.5 rounded-full bg-emerald-400 ring-2 ring-[#2b1748]" />
+              <button
+                type="button"
+                disabled={conversation.isOfficial}
+                onClick={() => {
+                  if (!conversation.isOfficial) {
+                    openUserProfile(conversation.peer.id, {
+                      name: conversation.peer.name,
+                      avatarUrl: conversation.peer.avatarUrl ?? undefined,
+                      zone: conversation.peer.zone,
+                    })
+                  }
+                }}
+                className={cn(
+                  'flex min-w-0 flex-1 items-center gap-2.5 text-left',
+                  !conversation.isOfficial && 'cursor-pointer transition-opacity hover:opacity-90',
                 )}
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <h2 className="truncate text-[14px] font-extrabold tracking-tight">{conversation.peer.name}</h2>
-                  {conversation.peer.isVerified && <VerifiedTick className="size-4" />}
-                  {!conversation.isOfficial &&
-                    conversation.peer.subscriptionTier &&
-                    conversation.peer.subscriptionTier !== 'FREE' && (
-                      <Crown className="size-3.5 shrink-0 fill-amber-300 text-amber-300" aria-label="VIP" />
-                    )}
+              >
+                <div className="relative size-10 shrink-0">
+                  <img
+                    src={conversation.peer.avatarUrl || PRESET_AVATARS[0].src}
+                    alt={conversation.peer.name}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                        e.currentTarget.src = PRESET_AVATARS[0].src
+                      }
+                    }}
+                    className="size-10 rounded-full object-cover ring-2 ring-white/30"
+                  />
+                  {conversation.peer.online && (
+                    <span className="absolute right-0 bottom-0 size-2.5 rounded-full bg-emerald-400 ring-2 ring-[#2b1748]" />
+                  )}
                 </div>
-                <p className="truncate text-[11px] text-purple-100/80">
-                  {peerTyping
-                    ? 'typing...'
-                    : conversation.isOfficial
-                      ? 'Official OchatLive Announcements'
-                      : conversation.peer.online
-                        ? `Online · ${conversation.peer.zone}`
-                        : conversation.peer.zone}
-                </p>
-              </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="truncate text-[14px] font-extrabold tracking-tight">{conversation.peer.name}</h2>
+                    {conversation.peer.isVerified && <VerifiedTick className="size-4" />}
+                    {!conversation.isOfficial &&
+                      conversation.peer.subscriptionTier &&
+                      conversation.peer.subscriptionTier !== 'FREE' && (
+                        <Crown className="size-3.5 shrink-0 fill-amber-300 text-amber-300" aria-label="VIP" />
+                      )}
+                  </div>
+                  <p className="truncate text-[11px] text-purple-100/80">
+                    {peerTyping
+                      ? 'typing...'
+                      : conversation.isOfficial
+                        ? 'Official OchatLive Announcements'
+                        : conversation.peer.online
+                          ? `Online · ${conversation.peer.zone}`
+                          : conversation.peer.zone}
+                  </p>
+                </div>
+              </button>
 
               {!conversation.isOfficial && (
                 <button

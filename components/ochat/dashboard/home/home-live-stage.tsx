@@ -1,15 +1,21 @@
 'use client'
 
-import { ChevronDown, ChevronUp, Heart, Pin, Send, Sparkles } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Heart, Pin, Send, Sparkles } from 'lucide-react'
 import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 
-import { Avatar } from '@/components/ochat/avatar'
-import { globalChatSnippets, risingHearts, type GlobalChatSnippet } from '@/Data/home-dummy-data'
+import { risingHearts } from '@/Data/home-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
-import { fetchHomeStage, getGlobalChatSocket, type LiveSuperChat, type StageUser } from '@/lib/home-client'
+import {
+  fetchHomeStage,
+  getGlobalChatSocket,
+  type LiveGlobalChatMessage,
+  type LiveSuperChat,
+  type StageUser,
+} from '@/lib/home-client'
 import { cn } from '@/lib/utils'
-import { useDashboardSession } from '../dashboard-session-provider'
+import { useUserProfileSheet } from '../user-profile-sheet'
 import { HomeSuperChatDock } from './home-super-chat-dock'
 
 const FLOAT_LANES = [
@@ -24,22 +30,29 @@ const FLOAT_LANES = [
   { left: '34%', size: 'size-10', duration: '11.2s', delay: '-5.5s' },
 ] as const
 
+const MAX_VISIBLE_MESSAGES = 20
+
 export function HomeLiveStage() {
-  const { user } = useDashboardSession()
-  const [isChatCollapsed, setIsChatCollapsed] = useState(false)
+  const { openUserProfile } = useUserProfileSheet()
   const [stageUsers, setStageUsers] = useState<StageUser[]>([])
   const [activeSuperChats, setActiveSuperChats] = useState<LiveSuperChat[]>([])
   const [superChatCost, setSuperChatCost] = useState(20)
   const [superChatXp, setSuperChatXp] = useState(15)
   const [pinnedSuperChat, setPinnedSuperChat] = useState<LiveSuperChat | null>(null)
-  const [messages, setMessages] = useState<GlobalChatSnippet[]>(globalChatSnippets)
+  const [messages, setMessages] = useState<LiveGlobalChatMessage[]>([])
   const [chatInput, setChatInput] = useState('')
   const [isTabHidden, setIsTabHidden] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
-  const handleSuperChatTrigger = useCallback((item: LiveSuperChat) => {
-    setPinnedSuperChat(item)
-  }, [])
+  const handleSuperChatTrigger = useCallback(
+    (item: LiveSuperChat) => {
+      setPinnedSuperChat(item)
+      if (item.userId) {
+        openUserProfile(item.userId, { name: item.name, avatarUrl: item.avatar })
+      }
+    },
+    [openUserProfile],
+  )
 
   const handleSuperChatAdded = useCallback((item: LiveSuperChat) => {
     setActiveSuperChats((prev) => [item, ...prev.filter((p) => p.id !== item.id)].slice(0, 6))
@@ -67,65 +80,49 @@ export function HomeLiveStage() {
       })
       .catch(() => {})
 
+    // Reuse singleton /global-chat socket (no reconnect churn on tab navigation)
     const socket = getGlobalChatSocket()
-    const onSuperChatPinned = (pin: LiveSuperChat) => {
+    const onPinned = (pin: LiveSuperChat) => {
       if (!active || !pin?.id) return
       setActiveSuperChats((prev) => [pin, ...prev.filter((p) => p.id !== pin.id)].slice(0, 6))
       setPinnedSuperChat(pin)
     }
-    const onGlobalMessage = (msg: { id: string; author: string; text: string }) => {
+
+    const onHistory = (history: LiveGlobalChatMessage[]) => {
+      if (!active || !Array.isArray(history)) return
+      setMessages(history.slice(-MAX_VISIBLE_MESSAGES))
+    }
+
+    const onGlobalMessage = (msg: LiveGlobalChatMessage) => {
       if (!active || !msg?.text) return
       setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev
-        return [
-          ...prev.slice(-29),
-          {
-            id: msg.id,
-            location: 'OCHAT',
-            distance: 'LIVE',
-            author: msg.author,
-            initial: msg.author.charAt(0).toUpperCase() || 'O',
-            tone: 'plum',
-            text: msg.text,
-          },
-        ]
+        return [...prev.slice(-(MAX_VISIBLE_MESSAGES - 1)), msg]
       })
     }
 
-    socket?.on('superchat:pinned', onSuperChatPinned)
+    socket?.on('superchat:pinned', onPinned)
+    socket?.on('chat:history', onHistory)
     socket?.on('chat:message', onGlobalMessage)
 
     return () => {
       active = false
-      socket?.off('superchat:pinned', onSuperChatPinned)
+      socket?.off('superchat:pinned', onPinned)
+      socket?.off('chat:history', onHistory)
       socket?.off('chat:message', onGlobalMessage)
     }
   }, [])
 
   const handleSendMessage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const trimmed = chatInput.trim()
+    const trimmed = chatInput.trim().slice(0, 120)
     if (!trimmed) return
 
-    const displayName = user?.name ?? 'You'
     const socket = getGlobalChatSocket()
     if (socket?.connected) {
-      socket.emit('chat:send', { author: displayName, text: trimmed })
-    } else {
-      setMessages((prev) => [
-        ...prev.slice(-29),
-        {
-          id: `user-${Date.now()}`,
-          location: user?.zone || 'OCHAT',
-          distance: 'LIVE',
-          author: displayName,
-          initial: displayName.charAt(0).toUpperCase() || 'O',
-          tone: 'plum',
-          text: trimmed,
-        },
-      ])
+      socket.emit('chat:send', { text: trimmed })
+      setChatInput('')
     }
-    setChatInput('')
   }
 
   useEffect(() => {
@@ -134,9 +131,14 @@ export function HomeLiveStage() {
 
   useEffect(() => {
     if (!pinnedSuperChat) return
+    const remainingMs = new Date(pinnedSuperChat.expiresAt).getTime() - Date.now()
+    if (remainingMs <= 0) {
+      setPinnedSuperChat(null)
+      return
+    }
     const timeout = window.setTimeout(() => {
       setPinnedSuperChat(null)
-    }, 4000)
+    }, remainingMs)
     return () => window.clearTimeout(timeout)
   }, [pinnedSuperChat])
 
@@ -152,16 +154,22 @@ export function HomeLiveStage() {
         className="pointer-events-none object-cover object-center"
       />
 
-      {/* Full-stage rising REAL registered users & hearts (zero dummy letters) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 bottom-24 overflow-hidden [mask-image:linear-gradient(to_bottom,black_0%,black_78%,transparent_100%)]"
-      >
+      {/* Full-stage rising REAL registered users & hearts (above chat msgs, below typing bar & dock) */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 bottom-24 z-20 overflow-hidden [mask-image:linear-gradient(to_bottom,black_0%,black_78%,transparent_100%)]">
         {stageUsers.map((stageUser, idx) => {
           const lane = FLOAT_LANES[idx % FLOAT_LANES.length]
           return (
-            <div
+            <button
               key={stageUser.id}
+              type="button"
+              onClick={() =>
+                openUserProfile(stageUser.id, {
+                  name: stageUser.name,
+                  avatarUrl: stageUser.avatarUrl,
+                  zone: stageUser.zone,
+                })
+              }
+              aria-label={`View ${stageUser.name}'s profile`}
               style={
                 {
                   left: lane.left,
@@ -171,7 +179,7 @@ export function HomeLiveStage() {
                   animationPlayState: isTabHidden ? 'paused' : 'running',
                 } as CSSProperties
               }
-              className="animate-float-up absolute flex flex-col items-center will-change-transform"
+              className="animate-float-up pointer-events-auto absolute flex cursor-pointer flex-col items-center will-change-transform transition-transform hover:scale-110 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <span
                 className={cn(
@@ -181,7 +189,7 @@ export function HomeLiveStage() {
               >
                 <img
                   src={stageUser.avatarUrl || PRESET_AVATARS[0].src}
-                  alt=""
+                  alt={stageUser.name}
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
@@ -193,7 +201,7 @@ export function HomeLiveStage() {
                   className="h-full w-full rounded-full object-cover"
                 />
               </span>
-            </div>
+            </button>
           )
         })}
 
@@ -222,121 +230,178 @@ export function HomeLiveStage() {
         onSuperChatSent={handleSuperChatAdded}
       />
 
-      {/* Stage spacer with Global chat card anchored on the left side */}
-      <div className="relative z-20 mt-4 flex min-h-48 items-end justify-start">
+      {/* Edgeless Infinity Global Chat Stream (messages z-10 below floating users; typing bar z-30 above floating users) */}
+      <div className="pointer-events-none relative mt-4 flex min-h-52 flex-col items-start justify-end">
         <div
-          aria-label="Global chat"
-          className="flex w-[64%] max-w-[248px] flex-col rounded-none border border-white/35 bg-white/18 shadow-[0_4px_14px_rgba(53,43,66,0.08)] backdrop-blur-xl transition-all duration-300"
+          aria-label="Live global chat"
+          className="flex w-[74%] max-w-[276px] flex-col gap-2"
         >
-          <button
-            type="button"
-            onClick={() => setIsChatCollapsed((prev) => !prev)}
-            aria-expanded={!isChatCollapsed}
-            className={cn(
-              'flex w-full items-center justify-between bg-white/30 px-3 py-2 text-left backdrop-blur-md transition-colors hover:bg-white/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
-              !isChatCollapsed && 'border-b border-white/25',
-            )}
-          >
-            <span className="flex items-center gap-2 text-xs font-bold tracking-tight text-ink">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />
-              Global chat.
-            </span>
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-ink/75">
-              {isChatCollapsed ? (
-                <>
-                  Expand
-                  <ChevronUp className="size-3.5" aria-hidden="true" />
-                </>
-              ) : (
-                <>
-                  Collapse
-                  <ChevronDown className="size-3.5" aria-hidden="true" />
-                </>
-              )}
-            </span>
-          </button>
+          {/* Infinity top-fade stream (z-10 so floating user avatars pass cleanly above it) */}
+          <div className="pointer-events-auto relative z-10 flex max-h-40 flex-col gap-1.5 overflow-y-auto pt-6 pb-0.5 [mask-image:linear-gradient(to_bottom,transparent_0%,black_30%,black_100%)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {messages.length === 0 ? (
+              <motion.p
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+                className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-[11px] font-medium text-ink/75 backdrop-blur-md"
+              >
+                <Sparkles className="size-3 text-rose-500" aria-hidden="true" />
+                Say hi to everyone live...
+              </motion.p>
+            ) : (
+              <AnimatePresence initial={false}>
+                {messages.map((msg) => {
+                  const superStyle = msg.isSuperChat
+                    ? msg.effect === 'love'
+                      ? { emoji: '💖', bg: 'bg-gradient-to-r from-rose-500/42 via-pink-400/32 to-white/28 ring-1 ring-rose-300/60' }
+                      : msg.effect === 'royal'
+                        ? { emoji: '👑', bg: 'bg-gradient-to-r from-amber-400/48 via-purple-500/32 to-white/28 ring-1 ring-amber-300/60' }
+                        : msg.effect === 'spark'
+                          ? { emoji: '⚡', bg: 'bg-gradient-to-r from-cyan-400/42 via-violet-500/32 to-white/28 ring-1 ring-cyan-300/60' }
+                          : { emoji: '🔥', bg: 'bg-gradient-to-r from-orange-500/42 via-amber-400/32 to-white/28 ring-1 ring-amber-300/60' }
+                    : null
 
-          {!isChatCollapsed && (
-            <div className="flex h-44 flex-col">
-              {pinnedSuperChat && (
-                <div
+                  return (
+                    <motion.button
+                      key={msg.id}
+                      type="button"
+                      layout="position"
+                      initial={{ opacity: 0, x: -32, scale: 0.96 }}
+                      animate={{ opacity: 1, x: 0, scale: 1 }}
+                      exit={{ opacity: 0, x: -16 }}
+                      transition={{
+                        type: 'spring',
+                        stiffness: 360,
+                        damping: 28,
+                        mass: 0.72,
+                      }}
+                      onClick={() =>
+                        openUserProfile(msg.userId, {
+                          name: msg.author,
+                          avatarUrl: msg.avatar,
+                          zone: msg.zone,
+                        })
+                      }
+                      className={cn(
+                        'will-change-transform flex w-fit max-w-full cursor-pointer items-start gap-2 rounded-[18px] px-2.5 py-1.5 text-left text-xs leading-snug backdrop-blur-md transition-colors active:scale-[0.98]',
+                        superStyle ? superStyle.bg : 'bg-white/24 hover:bg-white/36',
+                      )}
+                    >
+                      <span className="mt-0.5 size-5 shrink-0 overflow-hidden rounded-full ring-1 ring-white/75">
+                        <img
+                          src={msg.avatar || PRESET_AVATARS[0].src}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                              e.currentTarget.src = PRESET_AVATARS[0].src
+                            }
+                          }}
+                          className="size-full object-cover"
+                        />
+                      </span>
+                      <p className="min-w-0 break-words text-[11.5px] leading-snug text-ink">
+                        {superStyle && (
+                          <span className="mr-1 inline-block" aria-hidden="true">
+                            {superStyle.emoji}
+                          </span>
+                        )}
+                        <span className="font-bold text-ink">{msg.author}</span>{' '}
+                        <span className="text-ink/85">{msg.text}</span>
+                      </p>
+                    </motion.button>
+                  )
+                })}
+              </AnimatePresence>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Floating 4s Pinned Super Chat Highlight (slides in smoothly from left with chosen effect) */}
+          <AnimatePresence>
+            {pinnedSuperChat && (() => {
+              const effectStyle =
+                pinnedSuperChat.effect === 'love'
+                  ? { emoji: '💖', bg: 'from-rose-500/45 via-pink-400/35 to-white/30' }
+                  : pinnedSuperChat.effect === 'royal'
+                    ? { emoji: '👑', bg: 'from-amber-400/50 via-purple-500/35 to-white/30' }
+                    : pinnedSuperChat.effect === 'spark'
+                      ? { emoji: '⚡', bg: 'from-cyan-400/45 via-violet-500/35 to-white/30' }
+                      : { emoji: '🔥', bg: 'from-orange-500/45 via-amber-400/35 to-white/30' }
+
+              return (
+                <motion.button
+                  key={pinnedSuperChat.id}
+                  type="button"
                   role="status"
                   aria-live="polite"
-                  className="flex shrink-0 flex-col gap-1 border-b border-white/40 bg-linear-to-r from-amber-400/35 via-rose-400/25 to-white/25 px-3 py-2 backdrop-blur-md"
+                  initial={{ opacity: 0, x: -36, scale: 0.95 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: -24, scale: 0.96 }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                  onClick={() =>
+                    pinnedSuperChat.userId &&
+                    openUserProfile(pinnedSuperChat.userId, {
+                      name: pinnedSuperChat.name,
+                      avatarUrl: pinnedSuperChat.avatar,
+                    })
+                  }
+                  className={cn(
+                    'pointer-events-auto relative z-30 flex w-fit max-w-full cursor-pointer items-center gap-2 rounded-[18px] bg-gradient-to-r px-3 py-1.5 text-left backdrop-blur-xl transition active:scale-[0.98]',
+                    effectStyle.bg,
+                  )}
                 >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-[9px] font-extrabold tracking-wider text-ink uppercase">
-                      <Pin className="size-2.5 text-rose-600" aria-hidden="true" />
-                      Super Chat
-                    </span>
-                    <Sparkles className="size-3 text-amber-600" aria-hidden="true" />
-                  </div>
-                  <div className="flex items-start gap-1.5 text-[11px] leading-snug">
-                    <span className="mt-0.5 size-4 shrink-0 overflow-hidden rounded-full ring-1 ring-amber-400">
-                      <img
-                        src={pinnedSuperChat.avatar || PRESET_AVATARS[0].src}
-                        alt={pinnedSuperChat.name}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                            e.currentTarget.src = PRESET_AVATARS[0].src
-                          }
-                        }}
-                        className="h-full w-full object-cover"
-                      />
-                    </span>
-                    <p className="min-w-0 flex-1 text-ink">
-                      <span className="font-bold">{pinnedSuperChat.name}</span>{' '}
-                      <span className="text-ink/85">{pinnedSuperChat.message}</span>
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {messages.map((item) => (
-                  <li key={item.id} className="flex items-start gap-2 text-[11px] leading-snug">
-                    <Avatar
-                      initial={item.initial}
-                      tone={item.tone}
-                      size="sm"
-                      className="mt-0.5 size-4 text-[8px] ring-1 ring-white/50"
+                  <span className="size-5 shrink-0 overflow-hidden rounded-full ring-1.5 ring-white/80">
+                    <img
+                      src={pinnedSuperChat.avatar || PRESET_AVATARS[0].src}
+                      alt={pinnedSuperChat.name}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                          e.currentTarget.src = PRESET_AVATARS[0].src
+                        }
+                      }}
+                      className="size-full object-cover"
                     />
-                    <p className="min-w-0 flex-1 text-ink">
-                      <span className="font-bold">{item.author}</span>{' '}
-                      <span className="text-ink/80">{item.text}</span>
-                    </p>
-                  </li>
-                ))}
-                <div ref={messagesEndRef} aria-hidden="true" />
-              </ul>
+                  </span>
+                  <p className="min-w-0 text-[11px] leading-snug text-ink">
+                    <span className="mr-1 inline-block" aria-hidden="true">
+                      {effectStyle.emoji}
+                    </span>
+                    <Pin className="mr-1 inline-block size-2.5 text-rose-600" aria-hidden="true" />
+                    <span className="font-bold">{pinnedSuperChat.name}</span>{' '}
+                    <span className="text-ink/90">{pinnedSuperChat.message}</span>
+                  </p>
+                </motion.button>
+              )
+            })()}
+          </AnimatePresence>
 
-              <form
-                onSubmit={handleSendMessage}
-                className="flex shrink-0 items-center gap-1.5 border-t border-white/25 bg-white/20 px-2.5 py-1.5 backdrop-blur-md"
-              >
-                <label htmlFor="global-chat-input" className="sr-only">
-                  Send a message to Global chat
-                </label>
-                <input
-                  id="global-chat-input"
-                  type="text"
-                  value={chatInput}
-                  onChange={(event) => setChatInput(event.target.value)}
-                  placeholder="Say something..."
-                  className="min-w-0 flex-1 bg-transparent text-[11px] text-ink outline-none placeholder:text-ink/55"
-                />
-                <button
-                  type="submit"
-                  aria-label="Send global chat message"
-                  disabled={!chatInput.trim()}
-                  className="grid size-6 shrink-0 place-items-center bg-plum text-surface transition-opacity disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  <Send className="size-3" aria-hidden="true" />
-                </button>
-              </form>
-            </div>
-          )}
+          {/* Sleek Borderless Floating Pill Input (z-30 above floating users) */}
+          <form
+            onSubmit={handleSendMessage}
+            className="pointer-events-auto relative z-30 flex items-center gap-1.5 rounded-full bg-white/28 py-1 pr-1.5 pl-3.5 backdrop-blur-xl transition-colors focus-within:bg-white/42"
+          >
+            <input
+              type="text"
+              value={chatInput}
+              onChange={(event) => setChatInput(event.target.value)}
+              maxLength={120}
+              placeholder="Say something..."
+              aria-label="Send a global chat message"
+              className="min-w-0 flex-1 bg-transparent text-xs font-medium text-ink placeholder:text-ink/55 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!chatInput.trim()}
+              aria-label="Send message"
+              className="grid size-7 shrink-0 place-items-center rounded-full bg-gradient-to-tr from-rose-500 to-violet-500 text-white shadow-xs transition-all hover:brightness-110 active:scale-90 disabled:bg-none disabled:bg-white/25 disabled:text-ink/40 disabled:shadow-none"
+            >
+              <Send className="size-3.5" aria-hidden="true" />
+            </button>
+          </form>
         </div>
       </div>
     </section>

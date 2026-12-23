@@ -4,6 +4,7 @@ export type PartySeat = {
   id: string
   seatNumber: number
   occupant?: {
+    userId?: string
     name: string
     avatar: string
     gender: SeatGender
