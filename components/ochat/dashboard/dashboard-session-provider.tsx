@@ -51,6 +51,7 @@ type DashboardSessionContextValue = {
   updatePhotos: (photos: OChatUserPhoto[]) => void
   updateProfileMusic: (music: OChatProfileMusic | null) => void
   updateFollowingCount: (followingCount: number) => void
+  updateSubscriptionTier: (tier: string, wallet: OChatWallet) => void
   logout: () => void
 }
 
@@ -238,6 +239,16 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
     [wallet],
   )
 
+  const updateSubscriptionTier = useCallback((subscriptionTier: string, nextWallet: OChatWallet) => {
+    setWallet(nextWallet)
+    setUser((prev) => {
+      if (!prev) return prev
+      const nextUser = { ...prev, subscriptionTier }
+      setCachedSession({ user: nextUser, wallet: nextWallet })
+      return nextUser
+    })
+  }, [])
+
   const logout = useCallback(() => {
     const token = getStoredAuthToken()
     if (user && token) {
@@ -278,6 +289,7 @@ export function DashboardSessionProvider({ children }: { children: ReactNode }) 
         updatePhotos,
         updateProfileMusic,
         updateFollowingCount,
+        updateSubscriptionTier,
         logout,
       }}
     >

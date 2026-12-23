@@ -1,5 +1,6 @@
 'use client'
 
+import { OfficialTag } from '@/components/ochat/official-tag'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
   Bell,
@@ -33,10 +34,8 @@ import { OCHAT_INTEREST_OPTIONS, PRESET_AVATARS } from '@/Data/onboarding-data'
 import {
   profileBadges,
   profileIdentity,
-  profileQuickActions,
   profileSocialStats,
   profileWallet,
-  type ProfileQuickAction,
   type ProfileWalletItem,
 } from '@/Data/profile-dummy-data'
 import { getDmSocket } from '@/lib/chat-client'
@@ -53,6 +52,7 @@ import { ProfileMomentsCard } from './profile-moments-card'
 import { ProfileMusicPlayer } from './profile-music-player'
 import { ProfileZoneBadge } from './profile-zone-badge'
 import { useUserProfileSheet } from './user-profile-sheet'
+import { VipUpgradeDrawer } from './vip-upgrade-drawer'
 
 type SettingsItem = {
   label: string
@@ -83,20 +83,15 @@ function WalletIcon({ accent }: { accent: ProfileWalletItem['accent'] }) {
   return <Crown className="size-3.5 fill-amber-300 text-amber-500" aria-hidden="true" />
 }
 
-function QuickActionIcon({ icon }: { icon: ProfileQuickAction['icon'] }) {
-  if (icon === 'gift') return <Gift className="size-4.5" aria-hidden="true" />
-  if (icon === 'crown') return <Crown className="size-4.5" aria-hidden="true" />
-  if (icon === 'radio') return <Radio className="size-4.5" aria-hidden="true" />
-  return <Sparkles className="size-4.5" aria-hidden="true" />
-}
-
 export function DashboardProfile() {
-  const { user, wallet, isGuest, saveProfile, updatePhotos, updateProfileMusic, logout } = useDashboardSession()
+  const { user, wallet, livePresence, isGuest, saveProfile, updatePhotos, updateProfileMusic, logout } =
+    useDashboardSession()
   const [copiedId, setCopiedId] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
   const { openUserProfile } = useUserProfileSheet()
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isConnectionsOpen, setIsConnectionsOpen] = useState(false)
+  const [isVipOpen, setIsVipOpen] = useState(false)
   const [social, setSocial] = useState<UserSocialShowcase>({
     connections: [],
     maxConnections: 4,
@@ -151,12 +146,24 @@ export function DashboardProfile() {
   const displayAge = user?.age ?? profileIdentity.age
   const displayGenderSymbol = user?.gender === 'BOY' ? '♂' : user?.gender === 'GIRL' ? '♀' : '✦'
   const displayBio = user?.bio?.trim() || (user ? 'Tap Edit profile to add your bio & vibe ✨' : profileIdentity.bio)
-  const displayLevel = user?.level ?? 33
+  const displayLevel = user?.level ?? 1
   const isNewUser = Boolean(user?.isNewUser)
-  const displayTier = isNewUser
-    ? 'NEW'
-    : user?.subscriptionTier && user.subscriptionTier !== 'FREE'
-      ? user.subscriptionTier
+  const currentVipTier = user?.subscriptionTier ?? 'FREE'
+  const isVipActive = currentVipTier !== 'FREE'
+  const vipTileSublabel =
+    currentVipTier === 'VIP_PRO'
+      ? 'VIP Pro Active'
+      : currentVipTier === 'PREMIUM'
+        ? 'Premium Active'
+        : currentVipTier === 'BASIC'
+          ? 'Basic Active'
+          : 'Unlock perks'
+  const displayTier = isVipActive
+    ? currentVipTier === 'VIP_PRO'
+      ? 'VIP PRO'
+      : currentVipTier
+    : isNewUser
+      ? 'NEW'
       : isGuest
         ? profileIdentity.vipTier
         : 'MEMBER'
@@ -337,40 +344,49 @@ export function DashboardProfile() {
               {displayName}
             </h1>
             <VerifiedTick className="size-5" />
-            <span className="inline-flex items-center rounded-full bg-blush/55 px-2.5 py-0.5 text-[11px] font-bold text-plum-text">
+            <span
+              className={cn(
+                'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold',
+                user?.gender === 'BOY'
+                  ? 'bg-sky-100/90 text-sky-700'
+                  : user?.gender === 'GIRL'
+                    ? 'bg-rose-100/85 text-rose-700'
+                    : 'bg-lavender/15 text-plum-text',
+              )}
+            >
               {displayGenderSymbol} {displayAge}
             </span>
           </div>
 
-          <div className="mt-1 flex items-center gap-2">
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-medium text-ink-soft">ID: {displayId}</span>
             <button
               type="button"
               onClick={handleCopyId}
-              aria-label="Copy user ID"
-              className="inline-flex items-center gap-1 rounded-full bg-canvas px-2 py-0.5 text-[10px] font-semibold text-plum-text transition-colors hover:bg-lavender-light/40"
+              aria-label={copiedId ? 'Copied user ID' : 'Copy user ID'}
+              title={copiedId ? 'Copied!' : 'Copy ID'}
+              className="grid size-5 place-items-center rounded-full bg-canvas text-ink-soft transition-colors hover:bg-lavender-light/40 hover:text-plum-text"
             >
               {copiedId ? (
-                <>
-                  <Check className="size-3 text-emerald-600" aria-hidden="true" />
-                  Copied
-                </>
+                <Check className="size-3 text-emerald-600" aria-hidden="true" />
               ) : (
-                <>
-                  <Copy className="size-3" aria-hidden="true" />
-                  Copy
-                </>
+                <Copy className="size-3" aria-hidden="true" />
               )}
             </button>
+            <OfficialTag tier={user?.officialTier} />
           </div>
         </div>
 
         {/* Gamified VIP Crest & Level Badges */}
         <div className="mt-3.5 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-linear-to-r from-night-deep via-plum to-amber-600 px-3 py-1 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow-xs">
+          <button
+            type="button"
+            onClick={() => setIsVipOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-linear-to-r from-night-deep via-plum to-amber-600 px-3 py-1 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow-xs transition-transform active:scale-95"
+          >
             <Crown className="size-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
             {displayTier}
-          </span>
+          </button>
 
           {profileBadges.map((badge) => (
             <span
@@ -417,21 +433,71 @@ export function DashboardProfile() {
         ))}
       </dl>
 
-      {/* OchatLive Quick Action Tiles */}
+      {/* OchatLive Quick Action Tiles — 100% Real Live Data */}
       <section aria-label="Quick profile shortcuts" className="mx-3.5 mt-3 grid grid-cols-4 gap-2">
-        {profileQuickActions.map((action) => (
-          <Link
-            key={action.id}
-            href={action.href}
-            className="flex flex-col items-center gap-1.5 rounded-[20px] border border-line bg-surface px-2 py-3 text-center shadow-card transition-transform active:scale-95"
+        <button
+          type="button"
+          onClick={() =>
+            document.getElementById('gift-wall-heading')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          }
+          className="flex flex-col items-center gap-1.5 rounded-[20px] border border-line bg-surface px-2 py-3 text-center shadow-card transition-transform active:scale-95"
+        >
+          <span className="grid size-10 place-items-center rounded-2xl bg-amber-100/90 text-amber-700">
+            <Gift className="size-4.5" aria-hidden="true" />
+          </span>
+          <span className="text-[11px] font-bold leading-tight text-ink">Gift Vault</span>
+          <span className="text-[10px] text-ink-soft">{social.totalGiftsReceived} received</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsVipOpen(true)}
+          className={cn(
+            'flex flex-col items-center gap-1.5 rounded-[20px] border px-2 py-3 text-center shadow-card transition-transform active:scale-95',
+            isVipActive
+              ? 'border-amber-300/80 bg-gradient-to-b from-amber-50/80 to-surface'
+              : 'border-line bg-surface',
+          )}
+        >
+          <span
+            className={cn(
+              'grid size-10 place-items-center rounded-2xl',
+              isVipActive ? 'bg-amber-200/80 text-amber-800' : 'bg-lavender/20 text-plum-text',
+            )}
           >
-            <span className={cn('grid size-10 place-items-center rounded-2xl', action.tint)}>
-              <QuickActionIcon icon={action.icon} />
-            </span>
-            <span className="text-[11px] font-bold leading-tight text-ink">{action.label}</span>
-            <span className="text-[10px] text-ink-soft">{action.sublabel}</span>
-          </Link>
-        ))}
+            <Crown className="size-4.5" aria-hidden="true" />
+          </span>
+          <span className="text-[11px] font-bold leading-tight text-ink">
+            {isVipActive ? 'Royal VIP' : 'Upgrade VIP'}
+          </span>
+          <span className={cn('text-[10px]', isVipActive ? 'font-semibold text-amber-700' : 'text-ink-soft')}>
+            {vipTileSublabel}
+          </span>
+        </button>
+
+        <Link
+          href="/dashboard/rooms"
+          className="flex flex-col items-center gap-1.5 rounded-[20px] border border-line bg-surface px-2 py-3 text-center shadow-card transition-transform active:scale-95"
+        >
+          <span className="grid size-10 place-items-center rounded-2xl bg-rose-100/80 text-rose-700">
+            <Radio className="size-4.5" aria-hidden="true" />
+          </span>
+          <span className="text-[11px] font-bold leading-tight text-ink">Live Rooms</span>
+          <span className="text-[10px] text-ink-soft">
+            {user?.isHost ? 'Host access' : `${livePresence.activeNowCount} live`}
+          </span>
+        </Link>
+
+        <Link
+          href="/dashboard/missions"
+          className="flex flex-col items-center gap-1.5 rounded-[20px] border border-line bg-surface px-2 py-3 text-center shadow-card transition-transform active:scale-95"
+        >
+          <span className="grid size-10 place-items-center rounded-2xl bg-amber-100/75 text-amber-800">
+            <Sparkles className="size-4.5" aria-hidden="true" />
+          </span>
+          <span className="text-[11px] font-bold leading-tight text-ink">Missions</span>
+          <span className="text-[10px] text-ink-soft">Lv. {displayLevel} · Daily</span>
+        </Link>
       </section>
 
       {/* Connections (0/4) — 100% Real Data Only */}
@@ -477,7 +543,15 @@ export function DashboardProfile() {
           <div className="mt-3 space-y-2">
             {social.pendingRequests.map((req) => {
               const roleLabel =
-                req.kind === 'LOVER' ? 'Lover' : req.kind === 'FRIEND' ? 'Bestie / Friend' : 'Bro / Sis'
+                req.kind === 'LOVER'
+                  ? 'Lover'
+                  : req.kind === 'FRIEND'
+                    ? 'Friend'
+                    : req.kind === 'BRO'
+                      ? 'Bro'
+                      : req.kind === 'SIS'
+                        ? 'Sis'
+                        : 'Bro / Sis'
               return (
                 <div
                   key={req.id}
@@ -539,13 +613,22 @@ export function DashboardProfile() {
           <ul className="mt-3 grid grid-cols-2 gap-2.5">
             {social.connections.map((conn) => {
               const isLover = conn.kind === 'LOVER'
-              const isBroSis = conn.kind === 'BRO_SIS'
-              const roleLabel = isLover ? 'Lover' : isBroSis ? 'Bro / Sis' : 'Friend'
+              const isBro = conn.kind === 'BRO' || conn.kind === 'BRO_SIS'
+              const isSis = conn.kind === 'SIS'
+              const roleLabel = isLover
+                ? 'Lover'
+                : isBro
+                  ? 'Bro'
+                  : isSis
+                    ? 'Sis'
+                    : 'Friend'
               const cardBg = isLover
                 ? 'border-rose-200/80 from-rose-50/90 to-pink-50/60'
-                : isBroSis
+                : isBro
                   ? 'border-amber-200/80 from-amber-50/90 to-orange-50/60'
-                  : 'border-purple-200/80 from-purple-50/90 to-fuchsia-50/50'
+                  : isSis
+                    ? 'border-pink-200/80 from-pink-50/90 to-rose-50/60'
+                    : 'border-purple-200/80 from-purple-50/90 to-fuchsia-50/50'
               const attribution =
                 conn.sender.id === user?.id
                   ? `You → ${conn.receiver.name}`
@@ -881,6 +964,11 @@ export function DashboardProfile() {
         open={isConnectionsOpen}
         onClose={() => setIsConnectionsOpen(false)}
         currentCount={social.connections.length}
+      />
+
+      <VipUpgradeDrawer
+        open={isVipOpen}
+        onClose={() => setIsVipOpen(false)}
       />
     </div>
   )

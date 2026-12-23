@@ -33,6 +33,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
+import { OfficialTag } from '@/components/ochat/official-tag'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import { startConversation } from '@/lib/chat-client'
 import {
@@ -230,7 +231,14 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
     setSuccessText(null)
     try {
       await sendConnectionRequest(profile.id, kind)
-      const label = kind === 'LOVER' ? 'Lover' : kind === 'FRIEND' ? 'Bestie / Friend' : 'Bro / Sis'
+      const label =
+        kind === 'LOVER'
+          ? 'Lover'
+          : kind === 'FRIEND'
+            ? 'Friend'
+            : kind === 'BRO'
+              ? 'Bro'
+              : 'Sis'
       setSuccessText(`${label} connection request sent to ${profile.name}!`)
       setActionPanel('none')
     } catch (err) {
@@ -335,21 +343,24 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
               </div>
             </div>
 
-            {/* Top Utility Row: Copy ID + Close */}
+            {/* Top Utility Row: Copy ID + Official Tag + Close */}
             <div className="absolute top-3.5 right-4 left-4 flex items-center justify-between">
               {profile?.numericId ? (
-                <button
-                  type="button"
-                  onClick={handleCopyId}
-                  className="inline-flex items-center gap-1 rounded-full bg-lavender/10 px-2.5 py-1 text-[11px] font-bold text-ink-soft transition hover:bg-lavender/18 hover:text-ink"
-                >
-                  <span>ID {profile.numericId}</span>
-                  {copiedId ? (
-                    <Check className="size-3 text-emerald-600" aria-hidden="true" />
-                  ) : (
-                    <Copy className="size-3" aria-hidden="true" />
-                  )}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyId}
+                    className="inline-flex items-center gap-1 rounded-full bg-lavender/10 px-2.5 py-1 text-[11px] font-bold text-ink-soft transition hover:bg-lavender/18 hover:text-ink"
+                  >
+                    <span>ID {profile.numericId}</span>
+                    {copiedId ? (
+                      <Check className="size-3 text-emerald-600" aria-hidden="true" />
+                    ) : (
+                      <Copy className="size-3" aria-hidden="true" />
+                    )}
+                  </button>
+                  <OfficialTag tier={profile.officialTier} />
+                </div>
               ) : (
                 <span />
               )}
@@ -382,7 +393,16 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
               {/* Compact Badges Row: Age/Gender, Level, Zone */}
               <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
                 {profile?.age && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-100/80 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold',
+                      profile.gender === 'BOY'
+                        ? 'bg-sky-100/90 text-sky-700'
+                        : profile.gender === 'GIRL'
+                          ? 'bg-rose-100/85 text-rose-700'
+                          : 'bg-lavender/15 text-plum-text',
+                    )}
+                  >
                     {genderSymbol} {profile.age}
                   </span>
                 )}
@@ -541,12 +561,13 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
                     <p className="mb-2 text-center text-[11px] font-bold text-ink-soft">
                       Send Connection Request to {displayName}
                     </p>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-4 gap-1.5">
                       {(
                         [
                           { kind: 'LOVER', label: 'Lover', icon: Heart, cls: 'bg-rose-50 text-rose-700 border-rose-200' },
                           { kind: 'FRIEND', label: 'Friend', icon: Users, cls: 'bg-purple-50 text-plum-text border-purple-200' },
-                          { kind: 'BRO_SIS', label: 'Bro / Sis', icon: Shield, cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+                          { kind: 'BRO', label: 'Bro', icon: Shield, cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+                          { kind: 'SIS', label: 'Sis', icon: Sparkles, cls: 'bg-pink-50 text-pink-700 border-pink-200' },
                         ] as const
                       ).map((opt) => {
                         const Icon = opt.icon

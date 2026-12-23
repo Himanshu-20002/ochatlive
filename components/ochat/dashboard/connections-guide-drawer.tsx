@@ -31,9 +31,9 @@ const CONNECTION_TYPES = [
   },
   {
     id: 'FRIEND',
-    title: 'Bestie / Friend',
-    slots: 'Up to 2 Slots',
-    tagline: 'Close friends you vibe and game with daily',
+    title: 'Friend',
+    slots: '1 Slot',
+    tagline: 'Your closest bestie you vibe and game with daily',
     perks: ['Friend tag shown on profile & DMs', 'Instant visibility in Friends chat filter'],
     icon: Users,
     cardClass:
@@ -43,17 +43,30 @@ const CONNECTION_TYPES = [
     pillClass: 'bg-purple-100 text-plum-text',
   },
   {
-    id: 'BRO_SIS',
-    title: 'Bro / Sis',
+    id: 'BRO',
+    title: 'Bro',
     slots: '1 Slot',
-    tagline: 'Your trusted inner circle & room squad',
-    perks: ['Royal Shield badge on profile cards', 'Featured together in your Connections wall'],
+    tagline: 'Your ride-or-die brother in rooms & games',
+    perks: ['Bro shield badge on profile cards', 'Featured together on your Connections wall'],
     icon: Shield,
     cardClass:
       'border-amber-200/90 bg-gradient-to-br from-amber-50/95 via-orange-50/65 to-white',
     iconClass:
       'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-[0_6px_16px_rgba(245,158,11,0.3)]',
     pillClass: 'bg-amber-100 text-amber-800',
+  },
+  {
+    id: 'SIS',
+    title: 'Sis',
+    slots: '1 Slot',
+    tagline: 'Your closest sister & trusted inner circle',
+    perks: ['Sis sparkle badge on profile cards', 'Featured together on your Connections wall'],
+    icon: Sparkles,
+    cardClass:
+      'border-pink-200/90 bg-gradient-to-br from-pink-50/95 via-rose-50/65 to-white',
+    iconClass:
+      'bg-gradient-to-br from-pink-400 to-rose-500 text-white shadow-[0_6px_16px_rgba(236,72,153,0.3)]',
+    pillClass: 'bg-pink-100 text-pink-700',
   },
 ] as const
 

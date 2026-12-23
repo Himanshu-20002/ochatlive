@@ -59,6 +59,7 @@ function serializeUser(user: {
   zone?: string | null
   interests?: string[]
   subscriptionTier: string
+  officialTier?: string | null
   isHost?: boolean
   isAdultVerified: boolean
   level: number
@@ -98,6 +99,7 @@ function serializeUser(user: {
     zone: user.zone?.trim() || 'Love Zone',
     interests: user.interests ?? [],
     subscriptionTier: user.subscriptionTier,
+    officialTier: user.officialTier ?? 'NONE',
     isHost: Boolean(user.isHost),
     isAdultVerified: user.isAdultVerified,
     level: user.level,

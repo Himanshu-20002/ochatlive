@@ -11,7 +11,9 @@ const visitThrottleMap = new Map<string, number>()
 
 const CONNECTION_SLOT_LIMITS = {
   LOVER: 1,
-  FRIEND: 2,
+  FRIEND: 1,
+  BRO: 1,
+  SIS: 1,
   BRO_SIS: 1,
 } as const
 const MAX_TOTAL_CONNECTIONS = 4
@@ -25,7 +27,7 @@ const PROFILE_GIFT_CATALOG = [
 ] as const
 
 const connectionRequestSchema = z.object({
-  kind: z.enum(['LOVER', 'FRIEND', 'BRO_SIS']),
+  kind: z.enum(['LOVER', 'FRIEND', 'BRO', 'SIS']),
 })
 
 const connectionRespondSchema = z.object({
@@ -36,9 +38,11 @@ const profileGiftSchema = z.object({
   giftId: z.string().trim().min(1).max(32),
 })
 
+type ActiveConnectionKind = 'LOVER' | 'FRIEND' | 'BRO' | 'SIS' | 'BRO_SIS'
+
 async function checkConnectionSlotAvailable(
   userId: string,
-  kind: 'LOVER' | 'FRIEND' | 'BRO_SIS',
+  kind: ActiveConnectionKind,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const accepted = await prisma.relationshipTag.findMany({
     where: {
@@ -52,7 +56,16 @@ async function checkConnectionSlotAvailable(
   }
   const kindCount = accepted.filter((item) => item.kind === kind).length
   if (kindCount >= CONNECTION_SLOT_LIMITS[kind]) {
-    const label = kind === 'LOVER' ? 'Lover' : kind === 'FRIEND' ? 'Bestie / Friend' : 'Bro / Sis'
+    const label =
+      kind === 'LOVER'
+        ? 'Lover'
+        : kind === 'FRIEND'
+          ? 'Friend'
+          : kind === 'BRO'
+            ? 'Bro'
+            : kind === 'SIS'
+              ? 'Sis'
+              : 'Bro / Sis'
     return { ok: false, reason: `${label} slot limit (${CONNECTION_SLOT_LIMITS[kind]}) reached.` }
   }
   return { ok: true }
@@ -107,6 +120,7 @@ export async function usersRoutes(app: FastifyInstance) {
           isHost: true,
           isBanned: true,
           subscriptionTier: true,
+          officialTier: true,
           followersCount: true,
           followingCount: true,
           visitorsCount: true,
@@ -189,6 +203,7 @@ export async function usersRoutes(app: FastifyInstance) {
         level: user.level,
         isHost: Boolean(user.isHost),
         subscriptionTier: user.subscriptionTier,
+        officialTier: user.officialTier ?? 'NONE',
         followersCount: Math.max(0, user.followersCount),
         followingCount: Math.max(0, user.followingCount),
         visitorsCount,

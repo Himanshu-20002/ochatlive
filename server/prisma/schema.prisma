@@ -27,8 +27,16 @@ enum SubscriptionTier {
   VIP_PRO
 }
 
+enum OfficialTier {
+  NONE
+  INTERNAL
+  EXTERNAL
+}
+
 enum RelationshipKind {
   FRIEND
+  BRO
+  SIS
   BRO_SIS
   LOVER
 }
@@ -72,6 +80,7 @@ model User {
   followersCount   Int              @default(0)
   visitorsCount    Int              @default(0)
   subscriptionTier SubscriptionTier @default(FREE)
+  officialTier     OfficialTier     @default(NONE)
   isHost           Boolean          @default(false)
   isBanned         Boolean          @default(false)
   createdAt        DateTime         @default(now())

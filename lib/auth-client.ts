@@ -16,6 +16,8 @@ export type OChatUserPhoto = {
   createdAt: string
 }
 
+export type OfficialTier = 'NONE' | 'INTERNAL' | 'EXTERNAL'
+
 export type OChatUserProfile = {
   id: string
   numericId: number
@@ -30,6 +32,7 @@ export type OChatUserProfile = {
   photos?: OChatUserPhoto[]
   profileMusic?: OChatProfileMusic | null
   subscriptionTier?: string
+  officialTier?: OfficialTier
   isHost?: boolean
   isAdultVerified: boolean
   level: number

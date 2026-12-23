@@ -1,6 +1,12 @@
-import { API_BASE_URL, getStoredAuthToken, type OChatProfileMusic, type OChatWallet } from './auth-client'
+import {
+  API_BASE_URL,
+  getStoredAuthToken,
+  type OChatProfileMusic,
+  type OChatWallet,
+  type OfficialTier,
+} from './auth-client'
 
-export type ConnectionKind = 'LOVER' | 'FRIEND' | 'BRO_SIS'
+export type ConnectionKind = 'LOVER' | 'FRIEND' | 'BRO' | 'SIS' | 'BRO_SIS'
 
 export type SocialPersonSummary = {
   id: string
@@ -66,6 +72,7 @@ export type PublicUserProfileCard = {
   level: number
   isHost: boolean
   subscriptionTier: string
+  officialTier?: OfficialTier
   followersCount: number
   followingCount: number
   visitorsCount?: number
@@ -314,4 +321,63 @@ export async function sendProfileGift(
     throw new Error(data.error ?? 'Could not send gift')
   }
   return data
+}
+
+export type VipTierId = 'BASIC' | 'PREMIUM' | 'VIP_PRO'
+
+export const VIP_PLAN_OPTIONS: {
+  id: VipTierId
+  name: string
+  rank: number
+  priceInr: number
+  coinCost: number
+  popular?: boolean
+  perks: string[]
+}[] = [
+  {
+    id: 'BASIC',
+    name: 'Basic VIP',
+    rank: 1,
+    priceInr: 99,
+    coinCost: 200,
+    perks: ['Golden VIP badge on Profile & Chats', 'Highlighted presence in DMs'],
+  },
+  {
+    id: 'PREMIUM',
+    name: 'Premium VIP',
+    rank: 2,
+    priceInr: 299,
+    coinCost: 500,
+    popular: true,
+    perks: ['All Basic VIP perks', '+25% Mission XP boost', 'Golden prestige aura on chats'],
+  },
+  {
+    id: 'VIP_PRO',
+    name: 'VIP Pro',
+    rank: 3,
+    priceInr: 499,
+    coinCost: 1000,
+    perks: ['All Premium VIP perks', 'Royal VIP Pro crown everywhere', 'Priority room spotlight'],
+  },
+]
+
+export async function upgradeVipTier(
+  tier: VipTierId,
+): Promise<{ ok: boolean; subscriptionTier: VipTierId; wallet: OChatWallet }> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to upgrade to VIP')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/economy/vip/upgrade`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ tier }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.error ?? 'Could not complete VIP upgrade')
+  }
+  return data as { ok: boolean; subscriptionTier: VipTierId; wallet: OChatWallet }
 }
