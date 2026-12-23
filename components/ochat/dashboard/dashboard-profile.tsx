@@ -42,6 +42,7 @@ import {
   type ProfileWalletItem,
 } from '@/Data/profile-dummy-data'
 import { cn } from '@/lib/utils'
+import { ConnectionsGuideDrawer } from './connections-guide-drawer'
 import { useDashboardSession } from './dashboard-session-provider'
 import { HelpCentreDrawer } from './help-centre-drawer'
 import { ProfileMomentsCard } from './profile-moments-card'
@@ -89,6 +90,7 @@ export function DashboardProfile() {
   const [copiedId, setCopiedId] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
+  const [isConnectionsOpen, setIsConnectionsOpen] = useState(false)
   const [editName, setEditName] = useState('')
   const [editBio, setEditBio] = useState('')
   const [editAvatarUrl, setEditAvatarUrl] = useState('')
@@ -398,17 +400,25 @@ export function DashboardProfile() {
               Connections
             </h2>
             <span className="text-xs font-semibold text-ink-soft">
-              ({isNewUser ? 0 : profileConnections.length}/9)
+              ({isNewUser ? 0 : Math.min(4, profileConnections.length)}/4)
             </span>
-            <HelpCircle className="size-3.5 text-ink-soft" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setIsConnectionsOpen(true)}
+              aria-label="Learn about OchatLive connection types"
+              className="text-ink-soft transition-colors hover:text-ink"
+            >
+              <HelpCircle className="size-3.5" aria-hidden="true" />
+            </button>
           </div>
-          <Link
-            href="/dashboard/chat"
-            aria-label="View all connections"
-            className="text-ink-soft transition-colors hover:text-ink"
+          <button
+            type="button"
+            onClick={() => setIsConnectionsOpen(true)}
+            aria-label="View platform connection types"
+            className="grid size-7 place-items-center rounded-full text-ink-soft transition-colors hover:bg-canvas hover:text-ink"
           >
             <ChevronRight className="size-4" aria-hidden="true" />
-          </Link>
+          </button>
         </div>
 
         {isNewUser ? (
@@ -734,6 +744,12 @@ export function DashboardProfile() {
           </form>
         </div>
       )}
+
+      <ConnectionsGuideDrawer
+        open={isConnectionsOpen}
+        onClose={() => setIsConnectionsOpen(false)}
+        currentCount={isNewUser ? 0 : profileConnections.length}
+      />
     </div>
   )
 }
