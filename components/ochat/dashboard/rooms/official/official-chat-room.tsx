@@ -113,7 +113,11 @@ export function OfficialChatRoom() {
   const currentUserName = user?.name ?? 'Guest'
   const currentUserAvatar = user?.avatarUrl || PRESET_AVATARS[0].src
   const currentUserGender: 'boy' | 'girl' = user?.gender === 'GIRL' ? 'girl' : 'boy'
-  const isCurrentUserHost = Boolean(user?.isHost)
+  const canTakeHostSeat = Boolean(
+    user?.isHost ||
+      user?.officialTier === 'INTERNAL' ||
+      user?.officialTier === 'EXTERNAL',
+  )
 
   const [seats, setSeats] = useState<OfficialSeat[]>(createEmptyOfficialSeats)
   const [viewers, setViewers] = useState<RoomViewer[]>([])
@@ -444,8 +448,8 @@ export function OfficialChatRoom() {
       return
     }
 
-    if (seat.tier === 'vip' && !isCurrentUserHost) {
-      showToast('🔒 Only Hosts can sit on the Host throne')
+    if (seat.tier === 'vip' && !canTakeHostSeat) {
+      showToast('🔒 Only Officials & Hosts can sit on the Host throne')
       return
     }
 
@@ -672,13 +676,13 @@ export function OfficialChatRoom() {
             className="animate-palace-rise pointer-events-none absolute bottom-[16.5%] left-1/2 z-10 w-[72%] -translate-x-1/2 object-contain drop-shadow-[0_8px_16px_rgba(24,14,42,0.45)] will-change-transform select-none"
           />
 
-          {/* Layer 4A: Top Tier — 2 Host Thrones (Host-only) */}
+          {/* Layer 4A: Top Tier — 2 Host Thrones (Officials & Hosts) */}
           <div className="absolute bottom-[40.5%] left-1/2 z-15 flex -translate-x-1/2 items-end justify-center gap-3 sm:gap-5">
             {vipSeats.map((seat, idx) => (
               <PalaceSeat
                 key={seat.id}
                 seat={seat}
-                locked={!isCurrentUserHost}
+                locked={!canTakeHostSeat}
                 onClick={handleSeatClick}
                 entranceDelay={`${200 + idx * 60}ms`}
               />

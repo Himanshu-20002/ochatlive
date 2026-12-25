@@ -121,9 +121,9 @@ export function PalaceSeat({ seat, onClick, entranceDelay, locked = false }: Pal
 
       {/* Royal Banner / Seat Nameplate */}
       {isVip ? (
-        <div className="-mt-3.5 relative z-10 flex items-center gap-1 rounded-full border border-amber-100/80 bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 px-2.5 py-0.5 shadow-[0_3px_8px_rgba(24,14,42,0.45)]">
+        <div className="-mt-3.5 relative z-10 flex max-w-[106px] items-center gap-1 rounded-full border border-amber-100/80 bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 px-2.5 py-0.5 shadow-[0_3px_8px_rgba(24,14,42,0.45)]">
           <Crown className="size-2.5 shrink-0 fill-[#4c1d3d] text-[#4c1d3d]" aria-hidden="true" />
-          <span className="max-w-[58px] truncate text-[10px] font-extrabold text-[#351738]">
+          <span className="max-w-[84px] truncate text-[10px] font-extrabold text-[#351738]">
             {occupant ? occupant.name : label}
           </span>
         </div>

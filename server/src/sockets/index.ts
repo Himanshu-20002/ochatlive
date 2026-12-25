@@ -373,19 +373,30 @@ export function attachSockets(
   }
 
   roomNs.on('connection', (socket) => {
+    const rawRoomToken =
+      typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null
+    const authUserPromise: Promise<string | null> =
+      rawRoomToken && verifyToken
+        ? verifyToken(rawRoomToken)
+            .then((decoded) => decoded?.sub ?? null)
+            .catch(() => null)
+        : Promise.resolve(null)
+
     socket.on(
       'room:join',
-      (payload: {
+      async (payload: {
         roomCode?: string
         user?: { id?: string; name?: string; avatar?: string; gender?: 'boy' | 'girl' }
       }) => {
+        const verifiedUserId = await authUserPromise
         const roomCode = payload?.roomCode?.trim() || '2001'
         const member: LiveRoomMember = {
-          userId: payload?.user?.id || socket.id,
+          userId: verifiedUserId || payload?.user?.id || socket.id,
           name: (payload?.user?.name || 'Guest').trim().slice(0, 32),
           avatar: payload?.user?.avatar || '/images/avatars/boy-1.webp',
           gender: payload?.user?.gender === 'girl' ? 'girl' : 'boy',
         }
+        socket.data.verifiedUserId = verifiedUserId
 
         // Leave previous room if any
         if (socket.data.roomCode && socket.data.roomCode !== roomCode) {
@@ -430,13 +441,29 @@ export function attachSockets(
       const member = socket.data.member as LiveRoomMember | undefined
       if (!roomCode || !member || !Number.isInteger(seatNumber) || seatNumber < 1 || seatNumber > 20) return
 
-      // Official Room (2000) seats 1 & 2 are reserved for Hosts only
+      // Official Room (2000) seats 1 & 2 are reserved for Officials (INTERNAL/EXTERNAL) and Hosts
       if (roomCode === '2000' && seatNumber <= 2) {
-        const dbUser = await prisma.user
-          .findUnique({ where: { id: member.userId }, select: { isHost: true } })
-          .catch(() => null)
-        if (!dbUser?.isHost) {
-          socket.emit('room:error', { message: 'Only Hosts can sit on the Host throne.' })
+        const verifiedId =
+          typeof socket.data.verifiedUserId === 'string'
+            ? socket.data.verifiedUserId
+            : await authUserPromise
+        const dbUser = verifiedId
+          ? await prisma.user
+              .findUnique({
+                where: { id: verifiedId },
+                select: { isHost: true, officialTier: true },
+              })
+              .catch(() => null)
+          : null
+        const canSitOnHostThrone = Boolean(
+          dbUser?.isHost ||
+            dbUser?.officialTier === 'INTERNAL' ||
+            dbUser?.officialTier === 'EXTERNAL',
+        )
+        if (!canSitOnHostThrone) {
+          socket.emit('room:error', {
+            message: 'Only Officials and Hosts can sit on the Host throne.',
+          })
           return
         }
       }
@@ -467,10 +494,17 @@ export function attachSockets(
         seats: serializeSeats(state.seats),
         viewers: serializeViewers(state),
       })
+      const seatLabel =
+        roomCode === '2000' && seatNumber === 1
+          ? 'the Host throne'
+          : roomCode === '2000' && seatNumber === 2
+            ? 'the Co-Host throne'
+            : `Seat ${seatNumber}`
+
       pushRoomMessage(roomCode, state, {
         id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         author: member.name,
-        text: `👑 ${member.name} took Seat ${seatNumber}`,
+        text: `👑 ${member.name} took ${seatLabel}`,
         isSystem: true,
         createdAt: new Date().toISOString(),
       })
