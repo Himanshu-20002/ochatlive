@@ -1,5 +1,6 @@
 'use client'
 
+import { AnimatePresence, motion } from 'framer-motion'
 import { Crown, Lock, MicOff, Plus } from 'lucide-react'
 import { memo } from 'react'
 
@@ -12,9 +13,16 @@ type PalaceSeatProps = {
   onClick: (seat: OfficialSeat) => void
   entranceDelay?: string
   locked?: boolean
+  activeEmoji?: string | null
 }
 
-export const PalaceSeat = memo(function PalaceSeat({ seat, onClick, entranceDelay, locked = false }: PalaceSeatProps) {
+export const PalaceSeat = memo(function PalaceSeat({
+  seat,
+  onClick,
+  entranceDelay,
+  locked = false,
+  activeEmoji = null,
+}: PalaceSeatProps) {
   const { occupant, tier, label } = seat
   const isVip = tier === 'vip'
   const isSpeaking = Boolean(occupant?.isSpeaking && !occupant?.isMuted)
@@ -90,6 +98,20 @@ export const PalaceSeat = memo(function PalaceSeat({ seat, onClick, entranceDela
                 }}
                 className="h-full w-full object-cover"
               />
+              <AnimatePresence>
+                {activeEmoji && (
+                  <motion.span
+                    key={activeEmoji}
+                    initial={{ opacity: 0, scale: 0.4 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.75 }}
+                    transition={{ duration: 0.25 }}
+                    className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-black/40 text-2xl backdrop-blur-[1px] sm:text-3xl"
+                  >
+                    {activeEmoji}
+                  </motion.span>
+                )}
+              </AnimatePresence>
             </div>
           ) : (
             <div className="grid h-full w-full place-items-center">

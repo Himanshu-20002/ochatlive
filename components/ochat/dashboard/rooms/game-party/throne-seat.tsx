@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'framer-motion'
 import { MicOff, Plus } from 'lucide-react'
 import Image from 'next/image'
 import { memo } from 'react'
@@ -9,9 +10,14 @@ import { cn } from '@/lib/utils'
 type ThroneSeatProps = {
   seat: PartySeat
   onSelect: (seat: PartySeat) => void
+  activeEmoji?: string | null
 }
 
-export const ThroneSeat = memo(function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
+export const ThroneSeat = memo(function ThroneSeat({
+  seat,
+  onSelect,
+  activeEmoji = null,
+}: ThroneSeatProps) {
   const occupant = seat.occupant
 
   if (!occupant) {
@@ -110,6 +116,20 @@ export const ThroneSeat = memo(function ThroneSeat({ seat, onSelect }: ThroneSea
               }}
               className="h-full w-full object-cover"
             />
+            <AnimatePresence>
+              {activeEmoji && (
+                <motion.span
+                  key={activeEmoji}
+                  initial={{ opacity: 0, scale: 0.4 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.75 }}
+                  transition={{ duration: 0.25 }}
+                  className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-full bg-black/40 text-2xl backdrop-blur-[1px]"
+                >
+                  {activeEmoji}
+                </motion.span>
+              )}
+            </AnimatePresence>
           </span>
         </span>
 
