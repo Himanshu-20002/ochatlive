@@ -428,8 +428,13 @@ export async function usersRoutes(app: FastifyInstance) {
 
     const users = await prisma.user.findMany({
       where: { id: { in: Array.from(userIds) } },
-      select: { id: true, name: true, avatarUrl: true, zone: true },
+      select: { id: true, name: true, avatarUrl: true, zone: true, connectionOrder: true },
     })
+    const targetUserOrder =
+      users.find((u) => u.id === targetId)?.connectionOrder ?? []
+    const orderRank = new Map<string, number>(
+      targetUserOrder.map((id, idx) => [id, idx]),
+    )
     const userMap = new Map(
       users.map((u) => [
         u.id,
@@ -450,19 +455,25 @@ export async function usersRoutes(app: FastifyInstance) {
         zone: 'Love Zone',
       }
 
-    const connections = acceptedTags.map((tag) => {
-      const sender = fallbackPerson(tag.senderId)
-      const receiver = fallbackPerson(tag.receiverId)
-      const peer = tag.senderId === targetId ? receiver : sender
-      return {
-        id: tag.id,
-        kind: tag.kind,
-        sender,
-        receiver,
-        peer,
-        createdAt: tag.createdAt.toISOString(),
-      }
-    })
+    const connections = acceptedTags
+      .map((tag) => {
+        const sender = fallbackPerson(tag.senderId)
+        const receiver = fallbackPerson(tag.receiverId)
+        const peer = tag.senderId === targetId ? receiver : sender
+        return {
+          id: tag.id,
+          kind: tag.kind,
+          sender,
+          receiver,
+          peer,
+          createdAt: tag.createdAt.toISOString(),
+        }
+      })
+      .sort((a, b) => {
+        const ra = orderRank.has(a.id) ? orderRank.get(a.id)! : Number.MAX_SAFE_INTEGER
+        const rb = orderRank.has(b.id) ? orderRank.get(b.id)! : Number.MAX_SAFE_INTEGER
+        return ra - rb
+      })
 
     const pendingRequests = pendingTags.map((tag) => ({
       id: tag.id,
@@ -629,6 +640,48 @@ export async function usersRoutes(app: FastifyInstance) {
     },
   )
 
+  // Reorder accepted connections placement for the current user's profile
+  app.put('/api/v1/connections/reorder', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const userId = decoded.sub
+    const body = request.body as { order?: unknown } | null
+    const rawOrder = Array.isArray(body?.order) ? body.order : null
+    if (!rawOrder || rawOrder.length > 10) {
+      return reply.code(400).send({ error: 'Invalid connection order.' })
+    }
+
+    const uniqueIds: string[] = []
+    for (const item of rawOrder) {
+      if (typeof item !== 'string' || !OBJECT_ID_RE.test(item)) {
+        return reply.code(400).send({ error: 'Invalid connection ID in order.' })
+      }
+      if (!uniqueIds.includes(item)) uniqueIds.push(item)
+    }
+
+    const accepted = await prisma.relationshipTag.findMany({
+      where: {
+        accepted: true,
+        OR: [{ senderId: userId }, { receiverId: userId }],
+      },
+      select: { id: true },
+    })
+    const allowedSet = new Set(accepted.map((row) => row.id))
+    const sanitizedOrder = uniqueIds.filter((id) => allowedSet.has(id))
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { connectionOrder: sanitizedOrder },
+    })
+
+    return reply.send({ ok: true, order: sanitizedOrder })
+  })
+
   // Remove an accepted connection or cancel a pending request
   app.delete<{ Params: { id: string } }>('/api/v1/connections/:id', async (request, reply) => {
     let decoded: { sub: string }
@@ -651,6 +704,21 @@ export async function usersRoutes(app: FastifyInstance) {
 
     await prisma.relationshipTag.delete({ where: { id: connId } })
     const otherId = tag.senderId === userId ? tag.receiverId : tag.senderId
+
+    // Clean removed ID from both users' connectionOrder (best-effort)
+    Promise.all([tag.senderId, tag.receiverId].map(async (uid) => {
+      const u = await prisma.user.findUnique({
+        where: { id: uid },
+        select: { connectionOrder: true },
+      })
+      if (u?.connectionOrder?.includes(connId)) {
+        await prisma.user.update({
+          where: { id: uid },
+          data: { connectionOrder: u.connectionOrder.filter((id) => id !== connId) },
+        })
+      }
+    })).catch(() => {})
+
     emitToUser(otherId, 'profile:social_updated', { kind: 'connection_removed' })
 
     return reply.send({ ok: true })

@@ -10,14 +10,13 @@ import {
   LogOut,
   Mic,
   MicOff,
-  Send,
   Trash2,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 
 import {
@@ -42,6 +41,7 @@ import { useRoomVoice } from '@/lib/use-room-voice'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../../dashboard-session-provider'
 import { useUserProfileSheet } from '../../user-profile-sheet'
+import { RoomChatComposer } from '../shared/room-chat-composer'
 import { RoomProfileSheet } from '../shared/room-profile-sheet'
 import { RoomTopNavbar } from '../shared/room-top-navbar'
 import { ThroneSeat } from './throne-seat'
@@ -88,7 +88,6 @@ export function GamePartyRoom() {
   const [isMicOn, setIsMicOn] = useState(false)
   const [isSpeakerOn, setIsSpeakerOn] = useState(true)
   const [messages, setMessages] = useState<RoomChatMessage[]>([])
-  const [chatInput, setChatInput] = useState('')
   const [activeSheet, setActiveSheet] = useState<'none' | 'games' | 'gifts' | 'viewers'>('none')
   const [showExitModal, setShowExitModal] = useState(false)
   const [showClearChatModal, setShowClearChatModal] = useState(false)
@@ -99,7 +98,7 @@ export function GamePartyRoom() {
     user?.officialTier === 'EXTERNAL' ||
     Boolean(roomProfile?.canEdit)
   const [isRoomProfileOpen, setIsRoomProfileOpen] = useState(false)
-  const [isRoomFollowed, setIsRoomFollowed] = useState(false)
+  const [isRoomFollowed, setIsRoomFollowed] = useState<boolean | null>(null)
   const [isFollowPending, setIsFollowPending] = useState(false)
   const [activeGameId, setActiveGameId] = useState(roomMiniGames[0].id)
   const [toastText, setToastText] = useState<string | null>(null)
@@ -112,11 +111,11 @@ export function GamePartyRoom() {
   const activeGame = roomMiniGames.find((g) => g.id === activeGameId) ?? roomMiniGames[0]
   const mySeat = partySeats.find((s) => s.occupant?.isCurrentUser) ?? null
 
-  const showToast = (text: string) => {
+  const showToast = useCallback((text: string) => {
     setToastText(text)
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     toastTimerRef.current = window.setTimeout(() => setToastText(null), 2200)
-  }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -242,24 +241,28 @@ export function GamePartyRoom() {
     },
   })
 
-  // Sync LiveKit server-side active speakers directly onto throne wave rings
+  // Reference-stable sync of LiveKit active speakers onto throne wave rings (skips untouched seats)
   useEffect(() => {
     const activeSet = new Set(activeSpeakerIds)
-    setPartySeats((prev) =>
-      prev.map((seat) =>
-        seat.occupant
-          ? {
-              ...seat,
-              occupant: {
-                ...seat.occupant,
-                isSpeaking:
-                  !seat.occupant.isMuted &&
-                  Boolean(seat.occupant.userId && activeSet.has(seat.occupant.userId)),
-              },
-            }
-          : seat,
-      ),
-    )
+    setPartySeats((prev) => {
+      let anyChanged = false
+      const next = prev.map((seat) => {
+        if (!seat.occupant) return seat
+        const nextSpeaking =
+          !seat.occupant.isMuted &&
+          Boolean(seat.occupant.userId && activeSet.has(seat.occupant.userId))
+        if (seat.occupant.isSpeaking === nextSpeaking) return seat
+        anyChanged = true
+        return {
+          ...seat,
+          occupant: {
+            ...seat.occupant,
+            isSpeaking: nextSpeaking,
+          },
+        }
+      })
+      return anyChanged ? next : prev
+    })
   }, [activeSpeakerIds])
 
   const applyServerSeats = (serverSeats: ServerSeatSnapshot[]) => {
@@ -364,31 +367,40 @@ export function GamePartyRoom() {
   useEffect(() => {
     const list = chatListRef.current
     if (!list) return
-    list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' })
+    const rafId = window.requestAnimationFrame(() => {
+      list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' })
+    })
+    return () => window.cancelAnimationFrame(rafId)
   }, [messages.length])
 
-  const handleSeatClick = (seat: PartySeat) => {
-    const socket = socketRef.current
-    if (seat.occupant?.isCurrentUser) {
-      socket?.emit('seat:leave', { roomCode: gamePartyRoomMeta.roomId })
-      showToast('Stepped down to audience')
-      return
-    }
+  const isMicOnRef = useRef(isMicOn)
+  isMicOnRef.current = isMicOn
 
-    if (!seat.occupant) {
-      socket?.emit('seat:take', {
-        roomCode: gamePartyRoomMeta.roomId,
-        seatNumber: seat.seatNumber,
-        isMuted: !isMicOn,
-      })
-      showToast(`Seated on Seat ${seat.seatNumber}!`)
-    } else if (seat.occupant.userId) {
-      openUserProfile(seat.occupant.userId, {
-        name: seat.occupant.name,
-        avatarUrl: seat.occupant.avatar,
-      })
-    }
-  }
+  const handleSeatClick = useCallback(
+    (seat: PartySeat) => {
+      const socket = socketRef.current
+      if (seat.occupant?.isCurrentUser) {
+        socket?.emit('seat:leave', { roomCode: gamePartyRoomMeta.roomId })
+        showToast('Stepped down to audience')
+        return
+      }
+
+      if (!seat.occupant) {
+        socket?.emit('seat:take', {
+          roomCode: gamePartyRoomMeta.roomId,
+          seatNumber: seat.seatNumber,
+          isMuted: !isMicOnRef.current,
+        })
+        showToast(`Seated on Seat ${seat.seatNumber}!`)
+      } else if (seat.occupant.userId) {
+        openUserProfile(seat.occupant.userId, {
+          name: seat.occupant.name,
+          avatarUrl: seat.occupant.avatar,
+        })
+      }
+    },
+    [openUserProfile, showToast],
+  )
 
   const handleToggleMic = () => {
     const nextMic = !isMicOn
@@ -399,16 +411,12 @@ export function GamePartyRoom() {
     })
   }
 
-  const handleSendMessage = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const trimmed = chatInput.trim()
-    if (!trimmed) return
+  const handleSendChatText = useCallback((trimmed: string) => {
     socketRef.current?.emit('room:chat', {
       roomCode: gamePartyRoomMeta.roomId,
       text: trimmed,
     })
-    setChatInput('')
-  }
+  }, [])
 
   const handleSendGift = (gift: RoomGiftItem) => {
     setActiveSheet('none')
@@ -562,10 +570,10 @@ export function GamePartyRoom() {
             <li
               key={msg.id}
               className={cn(
-                'w-fit max-w-[88%] rounded-xl px-2.5 py-1.5 text-[11px] leading-snug backdrop-blur-md',
+                'w-fit max-w-[88%] rounded-xl px-2.5 py-1.5 text-[11px] leading-snug',
                 msg.isSystem
-                  ? 'border border-amber-300/30 bg-amber-400/15 font-semibold text-amber-100'
-                  : 'border border-white/12 bg-night-deep/45 text-surface/95',
+                  ? 'border border-amber-300/30 bg-amber-950/75 font-semibold text-amber-100'
+                  : 'border border-white/12 bg-night-deep/85 text-surface/95',
               )}
             >
               {!msg.isSystem && (
@@ -595,32 +603,14 @@ export function GamePartyRoom() {
       </section>
 
       {/* Streamlined Bottom Control Dock */}
-      <footer className="relative z-20 border-t border-white/10 bg-night-deep/65 px-3 pt-2.5 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur-xl">
+      <footer className="relative z-20 border-t border-white/10 bg-night-deep/90 px-3 pt-2.5 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
         <div className="flex items-center gap-2">
-          <form
-            onSubmit={handleSendMessage}
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 py-1.5 pr-1.5 pl-3.5"
-          >
-            <label htmlFor="party-chat-input" className="sr-only">
-              Message the room
-            </label>
-            <input
-              id="party-chat-input"
-              type="text"
-              value={chatInput}
-              onChange={(event) => setChatInput(event.target.value)}
-              placeholder="Say something..."
-              className="min-w-0 flex-1 bg-transparent text-xs text-surface outline-none placeholder:text-surface/50"
-            />
-            <button
-              type="submit"
-              disabled={!chatInput.trim()}
-              aria-label="Send message"
-              className="grid size-7 shrink-0 place-items-center rounded-full bg-lavender text-surface disabled:opacity-35"
-            >
-              <Send className="size-3.5" aria-hidden="true" />
-            </button>
-          </form>
+          <RoomChatComposer
+            onSend={handleSendChatText}
+            placeholder="Say something..."
+            wrapperClassName="gap-1.5 py-1.5 pr-1.5 pl-3.5"
+            sendButtonClassName="size-7 bg-lavender text-surface"
+          />
 
           {isRoomAdmin && (
             <button
@@ -933,9 +923,37 @@ export function GamePartyRoom() {
 
       <RoomProfileSheet
         open={isRoomProfileOpen}
-        room={roomProfile}
+        room={
+          roomProfile ?? {
+            id: gamePartyRoomMeta.roomId,
+            roomCode: gamePartyRoomMeta.roomId,
+            title: gamePartyRoomMeta.title,
+            type: 'GAME_PARTY',
+            avatarUrl: gamePartyRoomMeta.avatar,
+            coverUrl: gamePartyRoomMeta.avatar,
+            announcement: 'Welcome to Game Party — take a seat and play live with friends!',
+            tags: ['Game Party', 'Voice Chat', 'Fun'],
+            country: 'India',
+            language: 'English / Hindi',
+            isOfficial: false,
+            badges: ['party-hub', 'active'],
+            level: 10,
+            xp: 0,
+            nextLevelXp: 1000,
+            followersCount: 0,
+            liveCount,
+            maxSeats: 20,
+            isLive: true,
+            isFollowed: Boolean(isRoomFollowed),
+            canEdit: isRoomAdmin,
+            host: null,
+            events: [],
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          }
+        }
         liveCountFallback={liveCount}
-        isFollowed={isRoomFollowed}
+        isFollowed={Boolean(isRoomFollowed)}
         isFollowPending={isFollowPending}
         onClose={() => setIsRoomProfileOpen(false)}
         onToggleFollow={() => void handleToggleRoomFollow()}

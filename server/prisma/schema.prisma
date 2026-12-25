@@ -70,6 +70,7 @@ model User {
   bio              String?
   zone             String           @default("Love Zone")
   interests        String[]         @default([])
+  connectionOrder  String[]         @default([])
   voiceBioUrl      String?
   profileMusic     ProfileMusic?
   level             Int              @default(1)

@@ -1,5 +1,6 @@
 import { MicOff, Plus } from 'lucide-react'
 import Image from 'next/image'
+import { memo } from 'react'
 
 import { THRONE_IMAGES, type PartySeat } from '@/Data/game-party-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
@@ -10,7 +11,7 @@ type ThroneSeatProps = {
   onSelect: (seat: PartySeat) => void
 }
 
-export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
+export const ThroneSeat = memo(function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
   const occupant = seat.occupant
 
   if (!occupant) {
@@ -28,13 +29,13 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
             alt=""
             fill
             loading="eager"
-            decoding="sync"
+            decoding="async"
             sizes="74px"
-            className="pointer-events-none object-contain opacity-80 drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition-all duration-200 group-hover:scale-105 group-hover:opacity-100"
+            className="pointer-events-none object-contain opacity-80 transition-transform duration-150 group-hover:scale-105 group-hover:opacity-100"
           />
 
           {/* Plus button nestled right on the empty chair backrest */}
-          <span className="relative z-10 -mt-2.5 grid size-7 place-items-center rounded-full border border-amber-200/60 bg-night-deep/65 text-amber-200 shadow-sm backdrop-blur-xs transition-all duration-200 group-hover:scale-110 group-hover:border-amber-300 group-hover:bg-amber-400/25 group-active:scale-95 sm:size-7.5">
+          <span className="relative z-10 -mt-2.5 grid size-7 place-items-center rounded-full border border-amber-200/60 bg-night-deep/80 text-amber-200 shadow-sm transition-transform duration-150 group-hover:scale-110 group-hover:border-amber-300 group-hover:bg-amber-400/25 group-active:scale-95 sm:size-7.5">
             <Plus className="size-3.5 stroke-[2.8]" aria-hidden="true" />
           </span>
         </div>
@@ -72,9 +73,9 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
           alt=""
           fill
           loading="eager"
-          decoding="sync"
+          decoding="async"
           sizes="74px"
-          className="pointer-events-none object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition-transform duration-200 group-hover:scale-105"
+          className="pointer-events-none object-contain transition-transform duration-150 group-hover:scale-105"
         />
 
         {/* Player portrait nestled cleanly inside the throne backrest */}
@@ -123,7 +124,7 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
       </div>
 
       {/* Crisp single-line name */}
-      <span className="inline-flex max-w-[60px] items-center gap-0.5 truncate text-[10px] font-bold text-surface drop-shadow-xs">
+      <span className="inline-flex max-w-[60px] items-center gap-0.5 truncate text-[10px] font-bold text-surface">
         {occupant.isSpeaking && (
           <span
             aria-hidden="true"
@@ -134,4 +135,4 @@ export function ThroneSeat({ seat, onSelect }: ThroneSeatProps) {
       </span>
     </button>
   )
-}
+})

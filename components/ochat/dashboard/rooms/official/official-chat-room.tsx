@@ -10,8 +10,6 @@ import {
   LogOut,
   Mic,
   MicOff,
-  Send,
-  Sparkles,
   Trash2,
   Trophy,
   Volume2,
@@ -19,7 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 
 import {
@@ -42,6 +40,7 @@ import { useRoomVoice } from '@/lib/use-room-voice'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../../dashboard-session-provider'
 import { useUserProfileSheet } from '../../user-profile-sheet'
+import { RoomChatComposer } from '../shared/room-chat-composer'
 import { RoomProfileSheet } from '../shared/room-profile-sheet'
 import { RoomTopNavbar } from '../shared/room-top-navbar'
 import { PalaceSeat } from './palace-seat'
@@ -125,8 +124,8 @@ export function OfficialChatRoom() {
   const [isMicOn, setIsMicOn] = useState(false)
   const [isAudioOn, setIsAudioOn] = useState(true)
   const [messages, setMessages] = useState<OfficialChatMessage[]>([])
-  const [chatInput, setChatInput] = useState('')
   const [activeSheet, setActiveSheet] = useState<'none' | 'gifts' | 'games' | 'viewers'>('none')
+  const [isTabHidden, setIsTabHidden] = useState(false)
   const [showExitModal, setShowExitModal] = useState(false)
   const [showClearChatModal, setShowClearChatModal] = useState(false)
   const [isClearingChat, setIsClearingChat] = useState(false)
@@ -136,7 +135,7 @@ export function OfficialChatRoom() {
     user?.officialTier === 'EXTERNAL' ||
     Boolean(roomProfile?.canEdit)
   const [isRoomProfileOpen, setIsRoomProfileOpen] = useState(false)
-  const [isRoomFollowed, setIsRoomFollowed] = useState(false)
+  const [isRoomFollowed, setIsRoomFollowed] = useState<boolean | null>(null)
   const [isFollowPending, setIsFollowPending] = useState(false)
   const [toastText, setToastText] = useState<string | null>(null)
   const [reactionBursts, setReactionBursts] = useState<number[]>([])
@@ -290,31 +289,42 @@ export function OfficialChatRoom() {
     },
   })
 
-  // Sync LiveKit server-side active speakers directly onto seat wave rings
+  // Pause infinite ambient sky animations when tab is hidden to prevent GPU thermal throttling
+  useEffect(() => {
+    const onVisibility = () => setIsTabHidden(document.hidden)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
+
+  // Reference-stable sync of LiveKit active speakers onto seat wave rings (skips untouched seats)
   useEffect(() => {
     const activeSet = new Set(activeSpeakerIds)
-    setSeats((prev) =>
-      prev.map((seat) =>
-        seat.occupant
-          ? {
-              ...seat,
-              occupant: {
-                ...seat.occupant,
-                isSpeaking:
-                  !seat.occupant.isMuted &&
-                  Boolean(seat.occupant.userId && activeSet.has(seat.occupant.userId)),
-              },
-            }
-          : seat,
-      ),
-    )
+    setSeats((prev) => {
+      let anyChanged = false
+      const next = prev.map((seat) => {
+        if (!seat.occupant) return seat
+        const nextSpeaking =
+          !seat.occupant.isMuted &&
+          Boolean(seat.occupant.userId && activeSet.has(seat.occupant.userId))
+        if (seat.occupant.isSpeaking === nextSpeaking) return seat
+        anyChanged = true
+        return {
+          ...seat,
+          occupant: {
+            ...seat.occupant,
+            isSpeaking: nextSpeaking,
+          },
+        }
+      })
+      return anyChanged ? next : prev
+    })
   }, [activeSpeakerIds])
 
-  const showToast = (text: string) => {
+  const showToast = useCallback((text: string) => {
     setToastText(text)
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     toastTimerRef.current = window.setTimeout(() => setToastText(null), 2200)
-  }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -428,38 +438,49 @@ export function OfficialChatRoom() {
   useEffect(() => {
     const list = chatListRef.current
     if (!list) return
-    list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' })
+    const rafId = window.requestAnimationFrame(() => {
+      list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' })
+    })
+    return () => window.cancelAnimationFrame(rafId)
   }, [messages.length])
 
-  const handleSeatClick = (seat: OfficialSeat) => {
-    if (seat.occupant?.isCurrentUser) {
-      socketRef.current?.emit('seat:leave', { roomCode: officialChatRoomMeta.roomId })
-      showToast('Stepped down to audience')
-      return
-    }
+  const canTakeHostSeatRef = useRef(canTakeHostSeat)
+  canTakeHostSeatRef.current = canTakeHostSeat
+  const isMicOnRef = useRef(isMicOn)
+  isMicOnRef.current = isMicOn
 
-    if (seat.occupant) {
-      if (seat.occupant.userId) {
-        openUserProfile(seat.occupant.userId, {
-          name: seat.occupant.name,
-          avatarUrl: seat.occupant.avatar,
-        })
+  const handleSeatClick = useCallback(
+    (seat: OfficialSeat) => {
+      if (seat.occupant?.isCurrentUser) {
+        socketRef.current?.emit('seat:leave', { roomCode: officialChatRoomMeta.roomId })
+        showToast('Stepped down to audience')
+        return
       }
-      return
-    }
 
-    if (seat.tier === 'vip' && !canTakeHostSeat) {
-      showToast('🔒 Only Officials & Hosts can sit on the Host throne')
-      return
-    }
+      if (seat.occupant) {
+        if (seat.occupant.userId) {
+          openUserProfile(seat.occupant.userId, {
+            name: seat.occupant.name,
+            avatarUrl: seat.occupant.avatar,
+          })
+        }
+        return
+      }
 
-    socketRef.current?.emit('seat:take', {
-      roomCode: officialChatRoomMeta.roomId,
-      seatNumber: seat.seatNumber,
-      isMuted: !isMicOn,
-    })
-    showToast(`Took ${seat.tier === 'vip' ? seat.label : `Seat ${seat.seatNumber}`}`)
-  }
+      if (seat.tier === 'vip' && !canTakeHostSeatRef.current) {
+        showToast('🔒 Only Officials & Hosts can sit on the Host throne')
+        return
+      }
+
+      socketRef.current?.emit('seat:take', {
+        roomCode: officialChatRoomMeta.roomId,
+        seatNumber: seat.seatNumber,
+        isMuted: !isMicOnRef.current,
+      })
+      showToast(`Took ${seat.tier === 'vip' ? seat.label : `Seat ${seat.seatNumber}`}`)
+    },
+    [openUserProfile, showToast],
+  )
 
   const handleToggleMic = () => {
     const nextMic = !isMicOn
@@ -475,16 +496,12 @@ export function OfficialChatRoom() {
     }
   }
 
-  const handleSendMessage = (e: FormEvent) => {
-    e.preventDefault()
-    const trimmed = chatInput.trim()
-    if (!trimmed) return
+  const handleSendChatText = useCallback((trimmed: string) => {
     socketRef.current?.emit('room:chat', {
       roomCode: officialChatRoomMeta.roomId,
       text: trimmed,
     })
-    setChatInput('')
-  }
+  }, [])
 
   const handleQuickChip = (chip: string) => {
     socketRef.current?.emit('room:chat', {
@@ -524,35 +541,62 @@ export function OfficialChatRoom() {
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,#261847_0%,#583889_34%,#9e69be_56%,#4b296b_76%,#24163e_100%)]"
       />
 
-      {/* Clean Blinking & Moving Stars + Small Rising/Sideways Clouds */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-72 overflow-hidden">
-        {TWINKLE_STARS.map((star, idx) => (
-          <span
-            key={idx}
-            style={{ animationDelay: star.delay, animationDuration: star.duration }}
-            className={cn(
-              'animate-palace-star absolute size-[3px] rounded-full bg-amber-100/85 shadow-[0_0_6px_rgba(254,243,199,0.85)] will-change-transform',
-              star.pos,
-            )}
-          />
-        ))}
+      {/* Clean Blinking & Moving Stars + Small Rising/Sideways Clouds (paused when hidden/modal open) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-72 overflow-hidden [contain:layout_style_paint]"
+      >
+        {TWINKLE_STARS.map((star, idx) => {
+          const paused =
+            isTabHidden ||
+            activeSheet !== 'none' ||
+            isRoomProfileOpen ||
+            showExitModal ||
+            showClearChatModal
+          return (
+            <span
+              key={idx}
+              style={{
+                animationDelay: star.delay,
+                animationDuration: star.duration,
+                animationPlayState: paused ? 'paused' : 'running',
+              }}
+              className={cn(
+                'animate-palace-star absolute size-[3px] rounded-full bg-amber-100/85 will-change-transform',
+                star.pos,
+              )}
+            />
+          )
+        })}
 
-        {/* Small Soft Rising & Sideways Drifting Twilight Clouds */}
-        {SKY_CLOUDS.map((cloud, idx) => (
-          <svg
-            key={idx}
-            viewBox="0 0 120 46"
-            style={{ animationDelay: cloud.delay, animationDuration: cloud.duration }}
-            className={cn(
-              'absolute h-auto blur-[1.5px] will-change-transform',
-              cloud.mode === 'side' ? 'animate-palace-cloud-side' : 'animate-palace-cloud',
-              cloud.pos,
-            )}
-            fill="rgba(243, 214, 252, 0.28)"
-          >
-            <path d="M20 38h80c10 0 17-6 17-14 0-8-6-14-14-15-4-5-10-7-16-6-5-7-16-8-24-3-6-4-14-4-20 1-8-1-16 3-19 11-7 1-13 7-13 14 0 7 6 12 19 12Z" />
-          </svg>
-        ))}
+        {/* Small Soft Rising & Sideways Drifting Twilight Clouds (pure transform+opacity, zero SVG blur) */}
+        {SKY_CLOUDS.map((cloud, idx) => {
+          const paused =
+            isTabHidden ||
+            activeSheet !== 'none' ||
+            isRoomProfileOpen ||
+            showExitModal ||
+            showClearChatModal
+          return (
+            <svg
+              key={idx}
+              viewBox="0 0 120 46"
+              style={{
+                animationDelay: cloud.delay,
+                animationDuration: cloud.duration,
+                animationPlayState: paused ? 'paused' : 'running',
+              }}
+              className={cn(
+                'absolute h-auto will-change-transform',
+                cloud.mode === 'side' ? 'animate-palace-cloud-side' : 'animate-palace-cloud',
+                cloud.pos,
+              )}
+              fill="rgba(243, 214, 252, 0.2)"
+            >
+              <path d="M20 38h80c10 0 17-6 17-14 0-8-6-14-14-15-4-5-10-7-16-6-5-7-16-8-24-3-6-4-14-4-20 1-8-1-16 3-19 11-7 1-13 7-13 14 0 7 6 12 19 12Z" />
+            </svg>
+          )
+        })}
       </div>
 
       {/* Top Palace Header — shared RoomTopNavbar */}
@@ -641,39 +685,39 @@ export function OfficialChatRoom() {
       )}
 
       {/* Layered Royal Palace Stage — seamless bottom fade into chat */}
-      <section aria-label="Royal Palace Stage" className="relative z-10 mt-1 w-full shrink-0">
+      <section aria-label="Royal Palace Stage" className="relative z-10 mt-1 w-full shrink-0 [contain:layout_style_paint]">
         <div className="relative mx-auto aspect-square w-full max-w-md overflow-hidden">
           {/* Layer 1: Marble Arches, Columns & Purple-Gold Carpet with smooth bottom fade */}
           <img
             src="/images/rooms/official-chat/palace-arches.webp"
             alt=""
-            decoding="sync"
-            className="animate-palace-arches pointer-events-none absolute inset-0 h-full w-full object-cover object-top [mask-image:linear-gradient(to_bottom,black_74%,transparent_100%)] will-change-transform select-none"
+            decoding="async"
+            className="animate-palace-arches pointer-events-none absolute inset-0 h-full w-full object-cover object-top [mask-image:linear-gradient(to_bottom,black_74%,transparent_100%)] select-none"
           />
 
           {/* Layer 2: Flanking Floral Urn Pedestals (left & mirrored right, tucked closer inside) */}
           <img
             src="/images/rooms/official-chat/urn-pedestal.webp"
             alt=""
-            decoding="sync"
+            decoding="async"
             style={{ '--wing-x': '-20px', '--wing-sx': 1, animationDelay: '90ms' } as CSSProperties}
-            className="animate-palace-wing pointer-events-none absolute bottom-[13%] left-[3.5%] z-[5] w-[14.5%] object-contain drop-shadow-[0_6px_12px_rgba(24,14,42,0.45)] will-change-transform select-none"
+            className="animate-palace-wing pointer-events-none absolute bottom-[13%] left-[3.5%] z-[5] w-[14.5%] object-contain select-none"
           />
           <img
             src="/images/rooms/official-chat/urn-pedestal.webp"
             alt=""
-            decoding="sync"
+            decoding="async"
             style={{ '--wing-x': '20px', '--wing-sx': -1, animationDelay: '90ms' } as CSSProperties}
-            className="animate-palace-wing pointer-events-none absolute right-[3.5%] bottom-[13%] z-[5] w-[14.5%] object-contain drop-shadow-[0_6px_12px_rgba(24,14,42,0.45)] will-change-transform select-none"
+            className="animate-palace-wing pointer-events-none absolute right-[3.5%] bottom-[13%] z-[5] w-[14.5%] object-contain select-none"
           />
 
           {/* Layer 3: Upper Royal Podium */}
           <img
             src="/images/rooms/official-chat/podium-upper.webp"
             alt=""
-            decoding="sync"
+            decoding="async"
             style={{ animationDelay: '130ms' }}
-            className="animate-palace-rise pointer-events-none absolute bottom-[16.5%] left-1/2 z-10 w-[72%] -translate-x-1/2 object-contain drop-shadow-[0_8px_16px_rgba(24,14,42,0.45)] will-change-transform select-none"
+            className="animate-palace-rise pointer-events-none absolute bottom-[16.5%] left-1/2 z-10 w-[72%] -translate-x-1/2 object-contain select-none"
           />
 
           {/* Layer 4A: Top Tier — 2 Host Thrones (Officials & Hosts) */}
@@ -693,9 +737,9 @@ export function OfficialChatRoom() {
           <img
             src="/images/rooms/official-chat/podium-lower.webp"
             alt=""
-            decoding="sync"
+            decoding="async"
             style={{ animationDelay: '170ms' }}
-            className="animate-palace-rise pointer-events-none absolute bottom-[9.5%] left-1/2 z-20 w-[84%] -translate-x-1/2 object-contain drop-shadow-[0_8px_16px_rgba(24,14,42,0.5)] will-change-transform select-none"
+            className="animate-palace-rise pointer-events-none absolute bottom-[9.5%] left-1/2 z-20 w-[84%] -translate-x-1/2 object-contain select-none"
           />
 
           {/* Layer 6: Bottom Tier — 6 Guest Mic Chairs */}
@@ -764,41 +808,32 @@ export function OfficialChatRoom() {
             <Gamepad2 className="size-4 text-amber-300" aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => showToast('🪙 Claimed +50 Daily Royal Chest!')}
-            aria-label="Open daily royal chest"
-            className="pointer-events-auto relative grid size-9 place-items-center rounded-full border border-amber-300/45 bg-gradient-to-b from-amber-300/30 to-amber-500/35 text-sm shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
-          >
-            <span aria-hidden="true">🧰</span>
-            <span className="absolute -top-1 -right-1 rounded-full bg-rose-500 px-1 text-[8px] font-black text-white">
-              +50
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleReactionBurst}
-            aria-label="Send reaction"
-            className="pointer-events-auto grid size-9 place-items-center rounded-full border border-pink-300/45 bg-pink-500/30 text-pink-200 shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-90"
-          >
-            <Sparkles className="size-4" aria-hidden="true" />
-          </button>
+          {isRoomAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowClearChatModal(true)}
+              aria-label="Clear room chat"
+              title="Clear chat (Admin)"
+              className="pointer-events-auto grid size-9 place-items-center rounded-full border border-rose-300/40 bg-rose-500/25 text-rose-200 shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <ul
           ref={chatListRef}
           aria-label="Room chat messages"
-          className="relative z-10 flex max-h-full flex-col gap-1.5 overflow-y-auto pr-14 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="relative z-10 flex max-h-full flex-col gap-1.5 overflow-y-auto overscroll-contain pr-14 [contain:layout_style_paint] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {messages.map((msg) => (
             <li
               key={msg.id}
               className={cn(
-                'w-fit max-w-[92%] rounded-2xl px-3 py-1.5 text-xs leading-snug backdrop-blur-md',
+                'w-fit max-w-[92%] rounded-2xl px-3 py-1.5 text-xs leading-snug',
                 msg.isSystem
-                  ? 'border border-amber-300/30 bg-amber-400/15 text-amber-100'
-                  : 'border border-white/10 bg-[#1a0f30]/75 text-white/95',
+                  ? 'border border-amber-300/30 bg-amber-950/75 text-amber-100'
+                  : 'border border-white/10 bg-[#160c2b]/88 text-white/95',
               )}
             >
               {!msg.isSystem && (
@@ -823,7 +858,7 @@ export function OfficialChatRoom() {
               key={chip}
               type="button"
               onClick={() => handleQuickChip(chip)}
-              className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-white/90 backdrop-blur-sm transition-transform active:scale-95"
+              className="shrink-0 rounded-full border border-white/15 bg-[#261646]/85 px-2.5 py-0.5 text-[10px] font-semibold text-white/90 transition-transform active:scale-95"
             >
               {chip}
             </button>
@@ -835,11 +870,11 @@ export function OfficialChatRoom() {
       <footer
         style={{ animationDelay: '410ms' }}
         className={cn(
-          'animate-palace-rise relative z-20 border-t border-white/10 bg-[#190e2e]/95 px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur-md transition-[opacity,transform] duration-200',
+          'animate-palace-rise relative z-20 border-t border-white/10 bg-[#190e2e]/96 px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)] transition-[opacity,transform] duration-200',
           isExiting && 'translate-y-4 opacity-0',
         )}
       >
-        <form onSubmit={handleSendMessage} className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -872,34 +907,7 @@ export function OfficialChatRoom() {
             {isMicOn ? <Mic className="size-4" /> : <MicOff className="size-4" />}
           </button>
 
-          <div className="flex min-w-0 flex-1 items-center rounded-full border border-white/15 bg-white/10 px-3 py-1">
-            <input
-              type="text"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Say hi..."
-              className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder:text-white/50 focus:outline-none"
-            />
-            <button
-              type="submit"
-              aria-label="Send message"
-              className="ml-1 grid size-6.5 shrink-0 place-items-center rounded-full bg-amber-400 text-[#261844] transition-transform active:scale-90"
-            >
-              <Send className="size-3" aria-hidden="true" />
-            </button>
-          </div>
-
-          {isRoomAdmin && (
-            <button
-              type="button"
-              onClick={() => setShowClearChatModal(true)}
-              aria-label="Clear room chat"
-              title="Clear chat (Admin)"
-              className="grid size-9 shrink-0 place-items-center rounded-full border border-rose-300/35 bg-rose-500/20 text-rose-200 transition-transform active:scale-95"
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </button>
-          )}
+          <RoomChatComposer onSend={handleSendChatText} />
 
           <button
             type="button"
@@ -909,7 +917,7 @@ export function OfficialChatRoom() {
           >
             <Gift className="size-4" aria-hidden="true" />
           </button>
-        </form>
+        </div>
       </footer>
 
       {/* Royal Gift Sheet */}
@@ -1092,9 +1100,37 @@ export function OfficialChatRoom() {
 
       <RoomProfileSheet
         open={isRoomProfileOpen}
-        room={roomProfile}
+        room={
+          roomProfile ?? {
+            id: officialChatRoomMeta.roomId,
+            roomCode: officialChatRoomMeta.roomId,
+            title: officialChatRoomMeta.title,
+            type: 'OFFICIAL',
+            avatarUrl: officialChatRoomMeta.avatar,
+            coverUrl: officialChatRoomMeta.avatar,
+            announcement: 'Welcome to the Official Royal Lounge — join a seat and vibe live!',
+            tags: ['Official', 'Voice Lounge', 'Music'],
+            country: 'India',
+            language: 'English / Hindi',
+            isOfficial: true,
+            badges: ['official', 'verified'],
+            level: 30,
+            xp: 0,
+            nextLevelXp: 1000,
+            followersCount: 0,
+            liveCount,
+            maxSeats: 8,
+            isLive: true,
+            isFollowed: Boolean(isRoomFollowed),
+            canEdit: isRoomAdmin,
+            host: null,
+            events: [],
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          }
+        }
         liveCountFallback={liveCount}
-        isFollowed={isRoomFollowed}
+        isFollowed={Boolean(isRoomFollowed)}
         isFollowPending={isFollowPending}
         onClose={() => setIsRoomProfileOpen(false)}
         onToggleFollow={() => void handleToggleRoomFollow()}

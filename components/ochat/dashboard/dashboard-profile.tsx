@@ -49,6 +49,7 @@ import { ConnectionCard } from './connection-card'
 import { ConnectionsGuideDrawer } from './connections-guide-drawer'
 import { useDashboardSession } from './dashboard-session-provider'
 import { HelpCentreDrawer } from './help-centre-drawer'
+import { ManageConnectionsDrawer } from './manage-connections-drawer'
 import { ProfileMomentsCard } from './profile-moments-card'
 import { ProfileMusicPlayer } from './profile-music-player'
 import { ProfileZoneBadge } from './profile-zone-badge'
@@ -92,6 +93,7 @@ export function DashboardProfile() {
   const { openUserProfile } = useUserProfileSheet()
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isConnectionsOpen, setIsConnectionsOpen] = useState(false)
+  const [isManageConnectionsOpen, setIsManageConnectionsOpen] = useState(false)
   const [isVipOpen, setIsVipOpen] = useState(false)
   const [social, setSocial] = useState<UserSocialShowcase>({
     connections: [],
@@ -523,14 +525,27 @@ export function DashboardProfile() {
               <HelpCircle className="size-3.5" aria-hidden="true" />
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsConnectionsOpen(true)}
-            aria-label="View platform connection types"
-            className="grid size-7 place-items-center rounded-full text-ink-soft transition-colors hover:bg-canvas hover:text-ink"
-          >
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {!isGuest && social.connections.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsManageConnectionsOpen(true)}
+                aria-label="Manage connections"
+                className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-1 text-[11px] font-bold text-plum-text transition-colors hover:bg-lavender-light/35"
+              >
+                <Pencil className="size-3" aria-hidden="true" />
+                Manage
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsConnectionsOpen(true)}
+              aria-label="View platform connection types"
+              className="grid size-7 place-items-center rounded-full text-ink-soft transition-colors hover:bg-canvas hover:text-ink"
+            >
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {socialError && (
@@ -912,6 +927,18 @@ export function DashboardProfile() {
         open={isConnectionsOpen}
         onClose={() => setIsConnectionsOpen(false)}
         currentCount={social.connections.length}
+      />
+
+      <ManageConnectionsDrawer
+        open={isManageConnectionsOpen}
+        connections={social.connections}
+        onClose={() => setIsManageConnectionsOpen(false)}
+        onConnectionsChange={(next) =>
+          setSocial((prev) => ({
+            ...prev,
+            connections: next,
+          }))
+        }
       />
 
       <VipUpgradeDrawer

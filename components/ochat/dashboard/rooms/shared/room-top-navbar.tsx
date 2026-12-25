@@ -1,7 +1,7 @@
 'use client'
 
-import { Crown, LogOut, Plus, Share, Users } from 'lucide-react'
-import { type CSSProperties } from 'react'
+import { Crown, Plus, Power, Share, Users } from 'lucide-react'
+import { type CSSProperties, memo } from 'react'
 
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import { cn } from '@/lib/utils'
@@ -12,7 +12,7 @@ type RoomTopNavbarProps = {
   avatarUrl: string
   liveCount: number
   isOfficial?: boolean
-  isFollowed: boolean
+  isFollowed: boolean | null
   onProfileClick?: () => void
   onToggleFollow: () => void
   onShare: () => void
@@ -21,7 +21,7 @@ type RoomTopNavbarProps = {
   style?: CSSProperties
 }
 
-export function RoomTopNavbar({
+export const RoomTopNavbar = memo(function RoomTopNavbar({
   title,
   roomId,
   avatarUrl,
@@ -35,6 +35,8 @@ export function RoomTopNavbar({
   className,
   style,
 }: RoomTopNavbarProps) {
+  const showFollowButton = isFollowed === false
+
   return (
     <header
       style={style}
@@ -43,11 +45,11 @@ export function RoomTopNavbar({
         className,
       )}
     >
-      {/* Left: Room identity pill with DP, name, ID + live count, and Follow button (hidden once followed) */}
+      {/* Left: Room identity pill with DP, name, ID + live count, and Follow button (shown only after confirmed unfollowed) */}
       <div
         className={cn(
           'flex min-w-0 items-center gap-2 rounded-full border border-white/15 bg-black/25 py-1 pl-1 backdrop-blur-md transition-[padding]',
-          isFollowed ? 'pr-3.5' : 'pr-1.5',
+          showFollowButton ? 'pr-1.5' : 'pr-3.5',
         )}
       >
         <button
@@ -87,7 +89,7 @@ export function RoomTopNavbar({
           </div>
         </button>
 
-        {!isFollowed && (
+        {showFollowButton && (
           <button
             type="button"
             onClick={onToggleFollow}
@@ -99,7 +101,7 @@ export function RoomTopNavbar({
         )}
       </div>
 
-      {/* Right: Share & Leave buttons */}
+      {/* Right: Share & Quit Room (Power) buttons */}
       <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
@@ -116,9 +118,9 @@ export function RoomTopNavbar({
           aria-label="Leave room"
           className="grid size-8.5 place-items-center rounded-full border border-rose-300/25 bg-rose-500/25 text-rose-100 backdrop-blur-md transition-transform hover:bg-rose-500/35 active:scale-95"
         >
-          <LogOut className="size-4" aria-hidden="true" />
+          <Power className="size-4" aria-hidden="true" />
         </button>
       </div>
     </header>
   )
-}
+})

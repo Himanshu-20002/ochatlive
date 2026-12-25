@@ -42,9 +42,10 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
   const [isManageOpen, setIsManageOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  const heroPhoto = photos[0] ?? null
-  const totalLikes = photos.reduce((sum, p) => sum + (p.likesCount ?? 0), 0)
-  const extraCount = Math.max(0, photos.length - 3)
+  const displayPhotos = photos.filter((p) => Boolean(p?.url?.trim()))
+  const heroPhoto = displayPhotos[0] ?? null
+  const totalLikes = displayPhotos.reduce((sum, p) => sum + (p.likesCount ?? 0), 0)
+  const extraCount = Math.max(0, displayPhotos.length - 3)
 
   const openFilePicker = () => {
     setErrorText(null)
@@ -125,7 +126,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
     }
   }
 
-  const activeLightboxPhoto = lightboxIndex !== null ? photos[lightboxIndex] ?? null : null
+  const activeLightboxPhoto = lightboxIndex !== null ? displayPhotos[lightboxIndex] ?? null : null
 
   return (
     <>
@@ -209,7 +210,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
           {/* Right Stacked Column */}
           <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5">
             {[1, 2].map((idx) => {
-              const photo = photos[idx]
+              const photo = displayPhotos[idx]
               if (photo) {
                 return (
                   <button
@@ -290,7 +291,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
           >
             <div className="flex w-full items-center justify-between text-white">
               <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold tabular-nums">
-                {lightboxIndex + 1} / {photos.length}
+                {lightboxIndex + 1} / {displayPhotos.length}
               </span>
               <button
                 type="button"
@@ -309,11 +310,13 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
                 className="h-full w-full object-contain"
               />
 
-              {photos.length > 1 && (
+              {displayPhotos.length > 1 && (
                 <>
                   <button
                     type="button"
-                    onClick={() => setLightboxIndex((lightboxIndex - 1 + photos.length) % photos.length)}
+                    onClick={() =>
+                      setLightboxIndex((lightboxIndex - 1 + displayPhotos.length) % displayPhotos.length)
+                    }
                     aria-label="Previous photo"
                     className="absolute top-1/2 left-2.5 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-night-deep/65 text-white backdrop-blur-xs"
                   >
@@ -321,7 +324,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
                   </button>
                   <button
                     type="button"
-                    onClick={() => setLightboxIndex((lightboxIndex + 1) % photos.length)}
+                    onClick={() => setLightboxIndex((lightboxIndex + 1) % displayPhotos.length)}
                     aria-label="Next photo"
                     className="absolute top-1/2 right-2.5 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-night-deep/65 text-white backdrop-blur-xs"
                   >
@@ -389,7 +392,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
             )}
 
             <div className="mt-4 grid grid-cols-3 gap-2.5">
-              {photos.map((photo, idx) => {
+              {displayPhotos.map((photo, idx) => {
                 const isMain = idx === 0
                 const isBusy = busyPhotoId === photo.id
                 return (

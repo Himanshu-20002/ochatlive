@@ -294,6 +294,24 @@ export async function removeConnection(connectionId: string): Promise<void> {
   }
 }
 
+export async function reorderConnections(order: string[]): Promise<void> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to reorder connections')
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/connections/reorder`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ order }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.error ?? 'Could not save connection order')
+  }
+}
+
 export async function sendProfileGift(
   userId: string,
   giftId: string,

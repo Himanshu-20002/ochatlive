@@ -265,17 +265,16 @@ export function RoomProfileSheet({
                 className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#161224]/35 via-[#161224]/75 to-[#161224]"
               />
 
-              {/* Drag Handle & Top Actions */}
-              <div className="relative z-10 flex items-center justify-between pb-3">
+              {/* Top Actions Row */}
+              <div className="relative z-10 flex items-center justify-between pt-1 pb-3">
                 <div className="flex min-w-12 items-center">
                   {room.isLive && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[9px] font-black tracking-wide text-emerald-300 backdrop-blur-md">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[9px] font-black tracking-wide text-emerald-300">
                       <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
                       LIVE
                     </span>
                   )}
                 </div>
-                <span className="h-1 w-10 rounded-full bg-white/25" aria-hidden="true" />
                 <div className="flex min-w-12 items-center justify-end gap-1.5">
                   {room.canEdit && !isEditing && (
                     <button
@@ -379,7 +378,7 @@ export function RoomProfileSheet({
 
               {/* 3-Tile Bento Stats Strip */}
               <div className="relative z-10 mt-4 grid grid-cols-3 gap-2">
-                <div className="rounded-2xl border border-white/12 bg-white/[0.06] px-2.5 py-2 backdrop-blur-md">
+                <div className="rounded-[14px] border border-white/12 bg-white/[0.06] px-2.5 py-2">
                   <div className="flex items-center justify-between text-[10px] font-bold text-surface/65">
                     <span>LEVEL</span>
                     <span className="text-amber-300 tabular-nums">LV.{room.level}</span>
@@ -401,7 +400,7 @@ export function RoomProfileSheet({
                     setIsEditing(false)
                     setActiveTab('followers')
                   }}
-                  className="rounded-2xl border border-white/12 bg-white/[0.06] px-2.5 py-2 text-left backdrop-blur-md transition hover:bg-white/10 active:scale-[0.98]"
+                  className="rounded-[14px] border border-white/12 bg-white/[0.06] px-2.5 py-2 text-left transition hover:bg-white/10 active:scale-[0.98]"
                 >
                   <p className="text-[10px] font-bold text-surface/65">FOLLOWERS</p>
                   <p className="mt-1 text-base leading-none font-black text-surface tabular-nums">
@@ -410,7 +409,7 @@ export function RoomProfileSheet({
                   <p className="mt-1 text-[9px] font-semibold text-fuchsia-200/80">Tap to view</p>
                 </button>
 
-                <div className="rounded-2xl border border-white/12 bg-white/[0.06] px-2.5 py-2 backdrop-blur-md">
+                <div className="rounded-[14px] border border-white/12 bg-white/[0.06] px-2.5 py-2">
                   <p className="text-[10px] font-bold text-surface/65">LIVE NOW</p>
                   <p className="mt-1 flex items-center gap-1 text-base leading-none font-black text-emerald-300 tabular-nums">
                     <Radio className="size-3.5 animate-pulse" aria-hidden="true" />

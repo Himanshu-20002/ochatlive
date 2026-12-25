@@ -1,6 +1,7 @@
 'use client'
 
 import { Crown, Lock, MicOff, Plus } from 'lucide-react'
+import { memo } from 'react'
 
 import type { OfficialSeat } from '@/Data/official-chat-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
@@ -13,7 +14,7 @@ type PalaceSeatProps = {
   locked?: boolean
 }
 
-export function PalaceSeat({ seat, onClick, entranceDelay, locked = false }: PalaceSeatProps) {
+export const PalaceSeat = memo(function PalaceSeat({ seat, onClick, entranceDelay, locked = false }: PalaceSeatProps) {
   const { occupant, tier, label } = seat
   const isVip = tier === 'vip'
   const isSpeaking = Boolean(occupant?.isSpeaking && !occupant?.isMuted)
@@ -21,7 +22,7 @@ export function PalaceSeat({ seat, onClick, entranceDelay, locked = false }: Pal
   return (
     <div
       style={entranceDelay ? { animationDelay: entranceDelay } : undefined}
-      className="animate-palace-seat will-change-transform"
+      className="animate-palace-seat"
     >
       <button
       type="button"
@@ -42,8 +43,8 @@ export function PalaceSeat({ seat, onClick, entranceDelay, locked = false }: Pal
           src={isVip ? '/images/rooms/official-chat/vip-throne.webp' : '/images/rooms/official-chat/guest-chair.webp'}
           alt=""
           draggable={false}
-          decoding="sync"
-          className="pointer-events-none h-full w-full object-contain drop-shadow-[0_6px_10px_rgba(24,14,42,0.5)]"
+          decoding="async"
+          className="pointer-events-none h-full w-full object-contain"
         />
 
         {/* Avatar or Empty Join Slot centered inside backrest */}
@@ -144,4 +145,4 @@ export function PalaceSeat({ seat, onClick, entranceDelay, locked = false }: Pal
       </button>
     </div>
   )
-}
+})
