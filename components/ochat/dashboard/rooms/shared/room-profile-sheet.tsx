@@ -19,7 +19,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { VerifiedTick } from '@/components/ochat/verified-tick'
@@ -90,7 +90,7 @@ function formatRoomType(type: RoomProfileDetail['type']): string {
   }
 }
 
-export function RoomProfileSheet({
+export const RoomProfileSheet = memo(function RoomProfileSheet({
   open,
   room,
   liveCountFallback,
@@ -241,7 +241,7 @@ export function RoomProfileSheet({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/65 backdrop-blur-xs"
+            className="absolute inset-0 bg-black/65"
           />
 
           {/* Velvet Stage Pass Sheet */}
@@ -249,8 +249,8 @@ export function RoomProfileSheet({
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 32, stiffness: 320 }}
-            className="relative flex max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-white/15 bg-[#161224] text-surface shadow-[0_-18px_48px_rgba(0,0,0,0.55)]"
+            transition={{ type: 'spring', damping: 32, stiffness: 340 }}
+            className="relative flex max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-white/15 bg-[#161224] text-surface shadow-[0_-18px_48px_rgba(0,0,0,0.55)] will-change-transform"
           >
             {/* Atmospheric Hero Cover */}
             <div className="relative shrink-0 overflow-hidden px-4 pt-2.5 pb-4">
@@ -281,7 +281,7 @@ export function RoomProfileSheet({
                       type="button"
                       onClick={startEdit}
                       aria-label="Edit room profile"
-                      className="inline-flex h-8 items-center gap-1 rounded-full border border-amber-300/35 bg-amber-400/15 px-2.5 text-[11px] font-bold text-amber-200 backdrop-blur-md transition active:scale-95"
+                      className="inline-flex h-8 items-center gap-1 rounded-full border border-amber-300/35 bg-amber-400/15 px-2.5 text-[11px] font-bold text-amber-200 transition active:scale-95"
                     >
                       <Pencil className="size-3" aria-hidden="true" />
                       Edit
@@ -291,7 +291,7 @@ export function RoomProfileSheet({
                     type="button"
                     onClick={onShare}
                     aria-label="Share room"
-                    className="grid size-8 place-items-center rounded-full border border-white/15 bg-black/30 text-surface/85 backdrop-blur-md transition active:scale-95"
+                    className="grid size-8 place-items-center rounded-full border border-white/15 bg-black/35 text-surface/85 transition active:scale-95"
                   >
                     <Share className="size-3.5" aria-hidden="true" />
                   </button>
@@ -299,7 +299,7 @@ export function RoomProfileSheet({
                     type="button"
                     onClick={onClose}
                     aria-label="Close"
-                    className="grid size-8 place-items-center rounded-full border border-white/15 bg-black/30 text-surface/85 backdrop-blur-md transition active:scale-95"
+                    className="grid size-8 place-items-center rounded-full border border-white/15 bg-black/35 text-surface/85 transition active:scale-95"
                   >
                     <X className="size-4" aria-hidden="true" />
                   </button>
@@ -336,7 +336,7 @@ export function RoomProfileSheet({
                     <button
                       type="button"
                       onClick={handleCopyId}
-                      className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-surface/90 backdrop-blur-md transition active:scale-95"
+                      className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-surface/90 transition active:scale-95"
                     >
                       <span className="tabular-nums">ID:{room.roomCode}</span>
                       {copiedId ? (
@@ -826,4 +826,4 @@ export function RoomProfileSheet({
     </AnimatePresence>,
     document.body,
   )
-}
+})

@@ -130,7 +130,7 @@ export const ThroneSeat = memo(function ThroneSeat({
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.75 }}
                     transition={{ duration: 0.25 }}
-                    className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-full bg-black/40 text-2xl backdrop-blur-[1px]"
+                    className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-full bg-black/45 text-2xl"
                   >
                     {activeEmoji}
                   </motion.span>

@@ -5,7 +5,20 @@ import { AccessToken } from 'livekit-server-sdk'
 import { BRAND } from '../../config/brand.js'
 import { env } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
-import { clearRoomChatMessages, getLivePresenceSnapshot } from '../../sockets/index.js'
+import {
+  broadcastRoomThemeUpdated,
+  clearRoomChatMessages,
+  getLivePresenceSnapshot,
+} from '../../sockets/index.js'
+
+const VALID_ROOM_THEMES = new Set([
+  'royal-twilight',
+  'midnight-velvet',
+  'rose-lounge',
+  'emerald-aurora',
+  'amber-palace',
+  'ocean-neon',
+])
 
 type OfficialRoomSeed = {
   roomCode: string
@@ -257,6 +270,7 @@ async function buildRoomProfileResponse(roomCode: string, viewerUserId: string |
     followersCount: Math.max(0, room.followersCount),
     liveCount,
     badges: room.badges,
+    theme: room.theme || 'royal-twilight',
     maxSeats: room.maxSeats,
     isLive: room.isLive,
     createdAt: room.createdAt.toISOString(),
@@ -478,6 +492,7 @@ export async function roomsRoutes(app: FastifyInstance) {
       language?: string
       avatarUrl?: string
       coverUrl?: string
+      theme?: string
     }
   }>('/api/v1/rooms/:roomCode', async (request, reply) => {
     let decoded: { sub: string }
@@ -489,7 +504,7 @@ export async function roomsRoutes(app: FastifyInstance) {
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
-      select: { id: true, officialTier: true, isBanned: true },
+      select: { id: true, name: true, officialTier: true, isBanned: true },
     })
     if (!user || user.isBanned) {
       return reply.code(401).send({ error: 'Unauthorized' })
@@ -512,6 +527,7 @@ export async function roomsRoutes(app: FastifyInstance) {
       language?: string
       avatarUrl?: string
       coverUrl?: string
+      theme?: string
     } = {}
 
     if (typeof body.title === 'string') {
@@ -564,10 +580,22 @@ export async function roomsRoutes(app: FastifyInstance) {
       updateData.coverUrl = safeUrl
     }
 
+    if (typeof body.theme === 'string') {
+      const candidate = body.theme.trim()
+      if (!VALID_ROOM_THEMES.has(candidate)) {
+        return reply.code(400).send({ error: 'Invalid room theme' })
+      }
+      updateData.theme = candidate
+    }
+
     await prisma.room.update({
       where: { id: room.id },
       data: updateData,
     })
+
+    if (updateData.theme) {
+      broadcastRoomThemeUpdated(room.roomCode, updateData.theme, user.name)
+    }
 
     const updatedRoom = await buildRoomProfileResponse(room.roomCode, user.id)
     return reply.send({ room: updatedRoom })

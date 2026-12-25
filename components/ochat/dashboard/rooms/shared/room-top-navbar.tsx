@@ -1,7 +1,7 @@
 'use client'
 
-import { Crown, Plus, Power, Share, Users } from 'lucide-react'
-import { type CSSProperties, memo } from 'react'
+import { Crown, MoreVertical, Palette, Plus, Power, Share, Trash2, Users } from 'lucide-react'
+import { type CSSProperties, memo, useEffect, useRef, useState } from 'react'
 
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import { cn } from '@/lib/utils'
@@ -12,9 +12,12 @@ type RoomTopNavbarProps = {
   avatarUrl: string
   liveCount: number
   isOfficial?: boolean
+  canManageRoom?: boolean
   isFollowed: boolean | null
   onProfileClick?: () => void
   onToggleFollow: () => void
+  onChangeTheme?: () => void
+  onClearChat?: () => void
   onShare: () => void
   onLeave: () => void
   className?: string
@@ -27,21 +30,44 @@ export const RoomTopNavbar = memo(function RoomTopNavbar({
   avatarUrl,
   liveCount,
   isOfficial = false,
+  canManageRoom = false,
   isFollowed,
   onProfileClick,
   onToggleFollow,
+  onChangeTheme,
+  onClearChat,
   onShare,
   onLeave,
   className,
   style,
 }: RoomTopNavbarProps) {
   const showFollowButton = isFollowed === false
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const handlePointerDown = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [menuOpen])
 
   return (
     <header
       style={style}
       className={cn(
-        'relative z-20 flex items-center justify-between gap-2 px-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2',
+        'relative z-40 flex items-center justify-between gap-2 px-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2',
         className,
       )}
     >
@@ -101,7 +127,7 @@ export const RoomTopNavbar = memo(function RoomTopNavbar({
         )}
       </div>
 
-      {/* Right: Share & Quit Room (Power) buttons */}
+      {/* Right: Share, Official Menu (3-dots), & Quit Room (Power) buttons */}
       <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
@@ -111,6 +137,59 @@ export const RoomTopNavbar = memo(function RoomTopNavbar({
         >
           <Share className="size-4" aria-hidden="true" />
         </button>
+
+        {canManageRoom && (
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="Room admin options"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              className={cn(
+                'grid size-8.5 place-items-center rounded-full border text-surface backdrop-blur-md transition-transform active:scale-95',
+                menuOpen
+                  ? 'border-amber-300/50 bg-white/20'
+                  : 'border-white/15 bg-black/25 hover:bg-white/15',
+              )}
+            >
+              <MoreVertical className="size-4" aria-hidden="true" />
+            </button>
+
+            {menuOpen && (
+              <div
+                role="menu"
+                aria-label="Room admin menu"
+                className="absolute right-0 z-50 mt-2 w-44 overflow-hidden rounded-2xl border border-white/15 bg-[#1b142d]/95 p-1.5 shadow-[0_14px_36px_rgba(0,0,0,0.55)] backdrop-blur-xl"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onChangeTheme?.()
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-white transition-colors hover:bg-white/10 active:bg-white/15"
+                >
+                  <Palette className="size-3.5 text-amber-300" aria-hidden="true" />
+                  <span>Change Theme</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onClearChat?.()
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-200 transition-colors hover:bg-rose-500/15 active:bg-rose-500/25"
+                >
+                  <Trash2 className="size-3.5 text-rose-300" aria-hidden="true" />
+                  <span>Clear Chat</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <button
           type="button"
