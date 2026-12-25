@@ -9,6 +9,7 @@ import Script from 'next/script'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
+  completeGoogleRedirectSignIn,
   getCachedSession,
   getSavedProfiles,
   getStoredAuthToken,
@@ -29,6 +30,7 @@ type GoogleAccountsWindow = Window & {
           client_id: string
           callback: (response: { credential?: string }) => void
           ux_mode?: 'popup' | 'redirect'
+          login_uri?: string
           use_fedcm_for_prompt?: boolean
           use_fedcm_for_button?: boolean
         }) => void
@@ -103,8 +105,46 @@ export function GoogleAuthPanel({
     return () => window.clearInterval(timer)
   }, [gsiReady])
 
-  // Hydrate remembered 1-year profiles and auto-enter dashboard if already logged in
+  // Hydrate remembered 1-year profiles, handle popup-free Google redirect callback, or auto-enter dashboard
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const isGoogleCallback = params.get('google_callback') === '1'
+    const authError = params.get('auth_error')
+
+    if (authError) {
+      setErrorText(authError)
+      setView('google')
+      window.history.replaceState({}, '', window.location.pathname)
+      setSavedProfiles(getSavedProfiles())
+      setHydrated(true)
+      return
+    }
+
+    if (isGoogleCallback) {
+      window.history.replaceState({}, '', window.location.pathname)
+      setView('google')
+      setLoading(true)
+      setHydrated(true)
+      completeGoogleRedirectSignIn()
+        .then((auth) => {
+          setName(auth.user.name)
+          setGoogleAvatarUrl(auth.user.avatarUrl ?? null)
+          if (auth.needsOnboarding) {
+            setStep('onboarding')
+          } else {
+            onClose?.()
+            router.replace('/dashboard')
+          }
+        })
+        .catch((err) => {
+          setErrorText(err instanceof Error ? err.message : 'Unable to complete Google sign-in')
+        })
+        .finally(() => {
+          setLoading(false)
+        })
+      return
+    }
+
     const token = getStoredAuthToken()
     const cached = getCachedSession()
     if (autoRedirectIfLoggedIn && token && cached?.user?.isAdultVerified) {
@@ -121,7 +161,7 @@ export function GoogleAuthPanel({
       setView('google')
     }
     setHydrated(true)
-  }, [autoRedirectIfLoggedIn, router])
+  }, [autoRedirectIfLoggedIn, onClose, router])
 
   // Pause ambient GPU animations when browser tab is hidden
   useEffect(() => {
@@ -238,9 +278,8 @@ export function GoogleAuthPanel({
       win.google.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
         callback: (res) => activeGoogleCredentialHandler?.(res),
-        ux_mode: 'popup',
-        use_fedcm_for_prompt: true,
-        use_fedcm_for_button: true,
+        ux_mode: 'redirect',
+        login_uri: `${window.location.origin}/api/auth/google/callback`,
       })
       gsiInitializedForClientId = GOOGLE_CLIENT_ID
     }

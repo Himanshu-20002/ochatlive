@@ -323,6 +323,24 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<AuthResp
   return data
 }
 
+export async function completeGoogleRedirectSignIn(): Promise<AuthResponse> {
+  const res = await fetch('/api/auth/google/callback', {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+  })
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || !data.accessToken || !data.user) {
+    throw new Error(data.message ?? data.error ?? 'Google sign-in could not be completed')
+  }
+
+  setStoredAuthToken(data.accessToken)
+  setCachedSession({ user: data.user, wallet: data.wallet ?? null })
+  saveProfileToVault(data.user, data.accessToken)
+  return data as AuthResponse
+}
+
 export async function completeOnboarding(payload: {
   age: number
   gender: 'BOY' | 'GIRL' | 'OTHER'
