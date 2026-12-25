@@ -6,7 +6,6 @@ import { popularRooms, type RoomCategoryTab } from '@/Data/rooms-dummy-data'
 import { RoomsHeader } from './rooms/rooms-header'
 import { RoomsPopularList } from './rooms/rooms-popular-list'
 import { RoomsSecurityBanner } from './rooms/rooms-security-banner'
-import { HotGamesStrip } from './shared/hot-games-strip'
 import { SearchPill } from './shared/search-pill'
 
 export function DashboardRooms() {
@@ -46,10 +45,6 @@ export function DashboardRooms() {
           className="bg-surface/80 backdrop-blur-md"
         />
       </div>
-
-      <section aria-labelledby="rooms-hot-games" className="relative z-10 pt-5">
-        <HotGamesStrip headingId="rooms-hot-games" title="Hot games right now" />
-      </section>
 
       <RoomsSecurityBanner />
 
