@@ -30,7 +30,7 @@ import Link from 'next/link'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 
 import { profileInterests } from '@/Data/dashboard-data'
-import { OCHAT_INTEREST_OPTIONS, PRESET_AVATARS } from '@/Data/onboarding-data'
+import { getAvatarsForGender, OCHAT_INTEREST_OPTIONS, PRESET_AVATARS } from '@/Data/onboarding-data'
 import {
   profileBadges,
   profileIdentity,
@@ -52,6 +52,7 @@ import { HelpCentreDrawer } from './help-centre-drawer'
 import { ManageConnectionsDrawer } from './manage-connections-drawer'
 import { ProfileMomentsCard } from './profile-moments-card'
 import { ProfileMusicPlayer } from './profile-music-player'
+import { ProfileSettingsDrawer } from './profile-settings-drawer'
 import { ProfileZoneBadge } from './profile-zone-badge'
 import { useUserProfileSheet } from './user-profile-sheet'
 import { VipUpgradeDrawer } from './vip-upgrade-drawer'
@@ -92,6 +93,7 @@ export function DashboardProfile() {
   const [isEditOpen, setIsEditOpen] = useState(false)
   const { openUserProfile } = useUserProfileSheet()
   const [isHelpOpen, setIsHelpOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isConnectionsOpen, setIsConnectionsOpen] = useState(false)
   const [isManageConnectionsOpen, setIsManageConnectionsOpen] = useState(false)
   const [isVipOpen, setIsVipOpen] = useState(false)
@@ -213,9 +215,10 @@ export function DashboardProfile() {
   }
 
   const openEditModal = () => {
+    const genderAvatars = getAvatarsForGender(user?.gender)
     setEditName(user?.name ?? '')
     setEditBio(user?.bio ?? '')
-    setEditAvatarUrl(user?.avatarUrl || PRESET_AVATARS[0].src)
+    setEditAvatarUrl(user?.avatarUrl || genderAvatars[0]?.src || PRESET_AVATARS[0].src)
     setEditInterests(user?.interests ?? [])
     setEditError(null)
     setIsEditOpen(true)
@@ -289,6 +292,7 @@ export function DashboardProfile() {
 
             <button
               type="button"
+              onClick={() => setIsSettingsOpen(true)}
               aria-label="Profile settings"
               className="grid size-9 shrink-0 place-items-center rounded-full border border-white/25 bg-night-deep/45 text-surface backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface"
             >
@@ -731,55 +735,17 @@ export function DashboardProfile() {
         isOwner={!isGuest}
         onPhotosChange={updatePhotos}
       />
-
-      {/* Account Settings List + Exit Dashboard */}
-      <section aria-labelledby="account-heading" className="mx-3.5 mt-3 pb-2">
-        <ul className="divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-surface shadow-card">
-          {settingsItems.map((item) => {
-            const Icon = item.icon
-
-            return (
-              <li key={item.label}>
-                <button
-                  type="button"
-                  onClick={
-                    item.label === 'Edit profile' && !isGuest
-                      ? openEditModal
-                      : item.label === 'Help centre'
-                        ? () => setIsHelpOpen(true)
-                        : undefined
-                  }
-                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
-                >
-                  <Icon className="size-4 text-plum" aria-hidden="true" />
-                  <span className="flex-1">{item.label}</span>
-                  <ChevronRight className="size-4 text-ink-soft" aria-hidden="true" />
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-
-        {isGuest ? (
-          <Link
-            href="/"
-            className="mt-3 flex items-center justify-center gap-2 rounded-full border border-line bg-surface py-3 text-xs font-bold text-plum-text shadow-xs transition-colors hover:bg-cream/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <LogOut className="size-4" aria-hidden="true" />
-            Exit dashboard
-          </Link>
-        ) : (
-          <button
-            type="button"
-            onClick={logout}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-full border border-rose-200 bg-surface py-3 text-xs font-bold text-rose-600 shadow-xs transition-colors hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <LogOut className="size-4" aria-hidden="true" />
-            Log out
-          </button>
-        )}
-      </section>
       </div>
+
+      {/* Settings Menu Drawer (opened from top-right Settings gear) */}
+      <ProfileSettingsDrawer
+        open={isSettingsOpen}
+        isGuest={isGuest}
+        onClose={() => setIsSettingsOpen(false)}
+        onEditProfile={openEditModal}
+        onOpenHelp={() => setIsHelpOpen(true)}
+        onLogout={logout}
+      />
 
       {/* Help Centre + Danger Zone (Delete Account) Drawer */}
       <HelpCentreDrawer
@@ -864,23 +830,35 @@ export function DashboardProfile() {
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-bold text-ink">Avatar</span>
-                <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {PRESET_AVATARS.map((av) => (
-                    <button
-                      key={av.id}
-                      type="button"
-                      onClick={() => setEditAvatarUrl(av.src)}
-                      className={cn(
-                        'flex shrink-0 flex-col items-center gap-1 rounded-2xl border p-1.5 transition-all',
-                        editAvatarUrl === av.src ? 'border-lavender bg-lavender/12' : 'border-line bg-canvas',
-                      )}
-                    >
-                      <span className="relative size-10 overflow-hidden rounded-full">
-                        <img src={av.src} alt={av.label} className="h-full w-full object-cover" />
-                      </span>
-                      <span className="text-[9px] font-bold text-ink-soft">{av.label}</span>
-                    </button>
-                  ))}
+                <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {getAvatarsForGender(user?.gender).map((av) => {
+                    const isSelected = editAvatarUrl === av.src
+                    return (
+                      <button
+                        key={av.id}
+                        type="button"
+                        onClick={() => setEditAvatarUrl(av.src)}
+                        className={cn(
+                          'flex shrink-0 flex-col items-center gap-1 rounded-[14px] border px-2.5 py-2 transition-all active:scale-95',
+                          isSelected
+                            ? 'border-lavender bg-lavender/12 ring-2 ring-lavender/35'
+                            : 'border-line bg-canvas hover:border-lavender/45',
+                        )}
+                      >
+                        <span className="relative size-11 overflow-hidden rounded-full ring-2 ring-white shadow-xs">
+                          <img src={av.src} alt={av.label} className="h-full w-full object-cover" />
+                        </span>
+                        <span
+                          className={cn(
+                            'text-[10px] font-bold',
+                            isSelected ? 'text-plum-text' : 'text-ink-soft',
+                          )}
+                        >
+                          {av.label}
+                        </span>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
 
@@ -915,9 +893,13 @@ export function DashboardProfile() {
             <button
               type="submit"
               disabled={editSaving}
-              className="bg-brand-primary mt-5 w-full rounded-full py-2.5 text-sm font-bold text-white shadow-card transition-transform active:scale-[0.98] disabled:opacity-60"
+              className="relative mt-5 w-full overflow-hidden rounded-full bg-gradient-to-r from-rose-500 via-fuchsia-500 to-violet-600 py-3 text-sm font-extrabold tracking-wide text-white shadow-[0_8px_22px_rgba(217,70,239,0.35)] transition-transform hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
             >
-              {editSaving ? 'Saving...' : 'Save Changes'}
+              <span
+                aria-hidden="true"
+                className="animate-fx-gold-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+              />
+              <span className="relative">{editSaving ? 'Saving...' : 'Save Changes'}</span>
             </button>
           </form>
         </div>

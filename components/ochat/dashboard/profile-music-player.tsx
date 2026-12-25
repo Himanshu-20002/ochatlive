@@ -352,13 +352,19 @@ export function ProfileMusicPlayer({ music, isOwner = true, onMusicChange }: Pro
       />
 
       {music ? (
-        <div className="relative inline-flex max-w-[260px] items-center gap-2 overflow-hidden rounded-full border border-white/25 bg-night-deep/70 py-1.5 pr-2 pl-1.5 text-white shadow-lg backdrop-blur-md">
-          {/* Play/Pause Spinning Vinyl Disc */}
+        <div className="relative inline-flex items-center">
+          {/* Compact Spinning Vinyl Disc */}
           <button
             type="button"
             onClick={toggleMainPlayback}
             aria-label={isPlaying ? `Pause ${music.title}` : `Play ${music.title}`}
-            className="group relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-full ring-2 ring-white/40 transition-transform active:scale-95"
+            title={`${music.title} — ${music.artist}`}
+            className={cn(
+              'group relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border-2 bg-night-deep/80 shadow-lg transition-transform active:scale-95',
+              isPlaying
+                ? 'border-rose-300 shadow-[0_0_16px_rgba(244,114,182,0.55)]'
+                : 'border-white/40',
+            )}
           >
             <img
               src={music.coverUrl}
@@ -368,47 +374,25 @@ export function ProfileMusicPlayer({ music, isOwner = true, onMusicChange }: Pro
                 isPlaying && 'animate-[spin_6s_linear_infinite]',
               )}
             />
-            <span className="absolute inset-0 grid place-items-center bg-night-deep/40 transition-colors group-hover:bg-night-deep/55">
+            <span className="absolute inset-0 grid place-items-center bg-night-deep/35 transition-colors group-hover:bg-night-deep/50">
               {isPlaying ? (
-                <Pause className="size-3.5 fill-white text-white" aria-hidden="true" />
+                <Pause className="size-4 fill-white text-white drop-shadow" aria-hidden="true" />
               ) : (
-                <Play className="ml-0.5 size-3.5 fill-white text-white" aria-hidden="true" />
+                <Play className="ml-0.5 size-4 fill-white text-white drop-shadow" aria-hidden="true" />
               )}
             </span>
           </button>
 
-          {/* Song Title + Artist */}
-          <button type="button" onClick={toggleMainPlayback} className="min-w-0 flex-1 text-left">
-            <p className="truncate text-[11px] leading-tight font-extrabold text-white">{music.title}</p>
-            <p className="truncate text-[9.5px] leading-tight font-medium text-white/75">{music.artist}</p>
-          </button>
-
-          {/* Animated EQ Bars */}
-          <span aria-hidden="true" className="flex h-3.5 shrink-0 items-center gap-[2px] px-0.5">
-            {[0.55, 1, 0.7, 0.9].map((h, i) => (
-              <span
-                key={i}
-                style={{
-                  height: `${Math.round(h * 12)}px`,
-                  animationDelay: `${i * 110}ms`,
-                }}
-                className={cn(
-                  'w-[2px] rounded-full transition-colors',
-                  isPlaying ? 'animate-eq-bar bg-rose-300' : 'bg-white/60',
-                )}
-              />
-            ))}
-          </span>
-
-          {/* Owner Change Song Button */}
+          {/* Compact Owner Edit Badge */}
           {isOwner && (
             <button
               type="button"
               onClick={openPicker}
               aria-label="Change profile song"
-              className="grid size-6 shrink-0 place-items-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+              title="Change song"
+              className="absolute -top-1 -right-1 grid size-5 place-items-center rounded-full border border-white/35 bg-night-deep/90 text-white shadow-md transition-transform hover:scale-105 active:scale-90"
             >
-              <Pencil className="size-3" aria-hidden="true" />
+              <Pencil className="size-2.5" aria-hidden="true" />
             </button>
           )}
         </div>

@@ -14,6 +14,12 @@ export const PRESET_AVATARS: PresetAvatar[] = [
   { id: 'girl-3', label: 'Starlight', gender: 'GIRL', src: '/images/avatars/girl-3.webp' },
 ]
 
+export function getAvatarsForGender(gender?: 'BOY' | 'GIRL' | 'OTHER' | null): PresetAvatar[] {
+  if (gender === 'BOY') return PRESET_AVATARS.filter((av) => av.gender === 'BOY')
+  if (gender === 'GIRL') return PRESET_AVATARS.filter((av) => av.gender === 'GIRL')
+  return PRESET_AVATARS
+}
+
 export const OCHAT_INTEREST_OPTIONS = [
   '🎵 Midnight Music',
   '🎮 Game Party',

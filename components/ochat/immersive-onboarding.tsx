@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 
-import { OCHAT_INTEREST_OPTIONS, PRESET_AVATARS } from '@/Data/onboarding-data'
+import { getAvatarsForGender, OCHAT_INTEREST_OPTIONS, PRESET_AVATARS } from '@/Data/onboarding-data'
 import {
   completeOnboarding,
   deleteProfilePhoto,
@@ -73,9 +73,20 @@ export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }
     }
   }, [])
 
+  const genderPresetAvatars = getAvatarsForGender(gender)
+
+  // If user switches gender while a mismatched preset avatar is selected, switch to the first matching preset
+  useEffect(() => {
+    const isCurrentPreset = PRESET_AVATARS.some((av) => av.src === avatarUrl)
+    const isAllowedForGender = genderPresetAvatars.some((av) => av.src === avatarUrl)
+    if (isCurrentPreset && !isAllowedForGender && genderPresetAvatars[0]) {
+      setAvatarUrl(genderPresetAvatars[0].src)
+    }
+  }, [gender, avatarUrl, genderPresetAvatars])
+
   const avatarChoices = [
     ...(googleAvatarUrl ? [{ id: 'google', label: 'Google', src: googleAvatarUrl }] : []),
-    ...PRESET_AVATARS,
+    ...genderPresetAvatars,
   ]
 
   const toggleInterest = (tag: string) => {

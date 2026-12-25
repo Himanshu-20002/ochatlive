@@ -316,12 +316,27 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
             onClick={(e) => e.stopPropagation()}
             className="relative mt-14 w-full max-w-md rounded-t-[30px] bg-gradient-to-b from-[#fdf9ff] via-[#fbf6ff] to-white px-5 pt-14 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-ink shadow-[0_-18px_50px_rgba(32,12,56,0.38)]"
           >
-            {/* Floating Overlapping Avatar with Signature OchatLive Aura */}
-            <div className="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2">
-              <div className="relative flex items-center justify-center">
+            {/* Floating Overlapping Avatar — Tap to Open Full Profile Page */}
+            <div className="absolute -top-12 left-1/2 -translate-x-1/2">
+              <button
+                type="button"
+                onClick={() => {
+                  const targetId = profile?.id ?? activeUserId
+                  const goSelf = Boolean(profile?.isSelf)
+                  closeUserProfile()
+                  if (goSelf) {
+                    router.push('/dashboard/profile')
+                  } else if (targetId) {
+                    router.push(`/dashboard/profile/${encodeURIComponent(targetId)}`)
+                  }
+                }}
+                aria-label={`Open ${displayName}'s full profile`}
+                title="View full profile"
+                className="group relative flex items-center justify-center rounded-full transition-transform hover:scale-[1.04] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lavender"
+              >
                 <span
                   aria-hidden="true"
-                  className="absolute -inset-1.5 rounded-full bg-gradient-to-tr from-rose-400/55 via-fuchsia-400/45 to-violet-500/55 blur-sm"
+                  className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-rose-400/55 via-fuchsia-400/45 to-violet-500/55 blur-sm transition-opacity group-hover:opacity-90"
                 />
                 <div className="relative size-24 overflow-hidden rounded-full bg-white p-[3px] shadow-[0_10px_28px_rgba(124,58,237,0.28)]">
                   <img
@@ -340,7 +355,7 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
                     className="absolute right-1 bottom-1 size-4 rounded-full bg-emerald-400 ring-[3px] ring-white"
                   />
                 )}
-              </div>
+              </button>
             </div>
 
             {/* Top Utility Row: Copy ID + Official Tag + Close */}
