@@ -1,4 +1,4 @@
-import { Crown, Heart, Lock, Play, Zap } from 'lucide-react'
+import { Clock, Crown, Heart, Lock, Play, Zap } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 
@@ -16,10 +16,16 @@ const experienceFilters = [
 type RoomsPopularListProps = {
   rooms: PopularRoomItem[]
   activeFilter: string | null
+  kickedSecondsByRoom?: Record<string, number>
   onFilterToggle: (filterId: string) => void
 }
 
-export function RoomsPopularList({ rooms, activeFilter, onFilterToggle }: RoomsPopularListProps) {
+export function RoomsPopularList({
+  rooms,
+  activeFilter,
+  kickedSecondsByRoom = {},
+  onFilterToggle,
+}: RoomsPopularListProps) {
   const { livePresence } = useDashboardSession()
   const activeCount = Math.max(1, livePresence.activeNowCount)
 
@@ -77,7 +83,8 @@ export function RoomsPopularList({ rooms, activeFilter, onFilterToggle }: RoomsP
             </li>
           ) : (
             rooms.map((room, cardIdx) => {
-              const isUnavailable = room.isAvailable === false
+              const kickCooldownSec = kickedSecondsByRoom[room.roomId] ?? 0
+              const isUnavailable = room.isAvailable === false || kickCooldownSec > 0
               const liveRoom = livePresence.rooms[room.roomId]
               const realLiveCount = liveRoom?.liveCount ?? 0
               const realAvatars = liveRoom?.avatars ?? []
@@ -151,9 +158,18 @@ export function RoomsPopularList({ rooms, activeFilter, onFilterToggle }: RoomsP
                     </div>
 
                     {isUnavailable ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-night-deep/75 px-2.5 py-0.5 text-[10px] font-extrabold text-white/85 backdrop-blur-md">
-                        <Lock className="size-2.5 text-amber-300" aria-hidden="true" />
-                        Not Available
+                      <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-night-deep/75 px-2.5 py-0.5 text-[10px] font-extrabold text-white/85 tabular-nums backdrop-blur-md">
+                        {kickCooldownSec > 0 ? (
+                          <>
+                            <Clock className="size-2.5 text-amber-300" aria-hidden="true" />
+                            Cooldown {kickCooldownSec}s
+                          </>
+                        ) : (
+                          <>
+                            <Lock className="size-2.5 text-amber-300" aria-hidden="true" />
+                            Not Available
+                          </>
+                        )}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/50 bg-night-deep/75 px-2.5 py-0.5 text-[10px] font-black text-surface tabular-nums backdrop-blur-md">

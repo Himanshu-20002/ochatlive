@@ -35,6 +35,7 @@ export type RoomProfileDetail = {
   followersCount: number
   liveCount: number
   badges: string[]
+  theme: string
   maxSeats: number
   isLive: boolean
   createdAt: string
@@ -69,6 +70,7 @@ export type UpdateRoomProfilePayload = {
   language?: string
   avatarUrl?: string
   coverUrl?: string
+  theme?: string
 }
 
 // Lightweight client-side cache (30s TTL) to avoid redundant fetches on rapid opens

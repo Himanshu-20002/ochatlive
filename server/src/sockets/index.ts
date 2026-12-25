@@ -51,11 +51,18 @@ let globalNamespaceRef: Namespace | null = null
 let activeSuperChats: LiveSuperChatPin[] = []
 let liveRoomsSnapshotProvider: (() => Record<string, { liveCount: number; avatars: string[]; users: ActiveUserSummary[] }>) | null = null
 let clearRoomChatHandler: ((roomCode: string, clearedBy: string) => void) | null = null
+let updateRoomThemeHandler: ((roomCode: string, theme: string, updatedBy?: string) => void) | null = null
 let broadcastTimer: ReturnType<typeof setTimeout> | null = null
 
 export function clearRoomChatMessages(roomCode: string, clearedBy: string): boolean {
   if (!clearRoomChatHandler) return false
   clearRoomChatHandler(roomCode, clearedBy)
+  return true
+}
+
+export function broadcastRoomThemeUpdated(roomCode: string, theme: string, updatedBy?: string): boolean {
+  if (!updateRoomThemeHandler) return false
+  updateRoomThemeHandler(roomCode, theme, updatedBy)
   return true
 }
 
@@ -245,6 +252,7 @@ export function attachSockets(
     members: Map<string, LiveRoomMember>
     seats: (LiveSeatOccupant | null)[]
     recentMessages: LiveRoomMessage[]
+    kickedUsers: Map<string, number>
   }
 
   const liveRooms = new Map<string, LiveRoomState>()
@@ -275,6 +283,7 @@ export function attachSockets(
         members: new Map(),
         seats: Array.from({ length: 20 }, () => null),
         recentMessages: [],
+        kickedUsers: new Map(),
       }
       liveRooms.set(roomCode, state)
     }
@@ -327,6 +336,15 @@ export function attachSockets(
       roomCode,
       clearedBy,
       clearedAt: new Date().toISOString(),
+    })
+  }
+
+  updateRoomThemeHandler = (roomCode: string, theme: string, updatedBy?: string) => {
+    roomNs.to(`room:${roomCode}`).emit('room:theme_updated', {
+      roomCode,
+      theme,
+      updatedBy,
+      updatedAt: new Date().toISOString(),
     })
   }
 
@@ -415,6 +433,21 @@ export function attachSockets(
         }
 
         const state = getOrCreateRoom(roomCode)
+        const kickedUntil = state.kickedUsers.get(member.userId)
+        if (kickedUntil && kickedUntil > Date.now()) {
+          const remainingSeconds = Math.max(1, Math.ceil((kickedUntil - Date.now()) / 1000))
+          socket.emit('room:kicked', {
+            roomCode,
+            kickedUntil,
+            remainingSeconds,
+            reason: `You were removed from this room. Try again in ${remainingSeconds}s.`,
+          })
+          return
+        }
+        if (kickedUntil) {
+          state.kickedUsers.delete(member.userId)
+        }
+
         socket.data.roomCode = roomCode
         socket.data.member = member
         socket.join(`room:${roomCode}`)
@@ -615,6 +648,193 @@ export function attachSockets(
       if (!roomCode) return
       roomNs.to(`room:${roomCode}`).emit('room:reaction_burst', { emoji: payload?.emoji ?? '❤️' })
     })
+
+    socket.on('room:theme', async (payload: { roomCode?: string; theme?: string }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      const member = socket.data.member as LiveRoomMember | undefined
+      const theme = typeof payload?.theme === 'string' ? payload.theme.trim() : ''
+      if (!roomCode || !member || !theme) return
+
+      const dbUser = await prisma.user
+        .findUnique({ where: { id: member.userId }, select: { officialTier: true, name: true, isBanned: true } })
+        .catch(() => null)
+      if (!dbUser || dbUser.isBanned) return
+      if (dbUser.officialTier !== 'INTERNAL' && dbUser.officialTier !== 'EXTERNAL') return
+
+      await prisma.room
+        .updateMany({ where: { roomCode }, data: { theme } })
+        .catch(() => {})
+
+      broadcastRoomThemeUpdated(roomCode, theme, dbUser.name)
+    })
+
+    socket.on(
+      'room:moderate',
+      async (payload: {
+        roomCode?: string
+        targetUserId?: string
+        action?: 'mute' | 'unmute' | 'remove_seat' | 'kick'
+      }) => {
+        const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+        const actor = socket.data.member as LiveRoomMember | undefined
+        const verifiedActorId =
+          typeof socket.data.verifiedUserId === 'string' ? socket.data.verifiedUserId : null
+        const targetUserId = typeof payload?.targetUserId === 'string' ? payload.targetUserId.trim() : ''
+        const action = payload?.action
+        if (!roomCode || !actor || !verifiedActorId || !targetUserId || !action) return
+        if (targetUserId === verifiedActorId || targetUserId === actor.userId) {
+          socket.emit('room:error', { message: 'You cannot moderate yourself.' })
+          return
+        }
+
+        const dbActor = await prisma.user
+          .findUnique({
+            where: { id: verifiedActorId },
+            select: { officialTier: true, name: true, isBanned: true },
+          })
+          .catch(() => null)
+        if (
+          !dbActor ||
+          dbActor.isBanned ||
+          (dbActor.officialTier !== 'INTERNAL' && dbActor.officialTier !== 'EXTERNAL')
+        ) {
+          socket.emit('room:error', { message: 'Only official members can moderate rooms.' })
+          return
+        }
+
+        const state = liveRooms.get(roomCode)
+        if (!state) return
+
+        // Collect all socketIds belonging to targetUserId in this room
+        const targetSocketIds: string[] = []
+        let targetName = 'User'
+        for (const [sid, m] of state.members.entries()) {
+          if (m.userId === targetUserId) {
+            targetSocketIds.push(sid)
+            targetName = m.name
+          }
+        }
+
+        if (action === 'mute') {
+          let changed = false
+          for (const occ of state.seats) {
+            if (occ?.userId === targetUserId) {
+              occ.isMuted = true
+              targetName = occ.name
+              changed = true
+            }
+          }
+          if (!changed) return
+
+          roomNs.to(`room:${roomCode}`).emit('room:seats_updated', {
+            roomCode,
+            seats: serializeSeats(state.seats),
+            viewers: serializeViewers(state),
+          })
+          for (const sid of targetSocketIds) {
+            roomNs.to(sid).emit('room:forced_mute', { isMuted: true, by: dbActor.name })
+          }
+          socket.emit('room:toast', {
+            message: `Muted ${targetName}`,
+          })
+          return
+        }
+
+        if (action === 'unmute') {
+          const seatedTarget = state.seats.find((occ) => occ?.userId === targetUserId)
+          if (!seatedTarget) return
+          targetName = seatedTarget.name
+
+          for (const sid of targetSocketIds) {
+            roomNs.to(sid).emit('room:unmute_request', { by: dbActor.name })
+          }
+          socket.emit('room:toast', {
+            message: `Sent unmute request to ${targetName}`,
+          })
+          return
+        }
+
+        if (action === 'remove_seat') {
+          let removed = false
+          for (let i = 0; i < state.seats.length; i++) {
+            if (state.seats[i]?.userId === targetUserId) {
+              targetName = state.seats[i]!.name
+              state.seats[i] = null
+              removed = true
+            }
+          }
+          if (!removed) return
+
+          roomNs.to(`room:${roomCode}`).emit('room:seats_updated', {
+            roomCode,
+            seats: serializeSeats(state.seats),
+            viewers: serializeViewers(state),
+          })
+          for (const sid of targetSocketIds) {
+            roomNs.to(sid).emit('room:forced_leave_seat', { by: dbActor.name })
+          }
+          pushRoomMessage(roomCode, state, {
+            id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            author: dbActor.name,
+            text: `${targetName} was moved to the audience by ${dbActor.name}`,
+            isSystem: true,
+            createdAt: new Date().toISOString(),
+          })
+          return
+        }
+
+        if (action === 'kick') {
+          const kickedUntil = Date.now() + 30_000
+          state.kickedUsers.set(targetUserId, kickedUntil)
+
+          let seatChanged = false
+          for (let i = 0; i < state.seats.length; i++) {
+            if (state.seats[i]?.userId === targetUserId) {
+              targetName = state.seats[i]!.name
+              state.seats[i] = null
+              seatChanged = true
+            }
+          }
+
+          for (const sid of targetSocketIds) {
+            state.members.delete(sid)
+            const targetSocket = roomNs.sockets.get(sid)
+            if (targetSocket) {
+              targetSocket.data.roomCode = null
+              targetSocket.leave(`room:${roomCode}`)
+              targetSocket.emit('room:kicked', {
+                roomCode,
+                kickedUntil,
+                remainingSeconds: 30,
+                by: dbActor.name,
+                reason: `You were removed from the room by ${dbActor.name} for 30 seconds.`,
+              })
+            }
+          }
+
+          if (seatChanged) {
+            roomNs.to(`room:${roomCode}`).emit('room:seats_updated', {
+              roomCode,
+              seats: serializeSeats(state.seats),
+              viewers: serializeViewers(state),
+            })
+          }
+          roomNs.to(`room:${roomCode}`).emit('room:presence', {
+            roomCode,
+            liveCount: state.members.size,
+            viewers: serializeViewers(state),
+          })
+          schedulePresenceSummaryBroadcast()
+          pushRoomMessage(roomCode, state, {
+            id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            author: dbActor.name,
+            text: `${targetName} was removed from the room by ${dbActor.name}`,
+            isSystem: true,
+            createdAt: new Date().toISOString(),
+          })
+        }
+      },
+    )
 
     socket.on('room:seat_emoji', (payload: { roomCode?: string; emoji?: string }) => {
       const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)

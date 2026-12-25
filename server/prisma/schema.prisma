@@ -154,6 +154,7 @@ model Room {
   xp             Int          @default(0)
   followersCount Int          @default(0)
   badges         String[]     @default([])
+  theme          String       @default("royal-twilight")
   maxSeats       Int          @default(20)
   isLive         Boolean      @default(true)
   createdAt      DateTime     @default(now())

@@ -11,7 +11,6 @@ import {
   Mic,
   MicOff,
   Smile,
-  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -32,19 +31,29 @@ import {
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { API_BASE_URL, getStoredAuthToken } from '@/lib/auth-client'
 import {
-  clearRoomChat,
-  fetchRoomProfile,
-  followRoom,
-  unfollowRoom,
-  type RoomProfileDetail,
-} from '@/lib/rooms-client'
+  getRoomKickRemainingSeconds,
+  saveRoomKickCooldown,
+} from '@/lib/room-kick-cooldown'
 import { useRoomVoice } from '@/lib/use-room-voice'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../../dashboard-session-provider'
 import { useUserProfileSheet } from '../../user-profile-sheet'
+import {
+  RoomClearChatModal,
+  RoomKickCooldownOverlay,
+  RoomSeatEmojiSheet,
+  RoomUnmuteRequestModal,
+} from '../shared/room-action-sheets'
 import { RoomChatComposer } from '../shared/room-chat-composer'
+import {
+  type ModerationAction,
+  type ModerationTarget,
+  RoomModerationSheet,
+} from '../shared/room-moderation-sheet'
 import { RoomProfileSheet } from '../shared/room-profile-sheet'
+import { RoomThemeSheet } from '../shared/room-theme-sheet'
 import { RoomTopNavbar } from '../shared/room-top-navbar'
+import { useRoomControls } from '../shared/use-room-controls'
 import { ThroneSeat } from './throne-seat'
 
 function createEmptySeats(): PartySeat[] {
@@ -53,8 +62,6 @@ function createEmptySeats(): PartySeat[] {
     seatNumber: i + 1,
   }))
 }
-
-const SEAT_EMOJI_OPTIONS = ['😂', '❤️', '🔥', '👏', '😍', '🥳', '👑', '😭', '🤯', '🙌', '✨', '💯'] as const
 
 type ServerSeatSnapshot = {
   seatNumber: number
@@ -94,19 +101,11 @@ export function GamePartyRoom() {
   const [messages, setMessages] = useState<RoomChatMessage[]>([])
   const [activeSheet, setActiveSheet] = useState<'none' | 'games' | 'gifts' | 'viewers'>('none')
   const [showExitModal, setShowExitModal] = useState(false)
-  const [showClearChatModal, setShowClearChatModal] = useState(false)
-  const [isClearingChat, setIsClearingChat] = useState(false)
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false)
-  const [seatEmojis, setSeatEmojis] = useState<Record<string, string>>({})
-  const seatEmojiTimersRef = useRef<Record<string, number>>({})
-  const [roomProfile, setRoomProfile] = useState<RoomProfileDetail | null>(null)
-  const isRoomAdmin =
-    user?.officialTier === 'INTERNAL' ||
-    user?.officialTier === 'EXTERNAL' ||
-    Boolean(roomProfile?.canEdit)
-  const [isRoomProfileOpen, setIsRoomProfileOpen] = useState(false)
-  const [isRoomFollowed, setIsRoomFollowed] = useState<boolean | null>(null)
-  const [isFollowPending, setIsFollowPending] = useState(false)
+  const [unmuteRequestBy, setUnmuteRequestBy] = useState<string | null>(null)
+  const [kickCooldownSec, setKickCooldownSec] = useState(() =>
+    getRoomKickRemainingSeconds(gamePartyRoomMeta.roomId),
+  )
+  const [kickReason, setKickReason] = useState<string | null>(null)
   const [activeGameId, setActiveGameId] = useState(roomMiniGames[0].id)
   const [toastText, setToastText] = useState<string | null>(null)
   const [reactionBursts, setReactionBursts] = useState<number[]>([])
@@ -124,114 +123,60 @@ export function GamePartyRoom() {
     toastTimerRef.current = window.setTimeout(() => setToastText(null), 2200)
   }, [])
 
+  const clearMessages = useCallback(() => setMessages([]), [])
+  const handleOpenExitModal = useCallback(() => setShowExitModal(true), [])
+  const handleBackToRooms = useCallback(() => router.replace('/dashboard/rooms'), [router])
+
   useEffect(() => {
-    let active = true
-    fetchRoomProfile(gamePartyRoomMeta.roomId)
-      .then((profile) => {
-        if (!active) return
-        setRoomProfile(profile)
-        setIsRoomFollowed(profile.isFollowed)
-      })
-      .catch(() => {
-        // Keep fallback metadata if backend is unreachable
-      })
-    return () => {
-      active = false
-    }
-  }, [])
+    if (kickCooldownSec <= 0) return
+    const timer = window.setInterval(() => {
+      setKickCooldownSec(getRoomKickRemainingSeconds(gamePartyRoomMeta.roomId))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [kickCooldownSec])
 
-  const handleOpenRoomProfile = () => {
-    setIsRoomProfileOpen(true)
-    fetchRoomProfile(gamePartyRoomMeta.roomId)
-      .then((profile) => {
-        setRoomProfile(profile)
-        setIsRoomFollowed(profile.isFollowed)
-      })
-      .catch(() => {})
-  }
+  const {
+    roomProfile,
+    isRoomProfileOpen,
+    isRoomFollowed,
+    isFollowPending,
+    showThemeSheet,
+    isSavingTheme,
+    selectedThemeId,
+    activeTheme,
+    showClearChatModal,
+    isClearingChat,
+    showEmojiPicker,
+    moderationTarget,
+    seatEmojis,
+    triggerSeatEmoji,
+    applyRemoteTheme,
+    handleOpenRoomProfile,
+    handleCloseRoomProfile,
+    handleOpenThemeSheet,
+    handleCloseThemeSheet,
+    handleOpenClearChat,
+    handleCloseClearChat,
+    handleOpenEmojiPicker,
+    handleCloseEmojiPicker,
+    handleOpenModeration,
+    handleCloseModeration,
+    handleToggleRoomFollow,
+    handleSelectTheme,
+    handleConfirmClearChat,
+    handleShareRoom,
+    handleRoomUpdated,
+  } = useRoomControls({
+    roomCode: gamePartyRoomMeta.roomId,
+    fallbackTitle: gamePartyRoomMeta.title,
+    showToast,
+    onChatCleared: clearMessages,
+  })
 
-  const handleToggleRoomFollow = async () => {
-    if (isFollowPending) return
-    const next = !isRoomFollowed
-    setIsRoomFollowed(next)
-    setRoomProfile((prev) =>
-      prev
-        ? {
-            ...prev,
-            isFollowed: next,
-            followersCount: Math.max(0, prev.followersCount + (next ? 1 : -1)),
-          }
-        : prev,
-    )
-    setIsFollowPending(true)
-    try {
-      const result = next
-        ? await followRoom(gamePartyRoomMeta.roomId)
-        : await unfollowRoom(gamePartyRoomMeta.roomId)
-      setIsRoomFollowed(result.isFollowed)
-      setRoomProfile((prev) =>
-        prev
-          ? {
-              ...prev,
-              isFollowed: result.isFollowed,
-              followersCount: result.followersCount,
-            }
-          : prev,
-      )
-      showToast(result.isFollowed ? 'Room followed' : 'Unfollowed room')
-    } catch {
-      setIsRoomFollowed(!next)
-      setRoomProfile((prev) =>
-        prev
-          ? {
-              ...prev,
-              isFollowed: !next,
-              followersCount: Math.max(0, prev.followersCount + (next ? -1 : 1)),
-            }
-          : prev,
-      )
-      showToast('Sign in to follow this room')
-    } finally {
-      setIsFollowPending(false)
-    }
-  }
-
-  const handleConfirmClearChat = async () => {
-    if (isClearingChat) return
-    setIsClearingChat(true)
-    try {
-      await clearRoomChat(gamePartyRoomMeta.roomId)
-      setMessages([])
-      setShowClearChatModal(false)
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to clear chat')
-    } finally {
-      setIsClearingChat(false)
-    }
-  }
-
-  const handleShareRoom = async () => {
-    const title = roomProfile?.title ?? gamePartyRoomMeta.title
-    const shareUrl = window.location.href
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          title,
-          text: `Join ${title} (ID: ${gamePartyRoomMeta.roomId}) on OChat Live`,
-          url: shareUrl,
-        })
-        return
-      }
-    } catch {
-      // User cancelled share sheet or share unavailable; fall back to copy
-    }
-    try {
-      await navigator.clipboard.writeText(shareUrl)
-      showToast('Room link copied')
-    } catch {
-      showToast('Unable to share link')
-    }
-  }
+  const isRoomAdmin =
+    user?.officialTier === 'INTERNAL' ||
+    user?.officialTier === 'EXTERNAL' ||
+    Boolean(roomProfile?.canEdit)
 
   const { audioBlocked, activeSpeakerIds, unlockAudio } = useRoomVoice({
     roomCode: gamePartyRoomMeta.roomId,
@@ -361,25 +306,62 @@ export function GamePartyRoom() {
       showToast(payload?.clearedBy ? `Chat cleared by ${payload.clearedBy}` : 'Chat cleared by admin')
     })
 
+    socket.on('room:theme_updated', (payload: { theme?: string; updatedBy?: string }) => {
+      if (!payload?.theme) return
+      applyRemoteTheme(payload.theme)
+      showToast(payload.updatedBy ? `Theme updated by ${payload.updatedBy}` : 'Room theme updated')
+    })
+
     socket.on('room:reaction_burst', () => {
       spawnLocalReaction()
     })
 
     socket.on('room:seat_emoji_burst', (payload: { userId?: string; emoji?: string }) => {
-      const uid = payload?.userId
-      const emoji = payload?.emoji
-      if (!uid || !emoji) return
-      setSeatEmojis((prev) => ({ ...prev, [uid]: emoji }))
-      const existingTimer = seatEmojiTimersRef.current[uid]
-      if (existingTimer) window.clearTimeout(existingTimer)
-      seatEmojiTimersRef.current[uid] = window.setTimeout(() => {
-        setSeatEmojis((prev) => {
-          const next = { ...prev }
-          delete next[uid]
-          return next
-        })
-        delete seatEmojiTimersRef.current[uid]
-      }, 2000)
+      if (payload?.userId && payload?.emoji) {
+        triggerSeatEmoji(payload.userId, payload.emoji)
+      }
+    })
+
+    socket.on('room:forced_mute', (payload: { isMuted?: boolean; by?: string }) => {
+      const nextMuted = Boolean(payload?.isMuted)
+      setIsMicOn(!nextMuted)
+      if (nextMuted) setUnmuteRequestBy(null)
+      showToast(
+        payload?.by
+          ? `${nextMuted ? 'Muted' : 'Unmuted'} by ${payload.by}`
+          : nextMuted
+            ? 'Your mic was muted'
+            : 'Your mic was unmuted',
+      )
+    })
+
+    socket.on('room:unmute_request', (payload: { by?: string }) => {
+      setUnmuteRequestBy(payload?.by || 'An official member')
+    })
+
+    socket.on('room:forced_leave_seat', (payload: { by?: string }) => {
+      setIsMicOn(false)
+      showToast(payload?.by ? `Moved to audience by ${payload.by}` : 'Moved to audience')
+    })
+
+    socket.on('room:kicked', (payload: { kickedUntil?: number; remainingSeconds?: number; reason?: string }) => {
+      saveRoomKickCooldown(
+        gamePartyRoomMeta.roomId,
+        payload?.kickedUntil,
+        payload?.remainingSeconds,
+        payload?.reason,
+      )
+      setKickReason(payload?.reason || null)
+      setKickCooldownSec(getRoomKickRemainingSeconds(gamePartyRoomMeta.roomId))
+      router.replace('/dashboard/rooms')
+    })
+
+    socket.on('room:toast', (payload: { message?: string }) => {
+      if (payload?.message) showToast(payload.message)
+    })
+
+    socket.on('room:error', (payload: { message?: string }) => {
+      if (payload?.message) showToast(payload.message)
     })
 
     return () => {
@@ -400,6 +382,8 @@ export function GamePartyRoom() {
 
   const isMicOnRef = useRef(isMicOn)
   isMicOnRef.current = isMicOn
+  const isRoomAdminRef = useRef(isRoomAdmin)
+  isRoomAdminRef.current = isRoomAdmin
 
   const handleSeatClick = useCallback(
     (seat: PartySeat) => {
@@ -418,13 +402,58 @@ export function GamePartyRoom() {
         })
         showToast(`Seated on Seat ${seat.seatNumber}!`)
       } else if (seat.occupant.userId) {
-        openUserProfile(seat.occupant.userId, {
-          name: seat.occupant.name,
-          avatarUrl: seat.occupant.avatar,
-        })
+        if (isRoomAdminRef.current) {
+          handleOpenModeration({
+            userId: seat.occupant.userId,
+            name: seat.occupant.name,
+            avatar: seat.occupant.avatar,
+            seatNumber: seat.seatNumber,
+            isMuted: seat.occupant.isMuted,
+          })
+        } else {
+          openUserProfile(seat.occupant.userId, {
+            name: seat.occupant.name,
+            avatarUrl: seat.occupant.avatar,
+          })
+        }
       }
     },
-    [openUserProfile, showToast],
+    [handleOpenModeration, openUserProfile, showToast],
+  )
+
+  const handleViewModeratedProfile = useCallback(
+    (target: ModerationTarget) => {
+      handleCloseModeration()
+      openUserProfile(target.userId, {
+        name: target.name,
+        avatarUrl: target.avatar,
+      })
+    },
+    [handleCloseModeration, openUserProfile],
+  )
+
+  const handleStayMuted = useCallback(() => setUnmuteRequestBy(null), [])
+
+  const handleAcceptUnmute = useCallback(() => {
+    setUnmuteRequestBy(null)
+    setIsMicOn(true)
+    socketRef.current?.emit('seat:mute', {
+      roomCode: gamePartyRoomMeta.roomId,
+      isMuted: false,
+    })
+    showToast('Mic is live')
+  }, [showToast])
+
+  const handleModerateTarget = useCallback(
+    (target: ModerationTarget, action: ModerationAction) => {
+      handleCloseModeration()
+      socketRef.current?.emit('room:moderate', {
+        roomCode: gamePartyRoomMeta.roomId,
+        targetUserId: target.userId,
+        action,
+      })
+    },
+    [handleCloseModeration],
   )
 
   const handleToggleMic = () => {
@@ -470,18 +499,40 @@ export function GamePartyRoom() {
   }
 
   return (
-    <div className="bg-game-party-velvet fixed inset-0 z-50 flex flex-col overflow-hidden text-surface md:mx-auto md:max-w-md md:shadow-lavender">
+    <div
+      style={
+        selectedThemeId === 'royal-twilight'
+          ? undefined
+          : { background: activeTheme.gradient }
+      }
+      className={cn(
+        'fixed inset-0 z-50 flex flex-col overflow-hidden text-surface md:mx-auto md:max-w-md md:shadow-lavender',
+        selectedThemeId === 'royal-twilight' && 'bg-game-party-velvet',
+      )}
+    >
+      {selectedThemeId !== 'royal-twilight' && (
+        <div
+          aria-hidden="true"
+          style={{
+            background: `radial-gradient(circle at 50% 28%, ${activeTheme.glowColor}, transparent 68%)`,
+          }}
+          className="pointer-events-none absolute inset-0"
+        />
+      )}
       {/* Top Room Header — shared RoomTopNavbar */}
       <RoomTopNavbar
         title={roomProfile?.title ?? gamePartyRoomMeta.title}
         roomId={gamePartyRoomMeta.roomId}
         avatarUrl={roomProfile?.avatarUrl ?? gamePartyRoomMeta.avatar}
         liveCount={liveCount}
+        canManageRoom={isRoomAdmin}
         isFollowed={isRoomFollowed}
         onProfileClick={handleOpenRoomProfile}
-        onToggleFollow={() => void handleToggleRoomFollow()}
-        onShare={() => void handleShareRoom()}
-        onLeave={() => setShowExitModal(true)}
+        onToggleFollow={handleToggleRoomFollow}
+        onChangeTheme={handleOpenThemeSheet}
+        onClearChat={handleOpenClearChat}
+        onShare={handleShareRoom}
+        onLeave={handleOpenExitModal}
       />
 
       {/* Floating Status Toast */}
@@ -489,7 +540,7 @@ export function GamePartyRoom() {
         <div
           role="status"
           aria-live="polite"
-          className="animate-combo-pop pointer-events-none absolute top-16 left-1/2 z-40 -translate-x-1/2 rounded-full border border-amber-200/50 bg-night-deep/85 px-3.5 py-1 text-[11px] font-bold whitespace-nowrap text-amber-200 shadow-card backdrop-blur-md"
+          className="animate-combo-pop pointer-events-none absolute top-16 left-1/2 z-[90] -translate-x-1/2 rounded-full border border-amber-200/50 bg-night-deep/85 px-3.5 py-1 text-[11px] font-bold whitespace-nowrap text-amber-200 shadow-card backdrop-blur-md"
         >
           {toastText}
         </div>
@@ -642,18 +693,6 @@ export function GamePartyRoom() {
             sendButtonClassName="size-7 bg-lavender text-surface"
           />
 
-          {isRoomAdmin && (
-            <button
-              type="button"
-              onClick={() => setShowClearChatModal(true)}
-              aria-label="Clear room chat"
-              title="Clear chat (Admin)"
-              className="grid size-10 shrink-0 place-items-center rounded-full border border-rose-300/35 bg-rose-500/20 text-rose-200 transition-all active:scale-90"
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </button>
-          )}
-
           <button
             type="button"
             onClick={handleToggleMic}
@@ -671,7 +710,7 @@ export function GamePartyRoom() {
 
           <button
             type="button"
-            onClick={() => setShowEmojiPicker(true)}
+            onClick={handleOpenEmojiPicker}
             aria-label="Send seat emoji"
             aria-expanded={showEmojiPicker}
             className={cn(
@@ -875,33 +914,51 @@ export function GamePartyRoom() {
                 {viewers.map((v) => {
                   const isMe = v.userId === currentUserId
                   return (
-                    <li
-                      key={v.userId}
-                      className="flex items-center gap-3 rounded-2xl border border-white/12 bg-white/8 px-3 py-2.5"
-                    >
-                      <img
-                        src={v.avatar || PRESET_AVATARS[0].src}
-                        alt={v.name}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                            e.currentTarget.src = PRESET_AVATARS[0].src
+                    <li key={v.userId}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isMe) return
+                          setActiveSheet('none')
+                          if (isRoomAdmin) {
+                            handleOpenModeration({
+                              userId: v.userId,
+                              name: v.name,
+                              avatar: v.avatar,
+                            })
+                          } else {
+                            openUserProfile(v.userId, {
+                              name: v.name,
+                              avatarUrl: v.avatar,
+                            })
                           }
                         }}
-                        className={cn(
-                          'size-9 rounded-full object-cover ring-2',
-                          isMe ? 'ring-amber-300' : 'ring-white/30',
-                        )}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-extrabold text-white">
-                          {v.name} {isMe && <span className="text-amber-300">(You)</span>}
-                        </p>
-                        <p className="text-[10px] text-purple-200/75">Watching in Audience</p>
-                      </div>
-                      <span className="rounded-full bg-white/12 px-2.5 py-0.5 text-[10px] font-bold text-purple-100">
-                        Viewer
-                      </span>
+                        className="flex w-full items-center gap-3 rounded-2xl border border-white/12 bg-white/8 px-3 py-2.5 text-left transition-colors hover:bg-white/12"
+                      >
+                        <img
+                          src={v.avatar || PRESET_AVATARS[0].src}
+                          alt={v.name}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                              e.currentTarget.src = PRESET_AVATARS[0].src
+                            }
+                          }}
+                          className={cn(
+                            'size-9 rounded-full object-cover ring-2',
+                            isMe ? 'ring-amber-300' : 'ring-white/30',
+                          )}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-extrabold text-white">
+                            {v.name} {isMe && <span className="text-amber-300">(You)</span>}
+                          </p>
+                          <p className="text-[10px] text-purple-200/75">Watching in Audience</p>
+                        </div>
+                        <span className="rounded-full bg-white/12 px-2.5 py-0.5 text-[10px] font-bold text-purple-100">
+                          Viewer
+                        </span>
+                      </button>
                     </li>
                   )
                 })}
@@ -982,6 +1039,7 @@ export function GamePartyRoom() {
             language: 'English / Hindi',
             isOfficial: false,
             badges: ['party-hub', 'active'],
+            theme: selectedThemeId,
             level: 10,
             xp: 0,
             nextLevelXp: 1000,
@@ -1000,131 +1058,62 @@ export function GamePartyRoom() {
         liveCountFallback={liveCount}
         isFollowed={Boolean(isRoomFollowed)}
         isFollowPending={isFollowPending}
-        onClose={() => setIsRoomProfileOpen(false)}
-        onToggleFollow={() => void handleToggleRoomFollow()}
-        onShare={() => void handleShareRoom()}
-        onRoomUpdated={(updated) => {
-          setRoomProfile(updated)
-          setIsRoomFollowed(updated.isFollowed)
-        }}
+        onClose={handleCloseRoomProfile}
+        onToggleFollow={handleToggleRoomFollow}
+        onShare={handleShareRoom}
+        onRoomUpdated={handleRoomUpdated}
         onNotify={showToast}
       />
 
-      {/* Seat Emoji Bottom Sheet */}
-      <AnimatePresence>
-        {showEmojiPicker && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Send seat emoji"
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px] md:mx-auto md:max-w-md"
-            onClick={() => setShowEmojiPicker(false)}
-          >
-            <motion.div
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 30, stiffness: 320 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full rounded-t-3xl border-t border-white/15 bg-[#1b142d] px-4 pt-3 pb-[max(env(safe-area-inset-bottom),1.25rem)] shadow-2xl"
-            >
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/25" aria-hidden="true" />
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-black text-white">Seat Reactions</p>
-                <button
-                  type="button"
-                  onClick={() => setShowEmojiPicker(false)}
-                  aria-label="Close emoji sheet"
-                  className="grid size-7 place-items-center rounded-full bg-white/10 text-white/80"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              </div>
-              <p className="mt-0.5 text-[11px] text-white/60">
-                Tap an emoji to display it on your seat avatar
-              </p>
+      <RoomSeatEmojiSheet
+        open={showEmojiPicker}
+        onClose={handleCloseEmojiPicker}
+        onSelectEmoji={(emoji) => {
+          handleCloseEmojiPicker()
+          if (!mySeat) {
+            showToast('Take a seat to send an emoji')
+            return
+          }
+          socketRef.current?.emit('room:seat_emoji', {
+            roomCode: gamePartyRoomMeta.roomId,
+            emoji,
+          })
+        }}
+      />
 
-              <div className="mt-3.5 grid grid-cols-4 gap-2.5">
-                {SEAT_EMOJI_OPTIONS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => {
-                      setShowEmojiPicker(false)
-                      if (!mySeat) {
-                        showToast('Take a seat to send an emoji')
-                        return
-                      }
-                      socketRef.current?.emit('room:seat_emoji', {
-                        roomCode: gamePartyRoomMeta.roomId,
-                        emoji,
-                      })
-                    }}
-                    className="grid h-13 place-items-center rounded-2xl border border-white/10 bg-white/[0.06] text-3xl transition-transform hover:bg-white/12 active:scale-90"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <RoomThemeSheet
+        open={showThemeSheet}
+        activeThemeId={selectedThemeId}
+        isSaving={isSavingTheme}
+        onClose={handleCloseThemeSheet}
+        onSelectTheme={handleSelectTheme}
+      />
 
-      {/* Admin Clear Chat Confirmation */}
-      <AnimatePresence>
-        {showClearChatModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Clear room chat confirmation"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5 backdrop-blur-xs md:mx-auto md:max-w-md"
-            onClick={() => setShowClearChatModal(false)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 8 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xs rounded-3xl border border-rose-300/30 bg-gradient-to-b from-[#2f1d4c] to-[#1a102e] p-5 text-center shadow-[0_24px_56px_rgba(0,0,0,0.6)]"
-            >
-              <span className="mx-auto grid size-11 place-items-center rounded-2xl border border-rose-300/35 bg-rose-500/20 text-rose-200">
-                <Trash2 className="size-5" aria-hidden="true" />
-              </span>
-              <h2 className="mt-3 text-base font-black text-white">Clear Room Chat?</h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-purple-100/80">
-                This will clear the chat history for everyone currently in this room.
-              </p>
-              <div className="mt-5 grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowClearChatModal(false)}
-                  className="rounded-full border border-white/20 bg-white/10 py-2.5 text-xs font-bold text-white transition-colors hover:bg-white/15 active:scale-95"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={isClearingChat}
-                  onClick={() => void handleConfirmClearChat()}
-                  className="rounded-full bg-linear-to-r from-rose-500 to-pink-600 py-2.5 text-xs font-extrabold text-white shadow-md transition-transform active:scale-95 disabled:opacity-60"
-                >
-                  {isClearingChat ? 'Clearing...' : 'Clear Chat'}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <RoomClearChatModal
+        open={showClearChatModal}
+        isClearing={isClearingChat}
+        onClose={handleCloseClearChat}
+        onConfirm={handleConfirmClearChat}
+      />
+
+      <RoomModerationSheet
+        target={moderationTarget}
+        onClose={handleCloseModeration}
+        onViewProfile={handleViewModeratedProfile}
+        onModerate={handleModerateTarget}
+      />
+
+      <RoomUnmuteRequestModal
+        requestedBy={unmuteRequestBy}
+        onStayMuted={handleStayMuted}
+        onAcceptUnmute={handleAcceptUnmute}
+      />
+
+      <RoomKickCooldownOverlay
+        remainingSeconds={kickCooldownSec}
+        reason={kickReason}
+        onBackToRooms={handleBackToRooms}
+      />
     </div>
   )
 }
