@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { DashboardBottomNav } from '@/components/ochat/dashboard/dashboard-bottom-nav'
 import { DashboardPreloader } from '@/components/ochat/dashboard/dashboard-preloader'
 import { DashboardSessionProvider } from '@/components/ochat/dashboard/dashboard-session-provider'
+import { EventPopupQueue } from '@/components/ochat/dashboard/event-popup-queue'
 import { UserProfileSheetProvider } from '@/components/ochat/dashboard/user-profile-sheet'
 import { BRAND } from '@/lib/brand'
 
@@ -19,6 +20,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <DashboardSessionProvider>
           <UserProfileSheetProvider>
             <DashboardPreloader />
+            <EventPopupQueue />
             <main className="flex flex-1 flex-col overflow-x-clip pb-28">{children}</main>
             <DashboardBottomNav />
           </UserProfileSheetProvider>
