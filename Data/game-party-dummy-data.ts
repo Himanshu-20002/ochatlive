@@ -46,6 +46,7 @@ export const gamePartyRoomMeta = {
   title: 'Game Party',
   roomId: '2001',
   liveCount: '1,248',
+  avatar: '/images/rooms/game-party-room.jpg',
 }
 
 export const initialPartySeats: PartySeat[] = [

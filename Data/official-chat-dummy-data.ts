@@ -36,6 +36,7 @@ export const officialChatRoomMeta = {
   title: 'Ochat Official Room',
   roomId: '2000',
   liveCount: '2,480',
+  avatar: '/images/rooms/official-chat-room.jpg',
 }
 
 export const initialOfficialSeats: OfficialSeat[] = [

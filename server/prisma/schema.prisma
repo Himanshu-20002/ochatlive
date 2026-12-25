@@ -137,17 +137,42 @@ model RelationshipTag {
 }
 
 model Room {
-  id         String     @id @default(auto()) @map("_id") @db.ObjectId
-  roomCode   String     @unique
-  title      String
-  type       RoomType
-  isOfficial Boolean    @default(false)
-  hostId     String?    @db.ObjectId
-  maxSeats   Int        @default(20)
-  isLive     Boolean    @default(true)
-  createdAt  DateTime   @default(now())
+  id             String       @id @default(auto()) @map("_id") @db.ObjectId
+  roomCode       String       @unique
+  title          String
+  type           RoomType
+  isOfficial     Boolean      @default(false)
+  hostId         String?      @db.ObjectId
+  avatarUrl      String?
+  coverUrl       String?
+  announcement   String?
+  tags           String[]     @default([])
+  country        String       @default("India")
+  language       String       @default("English")
+  level          Int          @default(1)
+  xp             Int          @default(0)
+  followersCount Int          @default(0)
+  badges         String[]     @default([])
+  maxSeats       Int          @default(20)
+  isLive         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @default(now()) @updatedAt
 
-  seats      RoomSeat[]
+  seats          RoomSeat[]
+  follows        RoomFollow[]
+}
+
+model RoomFollow {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  roomId    String   @db.ObjectId
+  userId    String   @db.ObjectId
+  createdAt DateTime @default(now())
+
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([roomId, createdAt])
+  @@index([userId])
 }
 
 model RoomSeat {
