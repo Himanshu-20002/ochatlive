@@ -112,7 +112,7 @@ export function DashboardProfile() {
     if (!user?.id) return
     fetchUserSocialShowcase(user.id)
       .then((res) => setSocial(res))
-      .catch(() => {})
+      .catch(() => { })
   }, [user?.id])
 
   useEffect(() => {
@@ -176,14 +176,14 @@ export function DashboardProfile() {
 
   const liveSocialStats = user
     ? [
-        { label: 'Following', value: String(user.followingCount ?? 0), hasDot: false },
-        { label: 'Followers', value: String(user.followersCount ?? 0), hasDot: false },
-        {
-          label: 'Visitors',
-          value: String(user.visitorsCount ?? 0),
-          hasDot: (user.visitorsCount ?? 0) > 0,
-        },
-      ]
+      { label: 'Following', value: String(user.followingCount ?? 0), hasDot: false },
+      { label: 'Followers', value: String(user.followersCount ?? 0), hasDot: false },
+      {
+        label: 'Visitors',
+        value: String(user.visitorsCount ?? 0),
+        hasDot: (user.visitorsCount ?? 0) > 0,
+      },
+    ]
     : profileSocialStats
 
   const liveWallet: ProfileWalletItem[] = [
@@ -209,7 +209,7 @@ export function DashboardProfile() {
 
   const handleCopyId = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(displayId).catch(() => {})
+      navigator.clipboard.writeText(displayId).catch(() => { })
     }
     setCopiedId(true)
     window.setTimeout(() => setCopiedId(false), 1800)
@@ -315,439 +315,439 @@ export function DashboardProfile() {
           aria-labelledby="profile-heading"
           className="relative z-20 mx-3.5 -mt-8 rounded-[24px] border border-line bg-surface p-4 pt-3 shadow-card"
         >
-        <div className="flex items-end justify-between gap-3">
-          {/* Overlapping portrait avatar */}
-          <div className="relative -mt-12">
-            <OfficialAvatarFrame tier={user?.officialTier}>
+          <div className="flex items-end justify-between gap-3">
+            {/* Overlapping portrait avatar */}
+            <div className="relative -mt-12">
+              <OfficialAvatarFrame tier={user?.officialTier}>
+                <span
+                  className={cn(
+                    'relative block size-20 overflow-hidden rounded-full shadow-card',
+                    !isOfficialTier(user?.officialTier) && 'ring-4 ring-surface',
+                  )}
+                >
+                  <img
+                    src={displayAvatar}
+                    alt={displayName}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                        e.currentTarget.src = PRESET_AVATARS[0].src
+                      }
+                    }}
+                    className="h-full w-full object-cover"
+                  />
+                </span>
+              </OfficialAvatarFrame>
+              {!isOfficialTier(user?.officialTier) && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-1 bottom-1 z-20 size-3.5 rounded-full bg-emerald-400 ring-2 ring-surface"
+                />
+              )}
+            </div>
+
+            {/* Dynamic User Zone Badge (backend-linked, tap to change) */}
+            <ProfileZoneBadge
+              zone={user?.zone ?? profileIdentity.loungeLabel}
+              isOwner={!isGuest}
+              onChangeZone={(zone) => saveProfile({ zone })}
+            />
+          </div>
+
+          {/* Name, Verified, Age, Copyable ID */}
+          <div className="mt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 id="profile-heading" className="font-serif text-2xl font-bold tracking-tight text-ink">
+                {displayName}
+              </h1>
+              <VerifiedTick className="size-5" />
               <span
                 className={cn(
-                  'relative block size-20 overflow-hidden rounded-full shadow-card',
-                  !isOfficialTier(user?.officialTier) && 'ring-4 ring-surface',
+                  'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold',
+                  user?.gender === 'BOY'
+                    ? 'bg-sky-100/90 text-sky-700'
+                    : user?.gender === 'GIRL'
+                      ? 'bg-rose-100/85 text-rose-700'
+                      : 'bg-lavender/15 text-plum-text',
                 )}
               >
-                <img
-                  src={displayAvatar}
-                  alt={displayName}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                      e.currentTarget.src = PRESET_AVATARS[0].src
-                    }
-                  }}
-                  className="h-full w-full object-cover"
-                />
+                {displayGenderSymbol} {displayAge}
               </span>
-            </OfficialAvatarFrame>
-            {!isOfficialTier(user?.officialTier) && (
-              <span
-                aria-hidden="true"
-                className="absolute right-1 bottom-1 z-20 size-3.5 rounded-full bg-emerald-400 ring-2 ring-surface"
-              />
-            )}
-          </div>
+            </div>
 
-          {/* Dynamic User Zone Badge (backend-linked, tap to change) */}
-          <ProfileZoneBadge
-            zone={user?.zone ?? profileIdentity.loungeLabel}
-            isOwner={!isGuest}
-            onChangeZone={(zone) => saveProfile({ zone })}
-          />
-        </div>
-
-        {/* Name, Verified, Age, Copyable ID */}
-        <div className="mt-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 id="profile-heading" className="font-serif text-2xl font-bold tracking-tight text-ink">
-              {displayName}
-            </h1>
-            <VerifiedTick className="size-5" />
-            <span
-              className={cn(
-                'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold',
-                user?.gender === 'BOY'
-                  ? 'bg-sky-100/90 text-sky-700'
-                  : user?.gender === 'GIRL'
-                    ? 'bg-rose-100/85 text-rose-700'
-                    : 'bg-lavender/15 text-plum-text',
-              )}
-            >
-              {displayGenderSymbol} {displayAge}
-            </span>
-          </div>
-
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium text-ink-soft">ID: {displayId}</span>
-            <button
-              type="button"
-              onClick={handleCopyId}
-              aria-label={copiedId ? 'Copied user ID' : 'Copy user ID'}
-              title={copiedId ? 'Copied!' : 'Copy ID'}
-              className="grid size-5 place-items-center rounded-full bg-canvas text-ink-soft transition-colors hover:bg-lavender-light/40 hover:text-plum-text"
-            >
-              {copiedId ? (
-                <Check className="size-3 text-emerald-600" aria-hidden="true" />
-              ) : (
-                <Copy className="size-3" aria-hidden="true" />
-              )}
-            </button>
-            <OfficialTag tier={user?.officialTier} />
-          </div>
-        </div>
-
-        {/* Gamified VIP Crest & Level Badges */}
-        <div className="mt-3.5 flex flex-wrap items-center gap-2">
-          <OfficialTag tier={user?.officialTier} variant="crest" />
-          {(isVipActive || isNewUser || isGuest) && (
-            <button
-              type="button"
-              onClick={() => setIsVipOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-linear-to-r from-night-deep via-plum to-amber-600 px-3 py-1 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow-xs transition-transform active:scale-95"
-            >
-              <Crown className="size-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
-              {displayTier}
-            </button>
-          )}
-
-          {profileBadges.map((badge) => (
-            <span
-              key={badge.id}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold shadow-xs',
-                badge.className,
-              )}
-            >
-              {badge.icon === 'star' && <Star className="size-3 fill-amber-200 text-amber-200" aria-hidden="true" />}
-              {badge.icon === 'heart' && <Heart className="size-3 fill-surface text-surface" aria-hidden="true" />}
-              {badge.id === 'lvl' ? `Lv. ${displayLevel}` : isNewUser ? '0' : badge.label}
-            </span>
-          ))}
-        </div>
-
-        {isGuest && (
-          <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-lavender/30 bg-canvas px-3 py-2">
-            <span className="text-[11px] font-semibold text-ink-soft">
-              Browsing as Guest — sign in to save your profile &amp; 50 Gold Coins.
-            </span>
-            <Link
-              href="/signup"
-              className="shrink-0 rounded-full bg-lavender px-3 py-1 text-[11px] font-bold text-surface"
-            >
-              Sign in
-            </Link>
-          </div>
-        )}
-      </section>
-
-      {/* Social Stats Card (Following | Followers | Visitors) */}
-      <dl className="mx-3.5 mt-3 grid grid-cols-3 divide-x divide-line rounded-[22px] border border-line bg-surface py-3.5 text-center shadow-card">
-        {liveSocialStats.map((stat) => (
-          <div key={stat.label} className="flex flex-col items-center gap-0.5 px-2">
-            <dd className="relative inline-flex items-center text-lg font-extrabold tracking-tight text-ink">
-              {stat.value}
-              {stat.hasDot && (
-                <span aria-hidden="true" className="absolute -top-0.5 -right-2.5 size-2 rounded-full bg-rose-500" />
-              )}
-            </dd>
-            <dt className="text-[11px] font-medium text-ink-soft">{stat.label}</dt>
-          </div>
-        ))}
-      </dl>
-
-      {/* OchatLive Quick Action Tiles — 100% Real Live Data */}
-      <section aria-label="Quick profile shortcuts" className="mx-3.5 mt-3 grid grid-cols-4 gap-2">
-        <button
-          type="button"
-          onClick={() =>
-            document.getElementById('gift-wall-heading')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-          }
-          className="flex flex-col items-center gap-1.5 rounded-[20px] border border-line bg-surface px-2 py-3 text-center shadow-card transition-transform active:scale-95"
-        >
-          <span className="grid size-10 place-items-center rounded-2xl bg-amber-100/90 text-amber-700">
-            <Gift className="size-4.5" aria-hidden="true" />
-          </span>
-          <span className="text-[11px] font-bold leading-tight text-ink">Gift Vault</span>
-          <span className="text-[10px] text-ink-soft">{social.totalGiftsReceived} received</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setIsVipOpen(true)}
-          className={cn(
-            'flex flex-col items-center gap-1.5 rounded-[20px] border px-2 py-3 text-center shadow-card transition-transform active:scale-95',
-            isVipActive
-              ? 'border-amber-300/80 bg-gradient-to-b from-amber-50/80 to-surface'
-              : 'border-line bg-surface',
-          )}
-        >
-          <span
-            className={cn(
-              'grid size-10 place-items-center rounded-2xl',
-              isVipActive ? 'bg-amber-200/80 text-amber-800' : 'bg-lavender/20 text-plum-text',
-            )}
-          >
-            <Crown className="size-4.5" aria-hidden="true" />
-          </span>
-          <span className="text-[11px] font-bold leading-tight text-ink">
-            {isVipActive ? 'Royal VIP' : 'Upgrade VIP'}
-          </span>
-          <span className={cn('text-[10px]', isVipActive ? 'font-semibold text-amber-700' : 'text-ink-soft')}>
-            {vipTileSublabel}
-          </span>
-        </button>
-
-        <Link
-          href="/dashboard/rooms"
-          className="flex flex-col items-center gap-1.5 rounded-[20px] border border-line bg-surface px-2 py-3 text-center shadow-card transition-transform active:scale-95"
-        >
-          <span className="grid size-10 place-items-center rounded-2xl bg-rose-100/80 text-rose-700">
-            <Radio className="size-4.5" aria-hidden="true" />
-          </span>
-          <span className="text-[11px] font-bold leading-tight text-ink">Live Rooms</span>
-          <span className="text-[10px] text-ink-soft">
-            {user?.isHost ? 'Host access' : `${livePresence.activeNowCount} live`}
-          </span>
-        </Link>
-
-        <Link
-          href="/dashboard/missions"
-          className="flex flex-col items-center gap-1.5 rounded-[20px] border border-line bg-surface px-2 py-3 text-center shadow-card transition-transform active:scale-95"
-        >
-          <span className="grid size-10 place-items-center rounded-2xl bg-amber-100/75 text-amber-800">
-            <Sparkles className="size-4.5" aria-hidden="true" />
-          </span>
-          <span className="text-[11px] font-bold leading-tight text-ink">Missions</span>
-          <span className="text-[10px] text-ink-soft">Lv. {displayLevel} · Daily</span>
-        </Link>
-      </section>
-
-      {/* Connections (0/4) — 100% Real Data Only */}
-      <section
-        aria-labelledby="connections-heading"
-        className="mx-3.5 mt-3 rounded-[22px] border border-line bg-surface p-4 shadow-card"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <h2 id="connections-heading" className="text-base font-extrabold tracking-tight text-ink">
-              Connections
-            </h2>
-            <span className="text-xs font-semibold text-ink-soft">
-              ({social.connections.length}/{social.maxConnections})
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsConnectionsOpen(true)}
-              aria-label="Learn about OchatLive connection types"
-              className="text-ink-soft transition-colors hover:text-ink"
-            >
-              <HelpCircle className="size-3.5" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {!isGuest && social.connections.length > 0 && (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-medium text-ink-soft">ID: {displayId}</span>
               <button
                 type="button"
-                onClick={() => setIsManageConnectionsOpen(true)}
-                aria-label="Manage connections"
-                className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-1 text-[11px] font-bold text-plum-text transition-colors hover:bg-lavender-light/35"
+                onClick={handleCopyId}
+                aria-label={copiedId ? 'Copied user ID' : 'Copy user ID'}
+                title={copiedId ? 'Copied!' : 'Copy ID'}
+                className="grid size-5 place-items-center rounded-full bg-canvas text-ink-soft transition-colors hover:bg-lavender-light/40 hover:text-plum-text"
               >
-                <Pencil className="size-3" aria-hidden="true" />
-                Manage
+                {copiedId ? (
+                  <Check className="size-3 text-emerald-600" aria-hidden="true" />
+                ) : (
+                  <Copy className="size-3" aria-hidden="true" />
+                )}
+              </button>
+              <OfficialTag tier={user?.officialTier} />
+            </div>
+          </div>
+
+          {/* Gamified VIP Crest & Level Badges */}
+          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+            <OfficialTag tier={user?.officialTier} variant="crest" />
+            {(isVipActive || isNewUser || isGuest) && (
+              <button
+                type="button"
+                onClick={() => setIsVipOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-linear-to-r from-night-deep via-plum to-amber-600 px-3 py-1 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow-xs transition-transform active:scale-95"
+              >
+                <Crown className="size-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
+                {displayTier}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setIsConnectionsOpen(true)}
-              aria-label="View platform connection types"
-              className="grid size-7 place-items-center rounded-full text-ink-soft transition-colors hover:bg-canvas hover:text-ink"
-            >
-              <ChevronRight className="size-4" aria-hidden="true" />
-            </button>
+
+            {profileBadges.map((badge) => (
+              <span
+                key={badge.id}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold shadow-xs',
+                  badge.className,
+                )}
+              >
+                {badge.icon === 'star' && <Star className="size-3 fill-amber-200 text-amber-200" aria-hidden="true" />}
+                {badge.icon === 'heart' && <Heart className="size-3 fill-surface text-surface" aria-hidden="true" />}
+                {badge.id === 'lvl' ? `Lv. ${displayLevel}` : isNewUser ? '0' : badge.label}
+              </span>
+            ))}
           </div>
-        </div>
 
-        {socialError && (
-          <p role="alert" className="mt-2 rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700">
-            {socialError}
-          </p>
-        )}
+          {isGuest && (
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-lavender/30 bg-canvas px-3 py-2">
+              <span className="text-[11px] font-semibold text-ink-soft">
+                Browsing as Guest — sign in to save your profile &amp; 50 Gold Coins.
+              </span>
+              <Link
+                href="/signup"
+                className="shrink-0 rounded-full bg-lavender px-3 py-1 text-[11px] font-bold text-surface"
+              >
+                Sign in
+              </Link>
+            </div>
+          )}
+        </section>
 
-        {/* Incoming Pending Connection Requests */}
-        {social.pendingRequests.length > 0 && (
-          <div className="mt-3 space-y-2">
-            {social.pendingRequests.map((req) => {
-              const roleLabel =
-                req.kind === 'LOVER'
-                  ? 'Lover'
-                  : req.kind === 'FRIEND'
-                    ? 'Friend'
-                    : req.kind === 'BRO'
-                      ? 'Bro'
-                      : req.kind === 'SIS'
-                        ? 'Sis'
-                        : 'Bro / Sis'
-              return (
-                <div
-                  key={req.id}
-                  className="flex items-center gap-2.5 rounded-[16px] border border-fuchsia-200/80 bg-fuchsia-50/55 px-3 py-2"
+        {/* Social Stats Card (Following | Followers | Visitors) */}
+        <dl className="mx-3.5 mt-3 grid grid-cols-3 divide-x divide-line rounded-[22px] border border-line bg-surface py-3.5 text-center shadow-card">
+          {liveSocialStats.map((stat) => (
+            <div key={stat.label} className="flex flex-col items-center gap-0.5 px-2">
+              <dd className="relative inline-flex items-center text-lg font-extrabold tracking-tight text-ink">
+                {stat.value}
+                {stat.hasDot && (
+                  <span aria-hidden="true" className="absolute -top-0.5 -right-2.5 size-2 rounded-full bg-rose-500" />
+                )}
+              </dd>
+              <dt className="text-[11px] font-medium text-ink-soft">{stat.label}</dt>
+            </div>
+          ))}
+        </dl>
+
+        {/* OchatLive Quick Action Tiles — 100% Real Live Data */}
+        <section aria-label="Quick profile shortcuts" className="mx-3.5 mt-3 grid grid-cols-4 gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              document.getElementById('gift-wall-heading')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            }
+            className="flex flex-col items-center gap-1.5 rounded-[20px] border border-line bg-surface px-2 py-3 text-center shadow-card transition-transform active:scale-95"
+          >
+            <span className="grid size-10 place-items-center rounded-2xl bg-amber-100/90 text-amber-700">
+              <Gift className="size-4.5" aria-hidden="true" />
+            </span>
+            <span className="text-[11px] font-bold leading-tight text-ink">Gift Vault</span>
+            <span className="text-[10px] text-ink-soft">{social.totalGiftsReceived} received</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsVipOpen(true)}
+            className={cn(
+              'flex flex-col items-center gap-1.5 rounded-[20px] border px-2 py-3 text-center shadow-card transition-transform active:scale-95',
+              isVipActive
+                ? 'border-amber-300/80 bg-gradient-to-b from-amber-50/80 to-surface'
+                : 'border-line bg-surface',
+            )}
+          >
+            <span
+              className={cn(
+                'grid size-10 place-items-center rounded-2xl',
+                isVipActive ? 'bg-amber-200/80 text-amber-800' : 'bg-lavender/20 text-plum-text',
+              )}
+            >
+              <Crown className="size-4.5" aria-hidden="true" />
+            </span>
+            <span className="text-[11px] font-bold leading-tight text-ink">
+              {isVipActive ? 'Royal VIP' : 'Upgrade VIP'}
+            </span>
+            <span className={cn('text-[10px]', isVipActive ? 'font-semibold text-amber-700' : 'text-ink-soft')}>
+              {vipTileSublabel}
+            </span>
+          </button>
+
+          <Link
+            href="/dashboard/rooms"
+            className="flex flex-col items-center gap-1.5 rounded-[20px] border border-line bg-surface px-2 py-3 text-center shadow-card transition-transform active:scale-95"
+          >
+            <span className="grid size-10 place-items-center rounded-2xl bg-rose-100/80 text-rose-700">
+              <Radio className="size-4.5" aria-hidden="true" />
+            </span>
+            <span className="text-[11px] font-bold leading-tight text-ink">Live Rooms</span>
+            <span className="text-[10px] text-ink-soft">
+              {user?.isHost ? 'Host access' : `${livePresence.activeNowCount} live`}
+            </span>
+          </Link>
+
+          <Link
+            href="/dashboard/missions"
+            className="flex flex-col items-center gap-1.5 rounded-[20px] border border-line bg-surface px-2 py-3 text-center shadow-card transition-transform active:scale-95"
+          >
+            <span className="grid size-10 place-items-center rounded-2xl bg-amber-100/75 text-amber-800">
+              <Sparkles className="size-4.5" aria-hidden="true" />
+            </span>
+            <span className="text-[11px] font-bold leading-tight text-ink">Missions</span>
+            <span className="text-[10px] text-ink-soft">Lv. {displayLevel} · Daily</span>
+          </Link>
+        </section>
+
+        {/* Connections (0/4) — 100% Real Data Only */}
+        <section
+          aria-labelledby="connections-heading"
+          className="mx-3.5 mt-3 rounded-[22px] border border-line bg-surface p-4 shadow-card"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <h2 id="connections-heading" className="text-base font-extrabold tracking-tight text-ink">
+                Connections
+              </h2>
+              <span className="text-xs font-semibold text-ink-soft">
+                ({social.connections.length}/{social.maxConnections})
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsConnectionsOpen(true)}
+                aria-label="Learn about OchatLive connection types"
+                className="text-ink-soft transition-colors hover:text-ink"
+              >
+                <HelpCircle className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {!isGuest && social.connections.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsManageConnectionsOpen(true)}
+                  aria-label="Manage connections"
+                  className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-1 text-[11px] font-bold text-plum-text transition-colors hover:bg-lavender-light/35"
                 >
+                  <Pencil className="size-3" aria-hidden="true" />
+                  Manage
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsConnectionsOpen(true)}
+                aria-label="View platform connection types"
+                className="grid size-7 place-items-center rounded-full text-ink-soft transition-colors hover:bg-canvas hover:text-ink"
+              >
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {socialError && (
+            <p role="alert" className="mt-2 rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700">
+              {socialError}
+            </p>
+          )}
+
+          {/* Incoming Pending Connection Requests */}
+          {social.pendingRequests.length > 0 && (
+            <div className="mt-3 space-y-2">
+              {social.pendingRequests.map((req) => {
+                const roleLabel =
+                  req.kind === 'LOVER'
+                    ? 'Lover'
+                    : req.kind === 'FRIEND'
+                      ? 'Friend'
+                      : req.kind === 'BRO'
+                        ? 'Bro'
+                        : req.kind === 'SIS'
+                          ? 'Sis'
+                          : 'Bro / Sis'
+                return (
+                  <div
+                    key={req.id}
+                    className="flex items-center gap-2.5 rounded-[16px] border border-fuchsia-200/80 bg-fuchsia-50/55 px-3 py-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openUserProfile(req.sender.id, {
+                          name: req.sender.name,
+                          avatarUrl: req.sender.avatarUrl,
+                          zone: req.sender.zone,
+                        })
+                      }
+                      className="size-8 shrink-0 overflow-hidden rounded-full ring-2 ring-white"
+                    >
+                      <img
+                        src={req.sender.avatarUrl}
+                        alt={req.sender.name}
+                        referrerPolicy="no-referrer"
+                        className="size-full object-cover"
+                      />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold text-ink">{req.sender.name}</p>
+                      <p className="truncate text-[10.5px] text-ink-soft">
+                        Requested <strong className="text-plum-text">{roleLabel}</strong> bond
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={respondingId === req.id}
+                        onClick={() => void handleRespondRequest(req.id, 'accept')}
+                        className="rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 px-2.5 py-1 text-[10.5px] font-bold text-white shadow-xs transition active:scale-95 disabled:opacity-50"
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        disabled={respondingId === req.id}
+                        onClick={() => void handleRespondRequest(req.id, 'decline')}
+                        className="rounded-full border border-line bg-white px-2 py-1 text-[10.5px] font-bold text-ink-soft transition hover:text-ink disabled:opacity-50"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {social.connections.length === 0 ? (
+            <div className="mt-3 rounded-2xl border border-dashed border-line bg-canvas px-4 py-5 text-center text-xs text-ink-soft">
+              No connections yet — open any profile card to send your first Friend, Bro/Sis, or Lover request!
+            </div>
+          ) : (
+            <ul className="mt-3 grid grid-cols-2 gap-2.5">
+              {social.connections.map((conn) => (
+                <li key={conn.id}>
+                  <ConnectionCard
+                    connection={conn}
+                    currentUserId={user?.id}
+                    onOpenProfile={openUserProfile}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Gift Showcase — 100% Real Received Gifts Only (with sender attribution) */}
+        <section
+          aria-labelledby="gift-wall-heading"
+          className="mx-3.5 mt-3 rounded-[22px] border border-line bg-surface p-4 shadow-card"
+        >
+          <div className="flex items-center justify-between">
+            <h2 id="gift-wall-heading" className="text-base font-bold tracking-tight text-ink">
+              Gift Showcase
+            </h2>
+            <span className="text-[11px] font-semibold text-plum-text">
+              {social.totalGiftsReceived} received
+            </span>
+          </div>
+
+          {social.gifts.length === 0 ? (
+            <div className="mt-3 rounded-2xl border border-dashed border-line bg-canvas px-4 py-5 text-center text-xs text-ink-soft">
+              No gifts received yet — gifts sent to you in Chats or on your Profile will appear here!
+            </div>
+          ) : (
+            <ul className="mt-3 grid grid-cols-3 gap-2">
+              {social.gifts.map((gift) => (
+                <li key={gift.id}>
                   <button
                     type="button"
                     onClick={() =>
-                      openUserProfile(req.sender.id, {
-                        name: req.sender.name,
-                        avatarUrl: req.sender.avatarUrl,
-                        zone: req.sender.zone,
+                      openUserProfile(gift.sender.id, {
+                        name: gift.sender.name,
+                        avatarUrl: gift.sender.avatarUrl,
+                        zone: gift.sender.zone,
                       })
                     }
-                    className="size-8 shrink-0 overflow-hidden rounded-full ring-2 ring-white"
+                    className="flex w-full flex-col items-center gap-1 rounded-2xl border border-line/70 bg-canvas px-2 py-2.5 text-center transition hover:border-lavender/50 active:scale-95"
                   >
-                    <img
-                      src={req.sender.avatarUrl}
-                      alt={req.sender.name}
-                      referrerPolicy="no-referrer"
-                      className="size-full object-cover"
-                    />
+                    <span aria-hidden="true" className="text-2xl leading-none">
+                      {gift.giftEmoji}
+                    </span>
+                    <span className="max-w-full truncate text-[10.5px] font-extrabold text-ink">
+                      {gift.giftName}
+                    </span>
+                    <span className="max-w-full truncate text-[9.5px] font-semibold text-plum-text">
+                      From {gift.sender.name}
+                    </span>
+                    <span className="rounded-full bg-amber-100/80 px-1.5 py-0.2 text-[8.5px] font-extrabold text-amber-800">
+                      {gift.coins} 🪙
+                    </span>
                   </button>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-bold text-ink">{req.sender.name}</p>
-                    <p className="truncate text-[10.5px] text-ink-soft">
-                      Requested <strong className="text-plum-text">{roleLabel}</strong> bond
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={respondingId === req.id}
-                      onClick={() => void handleRespondRequest(req.id, 'accept')}
-                      className="rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 px-2.5 py-1 text-[10.5px] font-bold text-white shadow-xs transition active:scale-95 disabled:opacity-50"
-                    >
-                      Accept
-                    </button>
-                    <button
-                      type="button"
-                      disabled={respondingId === req.id}
-                      onClick={() => void handleRespondRequest(req.id, 'decline')}
-                      className="rounded-full border border-line bg-white px-2 py-1 text-[10.5px] font-bold text-ink-soft transition hover:text-ink disabled:opacity-50"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-        {social.connections.length === 0 ? (
-          <div className="mt-3 rounded-2xl border border-dashed border-line bg-canvas px-4 py-5 text-center text-xs text-ink-soft">
-            No connections yet — open any profile card to send your first Friend, Bro/Sis, or Lover request!
-          </div>
-        ) : (
-          <ul className="mt-3 grid grid-cols-2 gap-2.5">
-            {social.connections.map((conn) => (
-              <li key={conn.id}>
-                <ConnectionCard
-                  connection={conn}
-                  currentUserId={user?.id}
-                  onOpenProfile={openUserProfile}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {/* Gift Showcase — 100% Real Received Gifts Only (with sender attribution) */}
-      <section
-        aria-labelledby="gift-wall-heading"
-        className="mx-3.5 mt-3 rounded-[22px] border border-line bg-surface p-4 shadow-card"
-      >
-        <div className="flex items-center justify-between">
-          <h2 id="gift-wall-heading" className="text-base font-bold tracking-tight text-ink">
-            Gift Showcase
-          </h2>
-          <span className="text-[11px] font-semibold text-plum-text">
-            {social.totalGiftsReceived} received
-          </span>
-        </div>
-
-        {social.gifts.length === 0 ? (
-          <div className="mt-3 rounded-2xl border border-dashed border-line bg-canvas px-4 py-5 text-center text-xs text-ink-soft">
-            No gifts received yet — gifts sent to you in Chats or on your Profile will appear here!
-          </div>
-        ) : (
-          <ul className="mt-3 grid grid-cols-3 gap-2">
-            {social.gifts.map((gift) => (
-              <li key={gift.id}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    openUserProfile(gift.sender.id, {
-                      name: gift.sender.name,
-                      avatarUrl: gift.sender.avatarUrl,
-                      zone: gift.sender.zone,
-                    })
-                  }
-                  className="flex w-full flex-col items-center gap-1 rounded-2xl border border-line/70 bg-canvas px-2 py-2.5 text-center transition hover:border-lavender/50 active:scale-95"
-                >
-                  <span aria-hidden="true" className="text-2xl leading-none">
-                    {gift.giftEmoji}
-                  </span>
-                  <span className="max-w-full truncate text-[10.5px] font-extrabold text-ink">
-                    {gift.giftName}
-                  </span>
-                  <span className="max-w-full truncate text-[9.5px] font-semibold text-plum-text">
-                    From {gift.sender.name}
-                  </span>
-                  <span className="rounded-full bg-amber-100/80 px-1.5 py-0.2 text-[8.5px] font-extrabold text-amber-800">
-                    {gift.coins} 🪙
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {/* Introduction & Interests Card */}
-      <section
-        aria-labelledby="intro-heading"
-        className="mx-3.5 mt-3 rounded-[22px] border border-line bg-surface p-4 shadow-card"
-      >
-        <div className="flex items-center justify-between">
-          <h2 id="intro-heading" className="text-base font-bold tracking-tight text-ink">
-            Introduction
-          </h2>
-          <button
-            type="button"
-            onClick={openEditModal}
-            aria-label="Edit introduction and interests"
-            className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-1 text-[11px] font-bold text-plum-text transition-colors hover:bg-lavender-light/35"
-          >
-            <Pencil className="size-3" aria-hidden="true" />
-            Edit
-          </button>
-        </div>
-        <p className="mt-2 text-xs leading-relaxed text-ink-soft">{displayBio}</p>
-
-        <ul className="mt-3 flex flex-wrap gap-1.5">
-          {displayInterests.map((interest) => (
-            <li
-              key={interest}
-              className="rounded-full bg-lavender-light/40 px-2.5 py-1 text-[11px] font-semibold text-plum-text"
+        {/* Introduction & Interests Card */}
+        <section
+          aria-labelledby="intro-heading"
+          className="mx-3.5 mt-3 rounded-[22px] border border-line bg-surface p-4 shadow-card"
+        >
+          <div className="flex items-center justify-between">
+            <h2 id="intro-heading" className="text-base font-bold tracking-tight text-ink">
+              Introduction
+            </h2>
+            <button
+              type="button"
+              onClick={openEditModal}
+              aria-label="Edit introduction and interests"
+              className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-1 text-[11px] font-bold text-plum-text transition-colors hover:bg-lavender-light/35"
             >
-              {interest}
-            </li>
-          ))}
-        </ul>
-      </section>
+              <Pencil className="size-3" aria-hidden="true" />
+              Edit
+            </button>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-ink-soft">{displayBio}</p>
 
-      {/* Moments Photo Gallery */}
-      <ProfileMomentsCard
-        photos={user?.photos ?? []}
-        isOwner={!isGuest}
-        onPhotosChange={updatePhotos}
-      />
+          <ul className="mt-3 flex flex-wrap gap-1.5">
+            {displayInterests.map((interest) => (
+              <li
+                key={interest}
+                className="rounded-full bg-lavender-light/40 px-2.5 py-1 text-[11px] font-semibold text-plum-text"
+              >
+                {interest}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* Moments Photo Gallery */}
+        <ProfileMomentsCard
+          photos={user?.photos ?? []}
+          isOwner={!isGuest}
+          onPhotosChange={updatePhotos}
+        />
       </div>
 
       {/* Settings Menu Drawer (opened from top-right Settings gear) */}
