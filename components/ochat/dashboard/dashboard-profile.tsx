@@ -45,6 +45,7 @@ import {
   type UserSocialShowcase,
 } from '@/lib/users-client'
 import { cn } from '@/lib/utils'
+import { ConnectionCard } from './connection-card'
 import { ConnectionsGuideDrawer } from './connections-guide-drawer'
 import { useDashboardSession } from './dashboard-session-provider'
 import { HelpCentreDrawer } from './help-centre-drawer'
@@ -611,68 +612,15 @@ export function DashboardProfile() {
           </div>
         ) : (
           <ul className="mt-3 grid grid-cols-2 gap-2.5">
-            {social.connections.map((conn) => {
-              const isLover = conn.kind === 'LOVER'
-              const isBro = conn.kind === 'BRO' || conn.kind === 'BRO_SIS'
-              const isSis = conn.kind === 'SIS'
-              const roleLabel = isLover
-                ? 'Lover'
-                : isBro
-                  ? 'Bro'
-                  : isSis
-                    ? 'Sis'
-                    : 'Friend'
-              const cardBg = isLover
-                ? 'border-rose-200/80 from-rose-50/90 to-pink-50/60'
-                : isBro
-                  ? 'border-amber-200/80 from-amber-50/90 to-orange-50/60'
-                  : isSis
-                    ? 'border-pink-200/80 from-pink-50/90 to-rose-50/60'
-                    : 'border-purple-200/80 from-purple-50/90 to-fuchsia-50/50'
-              const attribution =
-                conn.sender.id === user?.id
-                  ? `You → ${conn.receiver.name}`
-                  : `From ${conn.sender.name}`
-
-              return (
-                <li key={conn.id}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openUserProfile(conn.peer.id, {
-                        name: conn.peer.name,
-                        avatarUrl: conn.peer.avatarUrl,
-                        zone: conn.peer.zone,
-                      })
-                    }
-                    className={cn(
-                      'flex w-full items-center gap-2.5 rounded-[18px] border bg-gradient-to-br p-2.5 text-left shadow-xs transition-transform active:scale-95',
-                      cardBg,
-                    )}
-                  >
-                    <span className="size-10 shrink-0 overflow-hidden rounded-full ring-2 ring-white shadow-xs">
-                      <img
-                        src={conn.peer.avatarUrl}
-                        alt={conn.peer.name}
-                        referrerPolicy="no-referrer"
-                        className="size-full object-cover"
-                      />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1">
-                        <p className="truncate text-xs font-extrabold text-ink">{conn.peer.name}</p>
-                      </div>
-                      <span className="mt-0.5 inline-block rounded-full bg-white/85 px-2 py-0.5 text-[9.5px] font-extrabold text-plum-text">
-                        {roleLabel}
-                      </span>
-                      <p className="mt-0.5 truncate text-[9.5px] font-medium text-ink-soft">
-                        {attribution}
-                      </p>
-                    </div>
-                  </button>
-                </li>
-              )
-            })}
+            {social.connections.map((conn) => (
+              <li key={conn.id}>
+                <ConnectionCard
+                  connection={conn}
+                  currentUserId={user?.id}
+                  onOpenProfile={openUserProfile}
+                />
+              </li>
+            ))}
           </ul>
         )}
       </section>
