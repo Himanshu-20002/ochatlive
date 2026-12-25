@@ -604,6 +604,23 @@ export function attachSockets(
       roomNs.to(`room:${roomCode}`).emit('room:reaction_burst', { emoji: payload?.emoji ?? '❤️' })
     })
 
+    socket.on('room:seat_emoji', (payload: { roomCode?: string; emoji?: string }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      const member = socket.data.member as LiveRoomMember | undefined
+      const emoji = typeof payload?.emoji === 'string' ? payload.emoji.trim().slice(0, 8) : ''
+      if (!roomCode || !member || !emoji) return
+
+      const state = liveRooms.get(roomCode)
+      const isSeated = Boolean(state?.seats.some((s) => s?.userId === member.userId))
+      if (!isSeated) return
+
+      roomNs.to(`room:${roomCode}`).emit('room:seat_emoji_burst', {
+        roomCode,
+        userId: member.userId,
+        emoji,
+      })
+    })
+
     socket.on('room:leave', () => {
       handleLeaveRoom(socket)
     })

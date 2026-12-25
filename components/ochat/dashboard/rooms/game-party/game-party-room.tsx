@@ -10,6 +10,7 @@ import {
   LogOut,
   Mic,
   MicOff,
+  Smile,
   Trash2,
   Volume2,
   VolumeX,
@@ -53,6 +54,8 @@ function createEmptySeats(): PartySeat[] {
   }))
 }
 
+const SEAT_EMOJI_OPTIONS = ['😂', '❤️', '🔥', '👏', '😍', '🥳', '👑', '😭', '🤯', '🙌', '✨', '💯'] as const
+
 type ServerSeatSnapshot = {
   seatNumber: number
   occupant: {
@@ -92,6 +95,9 @@ export function GamePartyRoom() {
   const [showExitModal, setShowExitModal] = useState(false)
   const [showClearChatModal, setShowClearChatModal] = useState(false)
   const [isClearingChat, setIsClearingChat] = useState(false)
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false)
+  const [seatEmojis, setSeatEmojis] = useState<Record<string, string>>({})
+  const seatEmojiTimersRef = useRef<Record<string, number>>({})
   const [roomProfile, setRoomProfile] = useState<RoomProfileDetail | null>(null)
   const isRoomAdmin =
     user?.officialTier === 'INTERNAL' ||
@@ -357,6 +363,23 @@ export function GamePartyRoom() {
       spawnLocalReaction()
     })
 
+    socket.on('room:seat_emoji_burst', (payload: { userId?: string; emoji?: string }) => {
+      const uid = payload?.userId
+      const emoji = payload?.emoji
+      if (!uid || !emoji) return
+      setSeatEmojis((prev) => ({ ...prev, [uid]: emoji }))
+      const existingTimer = seatEmojiTimersRef.current[uid]
+      if (existingTimer) window.clearTimeout(existingTimer)
+      seatEmojiTimersRef.current[uid] = window.setTimeout(() => {
+        setSeatEmojis((prev) => {
+          const next = { ...prev }
+          delete next[uid]
+          return next
+        })
+        delete seatEmojiTimersRef.current[uid]
+      }, 2000)
+    })
+
     return () => {
       socket.emit('room:leave')
       socket.disconnect()
@@ -532,7 +555,12 @@ export function GamePartyRoom() {
       <section aria-label="20 party seats" className="relative z-10 px-2 pt-1">
         <div className="grid grid-cols-5 gap-x-1 gap-y-1.5">
           {partySeats.map((seat) => (
-            <ThroneSeat key={seat.id} seat={seat} onSelect={handleSeatClick} />
+            <ThroneSeat
+              key={seat.id}
+              seat={seat}
+              onSelect={handleSeatClick}
+              activeEmoji={seat.occupant?.userId ? seatEmojis[seat.occupant.userId] : null}
+            />
           ))}
         </div>
       </section>
@@ -637,6 +665,21 @@ export function GamePartyRoom() {
             )}
           >
             {isMicOn ? <Mic className="size-4.5" /> : <MicOff className="size-4.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowEmojiPicker(true)}
+            aria-label="Send seat emoji"
+            aria-expanded={showEmojiPicker}
+            className={cn(
+              'grid size-10 shrink-0 place-items-center rounded-full border transition-all active:scale-90',
+              showEmojiPicker
+                ? 'border-amber-300/60 bg-amber-400/25 text-amber-200'
+                : 'border-white/15 bg-white/10 text-surface/80',
+            )}
+          >
+            <Smile className="size-4.5" aria-hidden="true" />
           </button>
 
           <button
@@ -964,6 +1007,71 @@ export function GamePartyRoom() {
         }}
         onNotify={showToast}
       />
+
+      {/* Seat Emoji Bottom Sheet */}
+      <AnimatePresence>
+        {showEmojiPicker && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Send seat emoji"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px] md:mx-auto md:max-w-md"
+            onClick={() => setShowEmojiPicker(false)}
+          >
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 30, stiffness: 320 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full rounded-t-3xl border-t border-white/15 bg-[#1b142d] px-4 pt-3 pb-[max(env(safe-area-inset-bottom),1.25rem)] shadow-2xl"
+            >
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/25" aria-hidden="true" />
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-black text-white">Seat Reactions</p>
+                <button
+                  type="button"
+                  onClick={() => setShowEmojiPicker(false)}
+                  aria-label="Close emoji sheet"
+                  className="grid size-7 place-items-center rounded-full bg-white/10 text-white/80"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              </div>
+              <p className="mt-0.5 text-[11px] text-white/60">
+                Tap an emoji to display it on your seat avatar
+              </p>
+
+              <div className="mt-3.5 grid grid-cols-4 gap-2.5">
+                {SEAT_EMOJI_OPTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => {
+                      setShowEmojiPicker(false)
+                      if (!mySeat) {
+                        showToast('Take a seat to send an emoji')
+                        return
+                      }
+                      socketRef.current?.emit('room:seat_emoji', {
+                        roomCode: gamePartyRoomMeta.roomId,
+                        emoji,
+                      })
+                    }}
+                    className="grid h-13 place-items-center rounded-2xl border border-white/10 bg-white/[0.06] text-3xl transition-transform hover:bg-white/12 active:scale-90"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Admin Clear Chat Confirmation */}
       <AnimatePresence>

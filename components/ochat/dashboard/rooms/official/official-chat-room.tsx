@@ -10,6 +10,7 @@ import {
   LogOut,
   Mic,
   MicOff,
+  Smile,
   Trash2,
   Trophy,
   Volume2,
@@ -97,6 +98,7 @@ const SKY_CLOUDS = [
 ] as const
 
 const QUICK_CHAT_CHIPS = ['👋 Hi!', '🔥 Vibe', '👑 Royal', '👏 Clap'] as const
+const SEAT_EMOJI_OPTIONS = ['😂', '❤️', '🔥', '👏', '😍', '🥳', '👑', '😭', '🤯', '🙌', '✨', '💯'] as const
 
 const LOUNGE_ACTIVITIES = [
   { id: 'act-td', title: 'Truth or Dare', emoji: '⚡', desc: 'Royal stage challenge' },
@@ -129,6 +131,9 @@ export function OfficialChatRoom() {
   const [showExitModal, setShowExitModal] = useState(false)
   const [showClearChatModal, setShowClearChatModal] = useState(false)
   const [isClearingChat, setIsClearingChat] = useState(false)
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false)
+  const [seatEmojis, setSeatEmojis] = useState<Record<string, string>>({})
+  const seatEmojiTimersRef = useRef<Record<string, number>>({})
   const [roomProfile, setRoomProfile] = useState<RoomProfileDetail | null>(null)
   const isRoomAdmin =
     user?.officialTier === 'INTERNAL' ||
@@ -242,6 +247,23 @@ export function OfficialChatRoom() {
 
     socket.on('room:reaction_burst', () => {
       spawnLocalReaction()
+    })
+
+    socket.on('room:seat_emoji_burst', (payload: { userId?: string; emoji?: string }) => {
+      const uid = payload?.userId
+      const emoji = payload?.emoji
+      if (!uid || !emoji) return
+      setSeatEmojis((prev) => ({ ...prev, [uid]: emoji }))
+      const existingTimer = seatEmojiTimersRef.current[uid]
+      if (existingTimer) window.clearTimeout(existingTimer)
+      seatEmojiTimersRef.current[uid] = window.setTimeout(() => {
+        setSeatEmojis((prev) => {
+          const next = { ...prev }
+          delete next[uid]
+          return next
+        })
+        delete seatEmojiTimersRef.current[uid]
+      }, 2000)
     })
 
     socket.on('room:error', (payload: { message?: string }) => {
@@ -729,6 +751,7 @@ export function OfficialChatRoom() {
                 locked={!canTakeHostSeat}
                 onClick={handleSeatClick}
                 entranceDelay={`${200 + idx * 60}ms`}
+                activeEmoji={seat.occupant?.userId ? seatEmojis[seat.occupant.userId] : null}
               />
             ))}
           </div>
@@ -750,6 +773,7 @@ export function OfficialChatRoom() {
                 seat={seat}
                 onClick={handleSeatClick}
                 entranceDelay={`${260 + idx * 35}ms`}
+                activeEmoji={seat.occupant?.userId ? seatEmojis[seat.occupant.userId] : null}
               />
             ))}
           </div>
@@ -824,7 +848,7 @@ export function OfficialChatRoom() {
         <ul
           ref={chatListRef}
           aria-label="Room chat messages"
-          className="relative z-10 flex max-h-full flex-col gap-1.5 overflow-y-auto overscroll-contain pr-14 [contain:layout_style_paint] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="relative z-10 flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-14 [contain:layout_style_paint] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {messages.map((msg) => (
             <li
@@ -852,7 +876,7 @@ export function OfficialChatRoom() {
         </ul>
 
         {/* Quick Reaction Chips */}
-        <div className="relative z-10 mt-1.5 flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="relative z-10 mt-1.5 flex shrink-0 gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {QUICK_CHAT_CHIPS.map((chip) => (
             <button
               key={chip}
@@ -905,6 +929,21 @@ export function OfficialChatRoom() {
             )}
           >
             {isMicOn ? <Mic className="size-4" /> : <MicOff className="size-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowEmojiPicker(true)}
+            aria-label="Send seat emoji"
+            aria-expanded={showEmojiPicker}
+            className={cn(
+              'grid size-9 shrink-0 place-items-center rounded-full border transition-transform active:scale-95',
+              showEmojiPicker
+                ? 'border-amber-300/60 bg-amber-400/25 text-amber-200'
+                : 'border-white/15 bg-white/10 text-white/80',
+            )}
+          >
+            <Smile className="size-4" aria-hidden="true" />
           </button>
 
           <RoomChatComposer onSend={handleSendChatText} />
@@ -1141,6 +1180,71 @@ export function OfficialChatRoom() {
         }}
         onNotify={showToast}
       />
+
+      {/* Seat Emoji Bottom Sheet */}
+      <AnimatePresence>
+        {showEmojiPicker && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Send seat emoji"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px] md:mx-auto md:max-w-md"
+            onClick={() => setShowEmojiPicker(false)}
+          >
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 30, stiffness: 320 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full rounded-t-3xl border-t border-white/15 bg-[#24163e] px-4 pt-3 pb-[max(env(safe-area-inset-bottom),1.25rem)] shadow-2xl"
+            >
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/25" aria-hidden="true" />
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-black text-white">Seat Reactions</p>
+                <button
+                  type="button"
+                  onClick={() => setShowEmojiPicker(false)}
+                  aria-label="Close emoji sheet"
+                  className="grid size-7 place-items-center rounded-full bg-white/10 text-white/80"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              </div>
+              <p className="mt-0.5 text-[11px] text-white/60">
+                Tap an emoji to display it on your seat avatar
+              </p>
+
+              <div className="mt-3.5 grid grid-cols-4 gap-2.5">
+                {SEAT_EMOJI_OPTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => {
+                      setShowEmojiPicker(false)
+                      if (!mySeat) {
+                        showToast('Take a seat to send an emoji')
+                        return
+                      }
+                      socketRef.current?.emit('room:seat_emoji', {
+                        roomCode: officialChatRoomMeta.roomId,
+                        emoji,
+                      })
+                    }}
+                    className="grid h-13 place-items-center rounded-2xl border border-white/10 bg-white/[0.06] text-3xl transition-transform hover:bg-white/12 active:scale-90"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Admin Clear Chat Confirmation */}
       <AnimatePresence>
