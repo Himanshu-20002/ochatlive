@@ -1,7 +1,6 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
-import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
   Crown,
   Eye,
@@ -13,8 +12,8 @@ import {
   MicOff,
   Send,
   Sparkles,
+  Trash2,
   Trophy,
-  Users,
   Volume2,
   VolumeX,
   X,
@@ -32,10 +31,19 @@ import {
 } from '@/Data/official-chat-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { API_BASE_URL, getStoredAuthToken } from '@/lib/auth-client'
+import {
+  clearRoomChat,
+  fetchRoomProfile,
+  followRoom,
+  unfollowRoom,
+  type RoomProfileDetail,
+} from '@/lib/rooms-client'
 import { useRoomVoice } from '@/lib/use-room-voice'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../../dashboard-session-provider'
 import { useUserProfileSheet } from '../../user-profile-sheet'
+import { RoomProfileSheet } from '../shared/room-profile-sheet'
+import { RoomTopNavbar } from '../shared/room-top-navbar'
 import { PalaceSeat } from './palace-seat'
 
 function createEmptyOfficialSeats(): OfficialSeat[] {
@@ -116,6 +124,16 @@ export function OfficialChatRoom() {
   const [chatInput, setChatInput] = useState('')
   const [activeSheet, setActiveSheet] = useState<'none' | 'gifts' | 'games' | 'viewers'>('none')
   const [showExitModal, setShowExitModal] = useState(false)
+  const [showClearChatModal, setShowClearChatModal] = useState(false)
+  const [isClearingChat, setIsClearingChat] = useState(false)
+  const [roomProfile, setRoomProfile] = useState<RoomProfileDetail | null>(null)
+  const isRoomAdmin =
+    user?.officialTier === 'INTERNAL' ||
+    user?.officialTier === 'EXTERNAL' ||
+    Boolean(roomProfile?.canEdit)
+  const [isRoomProfileOpen, setIsRoomProfileOpen] = useState(false)
+  const [isRoomFollowed, setIsRoomFollowed] = useState(false)
+  const [isFollowPending, setIsFollowPending] = useState(false)
   const [toastText, setToastText] = useState<string | null>(null)
   const [reactionBursts, setReactionBursts] = useState<number[]>([])
   const [isExiting, setIsExiting] = useState(false)
@@ -214,6 +232,11 @@ export function OfficialChatRoom() {
       })
     })
 
+    socket.on('room:chat_cleared', (payload: { clearedBy?: string }) => {
+      setMessages([])
+      showToast(payload?.clearedBy ? `Chat cleared by ${payload.clearedBy}` : 'Chat cleared by admin')
+    })
+
     socket.on('room:reaction_burst', () => {
       spawnLocalReaction()
     })
@@ -287,6 +310,115 @@ export function OfficialChatRoom() {
     setToastText(text)
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     toastTimerRef.current = window.setTimeout(() => setToastText(null), 2200)
+  }
+
+  useEffect(() => {
+    let active = true
+    fetchRoomProfile(officialChatRoomMeta.roomId)
+      .then((profile) => {
+        if (!active) return
+        setRoomProfile(profile)
+        setIsRoomFollowed(profile.isFollowed)
+      })
+      .catch(() => {
+        // Keep fallback metadata if backend is unreachable
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const handleOpenRoomProfile = () => {
+    setIsRoomProfileOpen(true)
+    fetchRoomProfile(officialChatRoomMeta.roomId)
+      .then((profile) => {
+        setRoomProfile(profile)
+        setIsRoomFollowed(profile.isFollowed)
+      })
+      .catch(() => {})
+  }
+
+  const handleToggleRoomFollow = async () => {
+    if (isFollowPending) return
+    const next = !isRoomFollowed
+    setIsRoomFollowed(next)
+    setRoomProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            isFollowed: next,
+            followersCount: Math.max(0, prev.followersCount + (next ? 1 : -1)),
+          }
+        : prev,
+    )
+    setIsFollowPending(true)
+    try {
+      const result = next
+        ? await followRoom(officialChatRoomMeta.roomId)
+        : await unfollowRoom(officialChatRoomMeta.roomId)
+      setIsRoomFollowed(result.isFollowed)
+      setRoomProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              isFollowed: result.isFollowed,
+              followersCount: result.followersCount,
+            }
+          : prev,
+      )
+      showToast(result.isFollowed ? 'Room followed' : 'Unfollowed room')
+    } catch {
+      setIsRoomFollowed(!next)
+      setRoomProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              isFollowed: !next,
+              followersCount: Math.max(0, prev.followersCount + (next ? -1 : 1)),
+            }
+          : prev,
+      )
+      showToast('Sign in to follow this room')
+    } finally {
+      setIsFollowPending(false)
+    }
+  }
+
+  const handleConfirmClearChat = async () => {
+    if (isClearingChat) return
+    setIsClearingChat(true)
+    try {
+      await clearRoomChat(officialChatRoomMeta.roomId)
+      setMessages([])
+      setShowClearChatModal(false)
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to clear chat')
+    } finally {
+      setIsClearingChat(false)
+    }
+  }
+
+  const handleShareRoom = async () => {
+    const title = roomProfile?.title ?? officialChatRoomMeta.title
+    const shareUrl = window.location.href
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title,
+          text: `Join ${title} (ID: ${officialChatRoomMeta.roomId}) on OChat Live`,
+          url: shareUrl,
+        })
+        return
+      }
+    } catch {
+      // User cancelled share sheet or share unavailable; fall back to copy
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      showToast('Room link copied')
+    } catch {
+      showToast('Unable to share link')
+    }
   }
 
   useEffect(() => {
@@ -419,43 +551,24 @@ export function OfficialChatRoom() {
         ))}
       </div>
 
-      {/* Top Palace Header — fully transparent */}
-      <header
+      {/* Top Palace Header — shared RoomTopNavbar */}
+      <RoomTopNavbar
+        title={roomProfile?.title ?? officialChatRoomMeta.title}
+        roomId={officialChatRoomMeta.roomId}
+        avatarUrl={roomProfile?.avatarUrl ?? officialChatRoomMeta.avatar}
+        liveCount={liveCount}
+        isOfficial
+        isFollowed={isRoomFollowed}
+        onProfileClick={handleOpenRoomProfile}
+        onToggleFollow={() => void handleToggleRoomFollow()}
+        onShare={() => void handleShareRoom()}
+        onLeave={() => setShowExitModal(true)}
         style={{ animationDelay: '50ms' }}
         className={cn(
-          'animate-palace-drop relative z-20 flex items-center justify-between gap-2 bg-transparent px-3.5 pt-[max(env(safe-area-inset-top),0.75rem)] pb-1.5 transition-[opacity,transform] duration-200',
+          'animate-palace-drop pb-1.5 transition-[opacity,transform] duration-200',
           isExiting && '-translate-y-3 opacity-0',
         )}
-      >
-        <div className="min-w-0">
-          <div className="flex items-center gap-1">
-            <Crown className="size-3.5 shrink-0 fill-amber-300 text-amber-300 drop-shadow-xs" aria-hidden="true" />
-            <h1 className="truncate text-sm font-black tracking-tight text-surface drop-shadow-xs">
-              {officialChatRoomMeta.title}
-            </h1>
-            <VerifiedTick className="size-4 drop-shadow-xs" label="Official" />
-          </div>
-          <p className="text-[10px] font-semibold text-amber-100/80 drop-shadow-xs">
-            ID {officialChatRoomMeta.roomId}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-surface/95 tabular-nums drop-shadow-xs">
-            <Users className="size-3.5 text-amber-300" aria-hidden="true" />
-            {liveCount}
-          </span>
-
-          <button
-            type="button"
-            onClick={() => setShowExitModal(true)}
-            aria-label="Leave room"
-            className="grid size-8 place-items-center rounded-full text-rose-200 drop-shadow-xs transition-transform active:scale-95"
-          >
-            <LogOut className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-      </header>
+      />
 
       {/* Minimal Top-Right Audience Avatars */}
       {audioBlocked && (
@@ -772,6 +885,18 @@ export function OfficialChatRoom() {
             </button>
           </div>
 
+          {isRoomAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowClearChatModal(true)}
+              aria-label="Clear room chat"
+              title="Clear chat (Admin)"
+              className="grid size-9 shrink-0 place-items-center rounded-full border border-rose-300/35 bg-rose-500/20 text-rose-200 transition-transform active:scale-95"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setActiveSheet('gifts')}
@@ -954,6 +1079,73 @@ export function OfficialChatRoom() {
                   className="rounded-full bg-linear-to-r from-rose-500 to-pink-600 py-2.5 text-xs font-extrabold text-white shadow-md transition-transform active:scale-95"
                 >
                   Exit Room
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <RoomProfileSheet
+        open={isRoomProfileOpen}
+        room={roomProfile}
+        liveCountFallback={liveCount}
+        isFollowed={isRoomFollowed}
+        isFollowPending={isFollowPending}
+        onClose={() => setIsRoomProfileOpen(false)}
+        onToggleFollow={() => void handleToggleRoomFollow()}
+        onShare={() => void handleShareRoom()}
+        onRoomUpdated={(updated) => {
+          setRoomProfile(updated)
+          setIsRoomFollowed(updated.isFollowed)
+        }}
+        onNotify={showToast}
+      />
+
+      {/* Admin Clear Chat Confirmation */}
+      <AnimatePresence>
+        {showClearChatModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Clear room chat confirmation"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5 backdrop-blur-xs md:mx-auto md:max-w-md"
+            onClick={() => setShowClearChatModal(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 8 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xs rounded-3xl border border-rose-300/30 bg-gradient-to-b from-[#2f1d4c] to-[#1a102e] p-5 text-center shadow-[0_24px_56px_rgba(0,0,0,0.6)]"
+            >
+              <span className="mx-auto grid size-11 place-items-center rounded-2xl border border-rose-300/35 bg-rose-500/20 text-rose-200">
+                <Trash2 className="size-5" aria-hidden="true" />
+              </span>
+              <h2 className="mt-3 text-base font-black text-white">Clear Room Chat?</h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-purple-100/80">
+                This will clear the chat history for everyone currently in this room.
+              </p>
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowClearChatModal(false)}
+                  className="rounded-full border border-white/20 bg-white/10 py-2.5 text-xs font-bold text-white transition-colors hover:bg-white/15 active:scale-95"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isClearingChat}
+                  onClick={() => void handleConfirmClearChat()}
+                  className="rounded-full bg-linear-to-r from-rose-500 to-pink-600 py-2.5 text-xs font-extrabold text-white shadow-md transition-transform active:scale-95 disabled:opacity-60"
+                >
+                  {isClearingChat ? 'Clearing...' : 'Clear Chat'}
                 </button>
               </div>
             </motion.div>

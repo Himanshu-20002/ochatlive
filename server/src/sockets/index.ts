@@ -50,7 +50,14 @@ let dmNamespaceRef: Namespace | null = null
 let globalNamespaceRef: Namespace | null = null
 let activeSuperChats: LiveSuperChatPin[] = []
 let liveRoomsSnapshotProvider: (() => Record<string, { liveCount: number; avatars: string[]; users: ActiveUserSummary[] }>) | null = null
+let clearRoomChatHandler: ((roomCode: string, clearedBy: string) => void) | null = null
 let broadcastTimer: ReturnType<typeof setTimeout> | null = null
+
+export function clearRoomChatMessages(roomCode: string, clearedBy: string): boolean {
+  if (!clearRoomChatHandler) return false
+  clearRoomChatHandler(roomCode, clearedBy)
+  return true
+}
 
 export function getActiveSuperChats(): LiveSuperChatPin[] {
   const now = Date.now()
@@ -307,6 +314,18 @@ export function attachSockets(
   }
 
   const roomNs = io.of('/rooms')
+
+  clearRoomChatHandler = (roomCode: string, clearedBy: string) => {
+    const state = liveRooms.get(roomCode)
+    if (state) {
+      state.recentMessages = []
+    }
+    roomNs.to(`room:${roomCode}`).emit('room:chat_cleared', {
+      roomCode,
+      clearedBy,
+      clearedAt: new Date().toISOString(),
+    })
+  }
 
   const handleLeaveRoom = (socket: { id: string; leave: (room: string) => void; data: Record<string, unknown> }) => {
     const roomCode = typeof socket.data.roomCode === 'string' ? socket.data.roomCode : null
