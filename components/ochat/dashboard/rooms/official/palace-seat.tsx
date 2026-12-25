@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Crown, Lock, MicOff, Plus } from 'lucide-react'
 import { memo } from 'react'
 
+import { OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import type { OfficialSeat } from '@/Data/official-chat-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { cn } from '@/lib/utils'
@@ -77,42 +78,48 @@ export const PalaceSeat = memo(function PalaceSeat({
           )}
 
           {occupant ? (
-            <div
-              className={cn(
-                'relative h-full w-full overflow-hidden rounded-full border-2 shadow-sm',
-                isSpeaking
-                  ? 'border-amber-300'
-                  : occupant.isCurrentUser
-                    ? 'border-emerald-300'
-                    : 'border-amber-200/90',
-              )}
+            <OfficialAvatarFrame
+              tier={occupant.officialTier}
+              className="h-full w-full"
+              frameClassName="h-[146%] w-[146%]"
             >
-              <img
-                src={occupant.avatar}
-                alt={occupant.name}
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                    e.currentTarget.src = PRESET_AVATARS[0].src
-                  }
-                }}
-                className="h-full w-full object-cover"
-              />
-              <AnimatePresence>
-                {activeEmoji && (
-                  <motion.span
-                    key={activeEmoji}
-                    initial={{ opacity: 0, scale: 0.4 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.75 }}
-                    transition={{ duration: 0.25 }}
-                    className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-black/40 text-2xl backdrop-blur-[1px] sm:text-3xl"
-                  >
-                    {activeEmoji}
-                  </motion.span>
+              <div
+                className={cn(
+                  'relative h-full w-full overflow-hidden rounded-full border-2 shadow-sm',
+                  isSpeaking
+                    ? 'border-amber-300'
+                    : occupant.isCurrentUser
+                      ? 'border-emerald-300'
+                      : 'border-amber-200/90',
                 )}
-              </AnimatePresence>
-            </div>
+              >
+                <img
+                  src={occupant.avatar}
+                  alt={occupant.name}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                      e.currentTarget.src = PRESET_AVATARS[0].src
+                    }
+                  }}
+                  className="h-full w-full object-cover"
+                />
+                <AnimatePresence>
+                  {activeEmoji && (
+                    <motion.span
+                      key={activeEmoji}
+                      initial={{ opacity: 0, scale: 0.4 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.75 }}
+                      transition={{ duration: 0.25 }}
+                      className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-black/40 text-2xl backdrop-blur-[1px] sm:text-3xl"
+                    >
+                      {activeEmoji}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </div>
+            </OfficialAvatarFrame>
           ) : (
             <div className="grid h-full w-full place-items-center">
               <span

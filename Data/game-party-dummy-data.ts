@@ -8,6 +8,7 @@ export type PartySeat = {
     name: string
     avatar: string
     gender: SeatGender
+    officialTier?: string
     isSpeaking?: boolean
     isMuted?: boolean
     isCurrentUser?: boolean

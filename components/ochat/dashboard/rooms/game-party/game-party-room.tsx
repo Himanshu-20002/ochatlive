@@ -64,6 +64,7 @@ type ServerSeatSnapshot = {
     name: string
     avatar: string
     gender: SeatGender
+    officialTier?: string
     isMuted: boolean
   } | null
 }
@@ -282,6 +283,7 @@ export function GamePartyRoom() {
               name: s.occupant.name,
               avatar: s.occupant.avatar,
               gender: s.occupant.gender,
+              officialTier: s.occupant.officialTier,
               isMuted: s.occupant.isMuted,
               isSpeaking: false,
               isCurrentUser: s.occupant.userId === currentUserId,

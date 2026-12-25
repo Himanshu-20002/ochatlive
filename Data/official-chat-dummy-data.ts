@@ -26,6 +26,7 @@ export type OfficialSeat = {
     name: string
     avatar: string
     badge?: string
+    officialTier?: string
     isSpeaking?: boolean
     isCurrentUser?: boolean
     isMuted?: boolean

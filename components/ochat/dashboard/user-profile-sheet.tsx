@@ -33,6 +33,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
+import { isOfficialTier, OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import { OfficialTag } from '@/components/ochat/official-tag'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import { startConversation } from '@/lib/chat-client'
@@ -338,30 +339,37 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
                   aria-hidden="true"
                   className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-rose-400/55 via-fuchsia-400/45 to-violet-500/55 blur-sm transition-opacity group-hover:opacity-90"
                 />
-                <div className="relative size-24 overflow-hidden rounded-full bg-white p-[3px] shadow-[0_10px_28px_rgba(124,58,237,0.28)]">
-                  <img
-                    src={displayAvatar}
-                    alt={displayName}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      e.currentTarget.src = FALLBACK_AVATAR
-                    }}
-                    className="size-full rounded-full object-cover"
-                  />
-                </div>
-                {profile?.online && (
+                <OfficialAvatarFrame tier={profile?.officialTier}>
+                  <div
+                    className={cn(
+                      'relative size-24 overflow-hidden rounded-full shadow-[0_10px_28px_rgba(124,58,237,0.28)]',
+                      isOfficialTier(profile?.officialTier) ? 'bg-transparent' : 'bg-white p-[3px]',
+                    )}
+                  >
+                    <img
+                      src={displayAvatar}
+                      alt={displayName}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        e.currentTarget.src = FALLBACK_AVATAR
+                      }}
+                      className="size-full rounded-full object-cover"
+                    />
+                  </div>
+                </OfficialAvatarFrame>
+                {profile?.online && !isOfficialTier(profile?.officialTier) && (
                   <span
                     title="Online now"
-                    className="absolute right-1 bottom-1 size-4 rounded-full bg-emerald-400 ring-[3px] ring-white"
+                    className="absolute right-1 bottom-1 z-20 size-4 rounded-full bg-emerald-400 ring-[3px] ring-white"
                   />
                 )}
               </button>
             </div>
 
-            {/* Top Utility Row: Copy ID + Official Tag + Close */}
-            <div className="absolute top-3.5 right-4 left-4 flex items-center justify-between">
+            {/* Top Utility Row: Copy ID + Official Tag Below + Close */}
+            <div className="absolute top-3.5 right-4 left-4 flex items-start justify-between">
               {profile?.numericId ? (
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-col items-start gap-1">
                   <button
                     type="button"
                     onClick={handleCopyId}
@@ -405,8 +413,9 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
                 )}
               </div>
 
-              {/* Compact Badges Row: Age/Gender, Level, Zone */}
+              {/* Compact Badges Row: External Official Crest, Age/Gender, Level, Zone */}
               <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+                <OfficialTag tier={profile?.officialTier} variant="crest" className="h-8" />
                 {profile?.age && (
                   <span
                     className={cn(

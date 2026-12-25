@@ -1,5 +1,6 @@
 'use client'
 
+import { isOfficialTier, OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import { OfficialTag } from '@/components/ochat/official-tag'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
@@ -317,23 +318,32 @@ export function DashboardProfile() {
         <div className="flex items-end justify-between gap-3">
           {/* Overlapping portrait avatar */}
           <div className="relative -mt-12">
-            <span className="relative block size-20 overflow-hidden rounded-full ring-4 ring-surface shadow-card">
-              <img
-                src={displayAvatar}
-                alt={displayName}
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                    e.currentTarget.src = PRESET_AVATARS[0].src
-                  }
-                }}
-                className="h-full w-full object-cover"
+            <OfficialAvatarFrame tier={user?.officialTier}>
+              <span
+                className={cn(
+                  'relative block size-20 overflow-hidden rounded-full shadow-card',
+                  !isOfficialTier(user?.officialTier) && 'ring-4 ring-surface',
+                )}
+              >
+                <img
+                  src={displayAvatar}
+                  alt={displayName}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                      e.currentTarget.src = PRESET_AVATARS[0].src
+                    }
+                  }}
+                  className="h-full w-full object-cover"
+                />
+              </span>
+            </OfficialAvatarFrame>
+            {!isOfficialTier(user?.officialTier) && (
+              <span
+                aria-hidden="true"
+                className="absolute right-1 bottom-1 z-20 size-3.5 rounded-full bg-emerald-400 ring-2 ring-surface"
               />
-            </span>
-            <span
-              aria-hidden="true"
-              className="absolute right-1 bottom-1 size-3.5 rounded-full bg-emerald-400 ring-2 ring-surface"
-            />
+            )}
           </div>
 
           {/* Dynamic User Zone Badge (backend-linked, tap to change) */}
@@ -386,14 +396,17 @@ export function DashboardProfile() {
 
         {/* Gamified VIP Crest & Level Badges */}
         <div className="mt-3.5 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsVipOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-linear-to-r from-night-deep via-plum to-amber-600 px-3 py-1 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow-xs transition-transform active:scale-95"
-          >
-            <Crown className="size-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
-            {displayTier}
-          </button>
+          <OfficialTag tier={user?.officialTier} variant="crest" />
+          {(isVipActive || isNewUser || isGuest) && (
+            <button
+              type="button"
+              onClick={() => setIsVipOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-linear-to-r from-night-deep via-plum to-amber-600 px-3 py-1 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow-xs transition-transform active:scale-95"
+            >
+              <Crown className="size-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
+              {displayTier}
+            </button>
+          )}
 
           {profileBadges.map((badge) => (
             <span

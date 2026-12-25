@@ -19,6 +19,7 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 
+import { isOfficialTier, OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import { OfficialTag } from '@/components/ochat/official-tag'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
@@ -289,23 +290,30 @@ export function PublicUserProfile({ userId }: PublicUserProfileProps) {
         <section className="relative z-20 mx-3.5 -mt-8 rounded-[24px] border border-line bg-surface p-4 pt-3 shadow-card">
           <div className="flex items-end justify-between gap-3">
             <div className="relative -mt-12">
-              <span className="relative block size-20 overflow-hidden rounded-full ring-4 ring-surface shadow-card">
-                <img
-                  src={profile.avatarUrl}
-                  alt={profile.name}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                      e.currentTarget.src = PRESET_AVATARS[0].src
-                    }
-                  }}
-                  className="h-full w-full object-cover"
-                />
-              </span>
-              {profile.online && (
+              <OfficialAvatarFrame tier={profile.officialTier}>
+                <span
+                  className={cn(
+                    'relative block size-20 overflow-hidden rounded-full shadow-card',
+                    !isOfficialTier(profile.officialTier) && 'ring-4 ring-surface',
+                  )}
+                >
+                  <img
+                    src={profile.avatarUrl}
+                    alt={profile.name}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                        e.currentTarget.src = PRESET_AVATARS[0].src
+                      }
+                    }}
+                    className="h-full w-full object-cover"
+                  />
+                </span>
+              </OfficialAvatarFrame>
+              {profile.online && !isOfficialTier(profile.officialTier) && (
                 <span
                   title="Online now"
-                  className="absolute right-1 bottom-1 size-3.5 rounded-full bg-emerald-400 ring-2 ring-surface"
+                  className="absolute right-1 bottom-1 z-20 size-3.5 rounded-full bg-emerald-400 ring-2 ring-surface"
                 />
               )}
             </div>
@@ -354,10 +362,13 @@ export function PublicUserProfile({ userId }: PublicUserProfileProps) {
 
           {/* VIP & Level Badges */}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-linear-to-r from-night-deep via-plum to-amber-600 px-3 py-1 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow-xs">
-              <Crown className="size-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
-              {displayTier}
-            </span>
+            <OfficialTag tier={profile.officialTier} variant="crest" />
+            {profile.subscriptionTier && profile.subscriptionTier !== 'FREE' && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-linear-to-r from-night-deep via-plum to-amber-600 px-3 py-1 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow-xs">
+                <Crown className="size-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
+                {displayTier}
+              </span>
+            )}
             <span className="inline-flex items-center rounded-full bg-amber-100/90 px-2.5 py-1 text-[11px] font-extrabold text-amber-800">
               Lv. {profile.level}
             </span>

@@ -67,6 +67,7 @@ type ServerSeatSnapshot = {
     name: string
     avatar: string
     gender: 'boy' | 'girl'
+    officialTier?: string
     isMuted: boolean
   } | null
 }
@@ -164,6 +165,7 @@ export function OfficialChatRoom() {
             userId: occ.userId,
             name: occ.name,
             avatar: occ.avatar,
+            officialTier: occ.officialTier,
             isMuted: occ.isMuted,
             isSpeaking: false,
             isCurrentUser: occ.userId === currentUserId,

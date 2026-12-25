@@ -3,6 +3,7 @@ import { MicOff, Plus } from 'lucide-react'
 import Image from 'next/image'
 import { memo } from 'react'
 
+import { OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import { THRONE_IMAGES, type PartySeat } from '@/Data/game-party-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { cn } from '@/lib/utils'
@@ -95,42 +96,48 @@ export const ThroneSeat = memo(function ThroneSeat({
               )}
             />
           )}
-          <span
-            className={cn(
-              'relative block size-full overflow-hidden rounded-full ring-[1.5px] shadow-card transition-transform duration-200 group-hover:scale-105',
-              isSpeaking
-                ? isGirl
-                  ? 'ring-pink-300 shadow-[0_0_12px_rgba(244,114,182,0.95)]'
-                  : 'ring-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.95)]'
-                : 'ring-white/90',
-            )}
+          <OfficialAvatarFrame
+            tier={occupant.officialTier}
+            className="size-full"
+            frameClassName="h-[155%] w-[155%]"
           >
-            <img
-              src={occupant.avatar}
-              alt={occupant.name}
-              referrerPolicy="no-referrer"
-              onError={(e) => {
-                if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                  e.currentTarget.src = PRESET_AVATARS[0].src
-                }
-              }}
-              className="h-full w-full object-cover"
-            />
-            <AnimatePresence>
-              {activeEmoji && (
-                <motion.span
-                  key={activeEmoji}
-                  initial={{ opacity: 0, scale: 0.4 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.75 }}
-                  transition={{ duration: 0.25 }}
-                  className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-full bg-black/40 text-2xl backdrop-blur-[1px]"
-                >
-                  {activeEmoji}
-                </motion.span>
+            <span
+              className={cn(
+                'relative block size-full overflow-hidden rounded-full ring-[1.5px] shadow-card transition-transform duration-200 group-hover:scale-105',
+                isSpeaking
+                  ? isGirl
+                    ? 'ring-pink-300 shadow-[0_0_12px_rgba(244,114,182,0.95)]'
+                    : 'ring-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.95)]'
+                  : 'ring-white/90',
               )}
-            </AnimatePresence>
-          </span>
+            >
+              <img
+                src={occupant.avatar}
+                alt={occupant.name}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                    e.currentTarget.src = PRESET_AVATARS[0].src
+                  }
+                }}
+                className="h-full w-full object-cover"
+              />
+              <AnimatePresence>
+                {activeEmoji && (
+                  <motion.span
+                    key={activeEmoji}
+                    initial={{ opacity: 0, scale: 0.4 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.75 }}
+                    transition={{ duration: 0.25 }}
+                    className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-full bg-black/40 text-2xl backdrop-blur-[1px]"
+                  >
+                    {activeEmoji}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
+          </OfficialAvatarFrame>
         </span>
 
         {occupant.isMuted && (

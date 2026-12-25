@@ -223,6 +223,7 @@ export function attachSockets(
     name: string
     avatar: string
     gender: 'boy' | 'girl'
+    officialTier?: string
     isMuted: boolean
   }
   type LiveRoomMember = {
@@ -230,6 +231,7 @@ export function attachSockets(
     name: string
     avatar: string
     gender: 'boy' | 'girl'
+    officialTier?: string
   }
   type LiveRoomMessage = {
     id: string
@@ -289,6 +291,7 @@ export function attachSockets(
             name: occ.name,
             avatar: occ.avatar,
             gender: occ.gender,
+            officialTier: occ.officialTier ?? 'NONE',
             isMuted: occ.isMuted,
           }
         : null,
@@ -390,11 +393,19 @@ export function attachSockets(
       }) => {
         const verifiedUserId = await authUserPromise
         const roomCode = payload?.roomCode?.trim() || '2001'
+        let officialTier = 'NONE'
+        if (verifiedUserId) {
+          const dbOfficial = await prisma.user
+            .findUnique({ where: { id: verifiedUserId }, select: { officialTier: true } })
+            .catch(() => null)
+          officialTier = dbOfficial?.officialTier ?? 'NONE'
+        }
         const member: LiveRoomMember = {
           userId: verifiedUserId || payload?.user?.id || socket.id,
           name: (payload?.user?.name || 'Guest').trim().slice(0, 32),
           avatar: payload?.user?.avatar || '/images/avatars/boy-1.webp',
           gender: payload?.user?.gender === 'girl' ? 'girl' : 'boy',
+          officialTier,
         }
         socket.data.verifiedUserId = verifiedUserId
 
@@ -486,6 +497,7 @@ export function attachSockets(
         name: member.name,
         avatar: member.avatar,
         gender: member.gender,
+        officialTier: member.officialTier ?? 'NONE',
         isMuted: payload?.isMuted ?? true,
       }
 
