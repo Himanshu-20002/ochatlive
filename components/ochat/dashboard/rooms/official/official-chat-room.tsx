@@ -973,10 +973,15 @@ export function OfficialChatRoom() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-1.5 text-sm font-black text-amber-200">
-                <Crown className="size-4 text-amber-300" aria-hidden="true" />
-                Royal Palace Gifts
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="flex items-center gap-1.5 text-sm font-black text-amber-200">
+                  <Crown className="size-4 text-amber-300" aria-hidden="true" />
+                  Royal Palace Gifts
+                </h2>
+                <span className="rounded-full border border-amber-300/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-200 uppercase">
+                  Coming Soon
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setActiveSheet('none')}
@@ -992,8 +997,9 @@ export function OfficialChatRoom() {
                 <button
                   key={gift.id}
                   type="button"
-                  onClick={() => handleSendGift(gift)}
-                  className="flex flex-col items-center gap-1 rounded-2xl border border-white/10 bg-white/5 p-2.5 text-center transition-transform hover:bg-white/10 active:scale-95"
+                  disabled
+                  aria-disabled="true"
+                  className="flex cursor-not-allowed flex-col items-center gap-1 rounded-[16px] border border-white/10 bg-white/[0.04] p-2.5 text-center opacity-50 grayscale-[35%]"
                 >
                   <span
                     className={cn(
@@ -1008,6 +1014,10 @@ export function OfficialChatRoom() {
                 </button>
               ))}
             </div>
+
+            <p className="mt-3 rounded-[14px] border border-white/10 bg-white/[0.05] px-3 py-2 text-center text-[11px] font-medium text-white/70">
+              Live stage gifting is coming soon — tap any user&apos;s profile to send gifts directly!
+            </p>
           </div>
         </div>
       )}
