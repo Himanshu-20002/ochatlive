@@ -173,19 +173,19 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
         )}
 
         {/* Asymmetric 3-Photo Bento Collage */}
-        <div className="relative mt-3 grid h-[224px] grid-cols-[1.52fr_1fr] gap-2.5">
+        <div className="relative mt-3 grid h-[232px] grid-cols-[1.52fr_1fr] grid-rows-[minmax(0,1fr)] gap-2.5">
           {/* Left Hero Slot */}
           {heroPhoto ? (
             <button
               type="button"
               onClick={() => setLightboxIndex(0)}
               aria-label="View main photo"
-              className="group relative h-full w-full overflow-hidden rounded-[20px] bg-canvas text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
+              className="group relative h-full min-h-0 w-full overflow-hidden rounded-[20px] bg-canvas text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
             >
               <img
                 src={heroPhoto.url}
                 alt="Main Moment"
-                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
               />
             </button>
           ) : (
@@ -193,7 +193,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
               type="button"
               disabled={!isOwner || uploading}
               onClick={openFilePicker}
-              className="flex h-full flex-col items-center justify-center gap-1.5 rounded-[20px] border-2 border-dashed border-lavender/50 bg-lavender/6 p-3 text-center transition-colors hover:bg-lavender/12"
+              className="flex h-full min-h-0 flex-col items-center justify-center gap-1.5 rounded-[20px] border-2 border-dashed border-lavender/50 bg-lavender/6 p-3 text-center transition-colors hover:bg-lavender/12"
             >
               {uploading ? (
                 <Loader2 className="size-6 animate-spin text-lavender" />
@@ -207,7 +207,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
           )}
 
           {/* Right Stacked Column */}
-          <div className="grid grid-rows-2 gap-2.5">
+          <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5">
             {[1, 2].map((idx) => {
               const photo = photos[idx]
               if (photo) {
@@ -217,12 +217,12 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
                     type="button"
                     onClick={() => setLightboxIndex(idx)}
                     aria-label={`View moment ${idx + 1}`}
-                    className="group relative h-full w-full overflow-hidden rounded-[18px] bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
+                    className="group relative h-full min-h-0 w-full overflow-hidden rounded-[18px] bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
                   >
                     <img
                       src={photo.url}
                       alt={`Moment ${idx + 1}`}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
                     />
                     {idx === 2 && extraCount > 0 && (
                       <span className="absolute inset-0 grid place-items-center bg-night-deep/45 text-sm font-black text-white backdrop-blur-[1px]">
@@ -234,7 +234,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
               }
 
               if (!isOwner) {
-                return <div key={idx} className="rounded-[18px] bg-canvas/70" />
+                return <div key={idx} className="h-full min-h-0 rounded-[18px] bg-canvas/70" />
               }
 
               return (
@@ -243,7 +243,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
                   type="button"
                   disabled={uploading}
                   onClick={openFilePicker}
-                  className="flex h-full flex-col items-center justify-center gap-1 rounded-[18px] border border-dashed border-line bg-canvas text-ink-soft transition-colors hover:border-lavender/60 hover:text-plum-text disabled:opacity-50"
+                  className="flex h-full min-h-0 flex-col items-center justify-center gap-1 rounded-[18px] border border-dashed border-line bg-canvas text-ink-soft transition-colors hover:border-lavender/60 hover:text-plum-text disabled:opacity-50"
                 >
                   {uploading ? (
                     <Loader2 className="size-4 animate-spin text-lavender" />

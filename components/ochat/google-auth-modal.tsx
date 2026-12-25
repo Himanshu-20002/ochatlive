@@ -28,12 +28,18 @@ type GoogleAccountsWindow = Window & {
         initialize: (config: {
           client_id: string
           callback: (response: { credential?: string }) => void
+          ux_mode?: 'popup' | 'redirect'
+          use_fedcm_for_prompt?: boolean
+          use_fedcm_for_button?: boolean
         }) => void
         renderButton: (parent: HTMLElement, options: Record<string, unknown>) => void
       }
     }
   }
 }
+
+let gsiInitializedForClientId: string | null = null
+let activeGoogleCredentialHandler: ((response: { credential?: string }) => void) | null = null
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? ''
 const FALLBACK_AVATAR = '/images/avatars/avatar-1.png'
@@ -58,7 +64,7 @@ export function GoogleAuthPanel({
   autoRedirectIfLoggedIn = false,
 }: GoogleAuthPanelProps) {
   const router = useRouter()
-  const buttonRef = useRef<HTMLDivElement>(null)
+  const [buttonEl, setButtonEl] = useState<HTMLDivElement | null>(null)
 
   const [savedProfiles, setSavedProfiles] = useState<SavedProfileEntry[]>([])
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null)
@@ -76,12 +82,26 @@ export function GoogleAuthPanel({
   const [name, setName] = useState('')
   const [googleAvatarUrl, setGoogleAvatarUrl] = useState<string | null>(null)
 
-  // Check if Google GSI script is already loaded on client after hydration
+  // Detect Google GSI script availability reliably (handles cached script & client navigation)
   useEffect(() => {
-    if ((window as GoogleAccountsWindow).google?.accounts?.id) {
-      setGsiReady(true)
+    if (!GOOGLE_CLIENT_ID || gsiReady) return
+    const check = () => {
+      if ((window as GoogleAccountsWindow).google?.accounts?.id) {
+        setGsiReady(true)
+        return true
+      }
+      return false
     }
-  }, [])
+    if (check()) return
+    let attempts = 0
+    const timer = window.setInterval(() => {
+      attempts += 1
+      if (check() || attempts >= 60) {
+        window.clearInterval(timer)
+      }
+    }, 150)
+    return () => window.clearInterval(timer)
+  }, [gsiReady])
 
   // Hydrate remembered 1-year profiles and auto-enter dashboard if already logged in
   useEffect(() => {
@@ -200,26 +220,40 @@ export function GoogleAuthPanel({
     }
   }, [])
 
-  // Mount Google Sign-In button when on the fresh Google auth view
+  // Keep module-level credential handler synced so GSI only initializes once cleanly
+  const credentialRef = useRef(handleGoogleCredential)
+  credentialRef.current = handleGoogleCredential
+
+  // Mount Google Sign-In button the instant both GSI is ready AND the button DOM node is mounted
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || !gsiReady || step !== 'auth' || view !== 'google' || !buttonRef.current) return
+    if (!GOOGLE_CLIENT_ID || !gsiReady || step !== 'auth' || view !== 'google' || !buttonEl) return
     const win = window as GoogleAccountsWindow
     if (!win.google?.accounts?.id) return
 
-    win.google.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: handleGoogleCredential,
-    })
+    activeGoogleCredentialHandler = (res) => {
+      void credentialRef.current(res)
+    }
 
-    buttonRef.current.innerHTML = ''
-    win.google.accounts.id.renderButton(buttonRef.current, {
+    if (gsiInitializedForClientId !== GOOGLE_CLIENT_ID) {
+      win.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (res) => activeGoogleCredentialHandler?.(res),
+        ux_mode: 'popup',
+        use_fedcm_for_prompt: true,
+        use_fedcm_for_button: true,
+      })
+      gsiInitializedForClientId = GOOGLE_CLIENT_ID
+    }
+
+    buttonEl.innerHTML = ''
+    win.google.accounts.id.renderButton(buttonEl, {
       theme: 'filled_black',
       size: 'large',
       shape: 'pill',
       width: 300,
       text: mode === 'signup' ? 'signup_with' : 'signin_with',
     })
-  }, [gsiReady, step, view, mode, handleGoogleCredential])
+  }, [gsiReady, step, view, mode, buttonEl])
 
   return (
     <div className="relative flex min-h-dvh w-full flex-col overflow-hidden bg-[#160921] text-white selection:bg-rose-400/40">
@@ -617,10 +651,18 @@ export function GoogleAuthPanel({
                 {/* Google Sign-In Floating Action */}
                 <div className="mt-7 flex w-full flex-col items-center gap-3">
                   {GOOGLE_CLIENT_ID ? (
-                    <div
-                      ref={buttonRef}
-                      className="flex min-h-[46px] w-full items-center justify-center rounded-full"
-                    />
+                    <div className="flex min-h-[46px] w-full flex-col items-center justify-center">
+                      <div
+                        ref={setButtonEl}
+                        className="flex min-h-[46px] w-full items-center justify-center rounded-full"
+                      />
+                      {!gsiReady && (
+                        <p className="mt-1 inline-flex items-center gap-2 text-xs text-white/65">
+                          <span className="size-3 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                          Loading Google Sign-In...
+                        </p>
+                      )}
+                    </div>
                   ) : (
                     <div className="w-full rounded-[18px] bg-amber-500/20 p-3 text-xs text-amber-100 backdrop-blur-md">
                       Set <code className="font-bold">NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> to enable Google Sign-In.
