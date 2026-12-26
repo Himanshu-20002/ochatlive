@@ -31,6 +31,7 @@ import {
   uploadChatImage,
 } from '@/lib/chat-client'
 import { cn } from '@/lib/utils'
+import { extractSharedMomentId, SharedMomentChatCard } from './moments/shared-moment-chat-card'
 import { useDashboardSession } from './dashboard-session-provider'
 import { useUserProfileSheet } from './user-profile-sheet'
 
@@ -489,11 +490,16 @@ export function ChatThreadDrawer({
                                   className="mb-1.5 max-h-60 w-full rounded-[14px] object-cover"
                                 />
                               )}
-                              {msg.text && msg.kind !== 'IMAGE' && (
-                                <p className="text-[13.5px] leading-snug whitespace-pre-wrap break-words">
-                                  {msg.text}
-                                </p>
-                              )}
+                              {msg.text && msg.kind !== 'IMAGE' && (() => {
+                                const sharedMomentId = extractSharedMomentId(msg.text)
+                                return sharedMomentId ? (
+                                  <SharedMomentChatCard momentId={sharedMomentId} isMine={isMine} />
+                                ) : (
+                                  <p className="text-[13.5px] leading-snug whitespace-pre-wrap break-words">
+                                    {msg.text}
+                                  </p>
+                                )
+                              })()}
                               <div
                                 className={cn(
                                   'mt-1 flex items-center justify-end gap-1 text-[9.5px] tabular-nums',

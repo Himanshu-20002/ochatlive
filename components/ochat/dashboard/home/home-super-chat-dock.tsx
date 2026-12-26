@@ -23,6 +23,7 @@ import {
 } from '@/lib/home-client'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../dashboard-session-provider'
+import { useMoments } from '../moments/moments-provider'
 import {
   getSuperChatEffectMeta,
   SUPER_CHAT_EFFECTS,
@@ -66,6 +67,7 @@ export function HomeSuperChatDock({
   onSuperChatSent,
 }: HomeSuperChatDockProps) {
   const { livePresence, wallet, syncRewards } = useDashboardSession()
+  const { openNotifications, unreadCount } = useMoments()
   const activeCount = Math.max(1, livePresence.activeNowCount)
 
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -150,14 +152,16 @@ export function HomeSuperChatDock({
 
           <button
             type="button"
+            onClick={openNotifications}
             aria-label="Notifications"
             className="pointer-events-auto relative grid size-10 shrink-0 place-items-center rounded-full bg-surface/90 text-rose-500 shadow-card backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <Bell className="size-4.5 fill-rose-500/90" aria-hidden="true" />
-            <span
-              aria-hidden="true"
-              className="absolute top-2 right-2 size-2 rounded-full bg-amber-400 ring-2 ring-surface"
-            />
+            {unreadCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 grid min-w-4.5 place-items-center rounded-full bg-rose-500 px-1 py-0.5 text-[9px] font-extrabold leading-none text-white ring-2 ring-surface">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </button>
         </div>
 

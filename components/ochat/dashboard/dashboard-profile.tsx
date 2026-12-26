@@ -52,6 +52,10 @@ import { useDashboardSession } from './dashboard-session-provider'
 import { HelpCentreDrawer } from './help-centre-drawer'
 import { ManageConnectionsDrawer } from './manage-connections-drawer'
 import { ProfileMomentsCard } from './profile-moments-card'
+import { MomentCard } from './moments/moment-card'
+import { BlockedUsersSheet } from './moments/blocked-users-sheet'
+import { useMoments } from './moments/moments-provider'
+import { UserMomentsSection } from './moments/user-moments-section'
 import { ProfileMusicPlayer } from './profile-music-player'
 import { ProfileSettingsDrawer } from './profile-settings-drawer'
 import { ProfileZoneBadge } from './profile-zone-badge'
@@ -95,6 +99,8 @@ export function DashboardProfile() {
   const { openUserProfile } = useUserProfileSheet()
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [isBlockedUsersOpen, setIsBlockedUsersOpen] = useState(false)
+  const { openNotifications } = useMoments()
   const [isConnectionsOpen, setIsConnectionsOpen] = useState(false)
   const [isManageConnectionsOpen, setIsManageConnectionsOpen] = useState(false)
   const [isVipOpen, setIsVipOpen] = useState(false)
@@ -748,6 +754,9 @@ export function DashboardProfile() {
           isOwner={!isGuest}
           onPhotosChange={updatePhotos}
         />
+
+        {/* My Published Moments (Unlimited Posts, independent of 6-photo gallery) */}
+        <MyPublishedMomentsSection currentUserId={user?.id ?? 'guest-user'} />
       </div>
 
       {/* Settings Menu Drawer (opened from top-right Settings gear) */}
@@ -756,8 +765,15 @@ export function DashboardProfile() {
         isGuest={isGuest}
         onClose={() => setIsSettingsOpen(false)}
         onEditProfile={openEditModal}
+        onOpenBlockedUsers={() => setIsBlockedUsersOpen(true)}
+        onOpenNotifications={openNotifications}
         onOpenHelp={() => setIsHelpOpen(true)}
         onLogout={logout}
+      />
+
+      <BlockedUsersSheet
+        open={isBlockedUsersOpen}
+        onClose={() => setIsBlockedUsersOpen(false)}
       />
 
       {/* Help Centre + Danger Zone (Delete Account) Drawer */}
@@ -942,4 +958,8 @@ export function DashboardProfile() {
       />
     </div>
   )
+}
+
+function MyPublishedMomentsSection({ currentUserId }: { currentUserId: string }) {
+  return <UserMomentsSection userId={currentUserId} isOwnProfile />
 }

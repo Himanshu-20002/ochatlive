@@ -1,17 +1,20 @@
 'use client'
 
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import { cn } from '@/lib/utils'
-import { HomeFeed } from './home/home-feed'
 import { HomeFooter } from './home/home-footer'
 import { HomeHotGames } from './home/home-hot-games'
 import { HomeLiveStage } from './home/home-live-stage'
 import { HomeSearchBar } from './home/home-search-bar'
+import { MomentsFeed } from './moments/moments-feed'
+import { useMoments } from './moments/moments-provider'
 
 export function DashboardHome() {
   const [searchQuery, setSearchQuery] = useState('')
   const [heartCombo, setHeartCombo] = useState(0)
+  const { openCreateComposer } = useMoments()
 
   return (
     <div className="relative flex flex-1 flex-col bg-canvas">
@@ -48,8 +51,23 @@ export function DashboardHome() {
       />
       <div className="relative z-10 flex flex-col">
         <HomeHotGames />
-        <HomeFeed searchQuery={searchQuery} />
+        <MomentsFeed searchQuery={searchQuery} />
         <HomeFooter />
+      </div>
+
+      {/* Persistent Home-only Floating Create Post (+) Button */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-30 mx-auto flex max-w-md justify-end px-4">
+        <button
+          type="button"
+          onClick={openCreateComposer}
+          aria-label="Create Post"
+          className="group pointer-events-auto grid size-13 place-items-center rounded-full bg-[#c93054] text-white shadow-lavender transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <Plus
+            className="size-6 stroke-[2.5] transition-transform duration-200 group-hover:rotate-90"
+            aria-hidden="true"
+          />
+        </button>
       </div>
     </div>
   )

@@ -1,7 +1,6 @@
 'use client'
 
-import { Heart, Plus } from 'lucide-react'
-import Link from 'next/link'
+import { Heart } from 'lucide-react'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 
 import { cn } from '@/lib/utils'
@@ -76,7 +75,7 @@ export function HomeFooter() {
           </p>
         </div>
 
-        {/* Right decorative bubbles + interactive plus button */}
+        {/* Right decorative bubbles */}
         <div className="relative mt-1 mr-1 flex h-24 w-24 items-center justify-center">
           {DECORATIVE_BUBBLES.map((bubble, idx) => (
             <span
@@ -90,20 +89,6 @@ export function HomeFooter() {
               )}
             />
           ))}
-
-          <Link
-            href="/dashboard/rooms"
-            aria-label="Explore or create a room"
-            className={cn(
-              'group relative z-10 mt-3 ml-5 grid size-12 place-items-center rounded-full bg-[#c93054] text-white/95 shadow-sm transition-transform duration-150 will-change-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              isVisible && 'animate-footer-fab',
-            )}
-          >
-            <Plus
-              className="size-6 stroke-[2.5] transition-transform duration-200 group-hover:rotate-90"
-              aria-hidden="true"
-            />
-          </Link>
         </div>
 
         {/* Floating confetti rectangles */}

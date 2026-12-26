@@ -15,6 +15,14 @@ import { economyRoutes } from './modules/economy/economy.routes'
 import { healthRoutes } from './modules/health/health.routes'
 import { homeRoutes } from './modules/home/home.routes'
 import { missionsRoutes } from './modules/missions/missions.routes'
+import {
+  startMomentMediaCleanupScheduler,
+  stopMomentMediaCleanupScheduler,
+} from './modules/moments/moment-media-cleanup'
+import { closeMomentMediaClient } from './modules/moments/moment-media-storage'
+import { momentsInteractionsRoutes } from './modules/moments/moments-interactions.routes'
+import { momentsRoutes } from './modules/moments/moments.routes'
+import { notificationsRoutes } from './modules/notifications/notifications.routes'
 import { LOCAL_MUSIC_UPLOADS_DIR } from './modules/music/music-storage'
 import { MAX_AUDIO_BYTES, musicRoutes } from './modules/music/music.routes'
 import { LOCAL_UPLOADS_DIR } from './modules/photos/photo-storage'
@@ -91,6 +99,9 @@ async function bootstrap() {
   await app.register(chatRoutes)
   await app.register(homeRoutes)
   await app.register(missionsRoutes)
+  await app.register(momentsRoutes)
+  await app.register(momentsInteractionsRoutes)
+  await app.register(notificationsRoutes)
   await app.register(roomsRoutes)
   await app.register(usersRoutes)
   await app.register(economyRoutes)
@@ -103,7 +114,11 @@ async function bootstrap() {
     }
   })
 
+  startMomentMediaCleanupScheduler()
+
   const shutdown = async () => {
+    stopMomentMediaCleanupScheduler()
+    await closeMomentMediaClient()
     await prisma.$disconnect()
     await app.close()
     process.exit(0)

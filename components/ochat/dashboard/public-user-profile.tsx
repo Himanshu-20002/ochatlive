@@ -42,6 +42,8 @@ import { cn } from '@/lib/utils'
 import { ConnectionCard } from './connection-card'
 import { useDashboardSession } from './dashboard-session-provider'
 import { ProfileMomentsCard } from './profile-moments-card'
+import { MomentCard } from './moments/moment-card'
+import { UserMomentsSection } from './moments/user-moments-section'
 import { ProfileMusicPlayer } from './profile-music-player'
 import { ProfileZoneBadge } from './profile-zone-badge'
 import { useUserProfileSheet } from './user-profile-sheet'
@@ -610,7 +612,33 @@ export function PublicUserProfile({ userId }: PublicUserProfileProps) {
         {photos.length > 0 && (
           <ProfileMomentsCard photos={photos} isOwner={false} onPhotosChange={setPhotos} />
         )}
+
+        {/* Owner's Published Moments (filtered by author & visibility) */}
+        <PublicUserPublishedMoments
+          ownerId={profile?.id ?? userId}
+          ownerName={profile?.name ?? 'User'}
+          isFollowing={Boolean(profile?.isFollowing)}
+        />
       </div>
     </div>
+  )
+}
+
+function PublicUserPublishedMoments({
+  ownerId,
+  ownerName,
+  isFollowing,
+}: {
+  ownerId: string
+  ownerName: string
+  isFollowing: boolean
+}) {
+  return (
+    <UserMomentsSection
+      userId={ownerId}
+      isOwnProfile={false}
+      ownerName={ownerName}
+      reloadKey={isFollowing}
+    />
   )
 }
