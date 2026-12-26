@@ -4,10 +4,12 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   Award,
   CalendarClock,
+  Camera,
   Check,
   Copy,
   Crown,
   Globe2,
+  ImageIcon,
   Languages,
   Loader2,
   Megaphone,
@@ -16,10 +18,11 @@ import {
   Share,
   ShieldCheck,
   Sparkles,
+  Upload,
   Users,
   X,
 } from 'lucide-react'
-import { memo, useCallback, useEffect, useState } from 'react'
+import { type ChangeEvent, memo, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { VerifiedTick } from '@/components/ochat/verified-tick'
@@ -28,6 +31,7 @@ import {
   type RoomFollowerItem,
   type RoomProfileDetail,
   updateRoomProfile,
+  uploadRoomDp,
 } from '@/lib/rooms-client'
 import { cn } from '@/lib/utils'
 import { useUserProfileSheet } from '../../user-profile-sheet'
@@ -77,6 +81,15 @@ const TAG_PILL_CLASSES = [
   'border-emerald-300/30 bg-emerald-500/15 text-emerald-100',
 ]
 
+const ROOM_WALLPAPER_GALLERY = [
+  { id: 'wp-palace', label: 'Royal Palace', src: '/images/rooms/official-chat-room.jpg' },
+  { id: 'wp-party', label: 'Game Party', src: '/images/rooms/game-party-room.jpg' },
+  { id: 'wp-blind', label: 'Midnight Date', src: '/images/rooms/blind-date-room.jpg' },
+  { id: 'wp-cafe', label: 'Twilight Café', src: '/images/events/event-cafe-date.jpg' },
+  { id: 'wp-stage', label: 'Live Stage', src: '/images/live-room.png' },
+  { id: 'wp-royale', label: 'Gift Royale', src: '/images/gift-showcase.png' },
+] as const
+
 function formatRoomType(type: RoomProfileDetail['type']): string {
   switch (type) {
     case 'OFFICIAL':
@@ -114,9 +127,12 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
   const [followersLoading, setFollowersLoading] = useState(false)
   const [followersError, setFollowersError] = useState<string | null>(null)
 
-  // Official-only edit mode state
+  // Official-only edit mode & DP Lightbox state
   const [isEditing, setIsEditing] = useState(false)
   const [isSavingEdit, setIsSavingEdit] = useState(false)
+  const [isDpViewerOpen, setIsDpViewerOpen] = useState(false)
+  const [isUploadingDp, setIsUploadingDp] = useState(false)
+  const dpFileInputRef = useRef<HTMLInputElement>(null)
   const [draftTitle, setDraftTitle] = useState('')
   const [draftAvatarUrl, setDraftAvatarUrl] = useState('')
   const [draftAnnouncement, setDraftAnnouncement] = useState('')
@@ -132,6 +148,7 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
   useEffect(() => {
     if (!open) {
       setIsEditing(false)
+      setIsDpViewerOpen(false)
       return
     }
     setActiveTab('overview')
@@ -196,7 +213,12 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
     try {
       const updated = await updateRoomProfile(room.roomCode, {
         title: trimmedTitle,
-        avatarUrl: draftAvatarUrl.trim() || room.avatarUrl,
+        ...(room.canEditDp
+          ? {
+              avatarUrl: draftAvatarUrl.trim() || room.avatarUrl,
+              coverUrl: draftAvatarUrl.trim() || room.coverUrl,
+            }
+          : {}),
         announcement: draftAnnouncement.trim(),
         tags: draftTags
           .split(',')
@@ -213,6 +235,41 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
       onNotify?.(err instanceof Error ? err.message : 'Failed to update room')
     } finally {
       setIsSavingEdit(false)
+    }
+  }
+
+  const handleDpFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !room || !room.canEditDp) return
+    setIsUploadingDp(true)
+    try {
+      const updated = await uploadRoomDp(room.roomCode, file)
+      setDraftAvatarUrl(updated.avatarUrl)
+      onRoomUpdated?.(updated)
+      onNotify?.('Room DP updated')
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : 'Failed to upload room DP')
+    } finally {
+      setIsUploadingDp(false)
+    }
+  }
+
+  const handleSelectWallpaper = async (src: string) => {
+    if (!room || !room.canEditDp || isUploadingDp) return
+    setIsUploadingDp(true)
+    try {
+      const updated = await updateRoomProfile(room.roomCode, {
+        avatarUrl: src,
+        coverUrl: src,
+      })
+      setDraftAvatarUrl(updated.avatarUrl)
+      onRoomUpdated?.(updated)
+      onNotify?.('Room wallpaper DP updated')
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : 'Failed to update wallpaper')
+    } finally {
+      setIsUploadingDp(false)
     }
   }
 
@@ -308,13 +365,28 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
 
               {/* Hero Identity Row */}
               <div className="relative z-10 flex items-center gap-3.5">
-                <div className="relative size-18 shrink-0 overflow-hidden rounded-2xl border-2 border-amber-200/45 bg-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
+                <button
+                  type="button"
+                  onClick={() => setIsDpViewerOpen(true)}
+                  aria-label="View room profile picture"
+                  className="group relative size-18 shrink-0 overflow-hidden rounded-2xl border-2 border-amber-200/45 bg-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.4)] transition-transform active:scale-95"
+                >
                   <img
-                    src={room.avatarUrl}
+                    src={room.avatarUrl || '/images/ochat-logo.png'}
                     alt={room.title}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== window.location.origin + '/images/ochat-logo.png') {
+                        e.currentTarget.src = '/images/ochat-logo.png'
+                      }
+                    }}
                     className="size-full object-cover"
                   />
-                </div>
+                  {room.canEditDp && (
+                    <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full border border-white/25 bg-black/70 text-amber-200">
+                      <Camera className="size-3" aria-hidden="true" />
+                    </span>
+                  )}
+                </button>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
@@ -496,16 +568,54 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
                     />
                   </label>
 
-                  <label className="block space-y-1">
-                    <span className="text-[11px] font-bold text-surface/75">Room DP URL</span>
-                    <input
-                      type="text"
-                      value={draftAvatarUrl}
-                      onChange={(e) => setDraftAvatarUrl(e.target.value)}
-                      placeholder="/images/rooms/... or https://..."
-                      className="w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs text-surface outline-none focus:border-violet-400"
-                    />
-                  </label>
+                  {room.canEditDp && (
+                    <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-surface/85">
+                          Room DP (Internal Official)
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isUploadingDp}
+                          onClick={() => dpFileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-400/15 px-2.5 py-1 text-[10px] font-bold text-amber-200 transition active:scale-95 disabled:opacity-60"
+                        >
+                          {isUploadingDp ? (
+                            <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Upload className="size-3" aria-hidden="true" />
+                          )}
+                          Upload from Gallery
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {ROOM_WALLPAPER_GALLERY.map((wp) => {
+                          const active = (draftAvatarUrl || room.avatarUrl) === wp.src
+                          return (
+                            <button
+                              key={wp.id}
+                              type="button"
+                              onClick={() => setDraftAvatarUrl(wp.src)}
+                              className={cn(
+                                'relative overflow-hidden rounded-xl border text-left transition active:scale-95',
+                                active ? 'border-amber-300 ring-1 ring-amber-300' : 'border-white/15',
+                              )}
+                            >
+                              <img
+                                src={wp.src}
+                                alt={wp.label}
+                                className="h-12 w-full object-cover"
+                              />
+                              <span className="block truncate bg-black/70 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                {wp.label}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   <label className="block space-y-1">
                     <span className="text-[11px] font-bold text-surface/75">Announcement</span>
@@ -821,6 +931,126 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
               )}
             </div>
           </motion.div>
+
+          {/* Full-Screen Room DP Viewer + Internal Official Wallpaper/Gallery Picker */}
+          {room.canEditDp && (
+            <input
+              ref={dpFileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              onChange={(e) => void handleDpFileChange(e)}
+              className="hidden"
+            />
+          )}
+
+          <AnimatePresence>
+            {isDpViewerOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${room.title} profile picture`}
+                className="fixed inset-0 z-[80] flex flex-col items-center justify-center bg-black/85 p-5 md:mx-auto md:max-w-md"
+                onClick={() => setIsDpViewerOpen(false)}
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#161224] p-4 text-surface shadow-2xl"
+                >
+                  <div className="flex items-center justify-between pb-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-black text-white">{room.title}</p>
+                      <p className="text-[11px] font-semibold text-white/60 tabular-nums">
+                        ID:{room.roomCode}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsDpViewerOpen(false)}
+                      aria-label="Close DP viewer"
+                      className="grid size-8 place-items-center rounded-full bg-white/10 text-white/85"
+                    >
+                      <X className="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/15 bg-black/40">
+                    <img
+                      src={room.avatarUrl || '/images/ochat-logo.png'}
+                      alt={room.title}
+                      onError={(e) => {
+                        if (e.currentTarget.src !== window.location.origin + '/images/ochat-logo.png') {
+                          e.currentTarget.src = '/images/ochat-logo.png'
+                        }
+                      }}
+                      className="size-full object-cover"
+                    />
+                  </div>
+
+                  {room.canEditDp && (
+                    <div className="mt-4 space-y-3">
+                      <button
+                        type="button"
+                        disabled={isUploadingDp}
+                        onClick={() => dpFileInputRef.current?.click()}
+                        className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 py-2.5 text-xs font-black text-ink transition active:scale-[0.98] disabled:opacity-60"
+                      >
+                        {isUploadingDp ? (
+                          <>
+                            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                            Updating DP...
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="size-4" aria-hidden="true" />
+                            Upload from Device Gallery
+                          </>
+                        )}
+                      </button>
+
+                      <div>
+                        <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-white/75">
+                          <ImageIcon className="size-3.5 text-amber-300" aria-hidden="true" />
+                          Wallpaper Gallery
+                        </p>
+                        <div className="grid grid-cols-3 gap-2">
+                          {ROOM_WALLPAPER_GALLERY.map((wp) => {
+                            const isSelected = room.avatarUrl === wp.src
+                            return (
+                              <button
+                                key={wp.id}
+                                type="button"
+                                disabled={isUploadingDp}
+                                onClick={() => void handleSelectWallpaper(wp.src)}
+                                className={cn(
+                                  'relative overflow-hidden rounded-xl border text-left transition active:scale-95 disabled:opacity-60',
+                                  isSelected
+                                    ? 'border-amber-300 ring-1 ring-amber-300'
+                                    : 'border-white/15 hover:border-white/35',
+                                )}
+                              >
+                                <img
+                                  src={wp.src}
+                                  alt={wp.label}
+                                  className="h-14 w-full object-cover"
+                                />
+                                <span className="block truncate bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                  {wp.label}
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
     </AnimatePresence>,

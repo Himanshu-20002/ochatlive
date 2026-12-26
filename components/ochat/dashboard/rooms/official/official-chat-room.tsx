@@ -1222,6 +1222,7 @@ export function OfficialChatRoom() {
             isLive: true,
             isFollowed: Boolean(isRoomFollowed),
             canEdit: isRoomAdmin,
+            canEditDp: user?.officialTier === 'INTERNAL',
             host: null,
             events: [],
             createdAt: new Date().toISOString(),

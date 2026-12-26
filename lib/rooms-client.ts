@@ -43,6 +43,7 @@ export type RoomProfileDetail = {
   host: RoomHostSummary | null
   isFollowed: boolean
   canEdit: boolean
+  canEditDp: boolean
   events: RoomEventSummary[]
 }
 
@@ -205,6 +206,26 @@ export async function updateRoomProfile(
   if (!res.ok) {
     const errBody = (await res.json().catch(() => null)) as { error?: string } | null
     throw new Error(errBody?.error || `Failed to update room (${res.status})`)
+  }
+
+  const data = (await res.json()) as { room: RoomProfileDetail }
+  roomProfileCache.set(roomCode, { data: data.room, fetchedAt: Date.now() })
+  return data.room
+}
+
+export async function uploadRoomDp(roomCode: string, file: File): Promise<RoomProfileDetail> {
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}/dp`, {
+    method: 'POST',
+    headers: buildHeaders(false),
+    body: formData,
+  })
+
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(errBody?.error || `Failed to upload room DP (${res.status})`)
   }
 
   const data = (await res.json()) as { room: RoomProfileDetail }

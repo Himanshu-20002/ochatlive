@@ -10,6 +10,10 @@ import {
   clearRoomChatMessages,
   getLivePresenceSnapshot,
 } from '../../sockets/index.js'
+import { uploadPhotoToStorage } from '../photos/photo-storage.js'
+
+const ALLOWED_DP_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
+const MAX_DP_BYTES = 5 * 1024 * 1024 // 5 MB
 
 const VALID_ROOM_THEMES = new Set([
   'royal-twilight',
@@ -251,6 +255,9 @@ async function buildRoomProfileResponse(roomCode: string, viewerUserId: string |
       !viewerUser.isBanned &&
       (viewerUser.officialTier === 'INTERNAL' || viewerUser.officialTier === 'EXTERNAL'),
   )
+  const canEditDp = Boolean(
+    viewerUser && !viewerUser.isBanned && viewerUser.officialTier === 'INTERNAL',
+  )
 
   return {
     id: room.id,
@@ -287,6 +294,7 @@ async function buildRoomProfileResponse(roomCode: string, viewerUserId: string |
       : null,
     isFollowed: Boolean(followRecord),
     canEdit,
+    canEditDp,
     events: ROOM_EVENTS_BY_CODE[room.roomCode] ?? [],
   }
 }
@@ -565,6 +573,9 @@ export async function roomsRoutes(app: FastifyInstance) {
     }
 
     if (body.avatarUrl !== undefined) {
+      if (user.officialTier !== 'INTERNAL') {
+        return reply.code(403).send({ error: 'Only internal official members can change the room DP' })
+      }
       const safeUrl = sanitizeRoomImageUrl(body.avatarUrl)
       if (!safeUrl) {
         return reply.code(400).send({ error: 'Invalid avatar URL' })
@@ -573,6 +584,9 @@ export async function roomsRoutes(app: FastifyInstance) {
     }
 
     if (body.coverUrl !== undefined) {
+      if (user.officialTier !== 'INTERNAL') {
+        return reply.code(403).send({ error: 'Only internal official members can change the room cover' })
+      }
       const safeUrl = sanitizeRoomImageUrl(body.coverUrl)
       if (!safeUrl) {
         return reply.code(400).send({ error: 'Invalid cover URL' })
@@ -600,6 +614,77 @@ export async function roomsRoutes(app: FastifyInstance) {
     const updatedRoom = await buildRoomProfileResponse(room.roomCode, user.id)
     return reply.send({ room: updatedRoom })
   })
+
+  // Internal-official-only: upload room DP from device gallery and save to DB
+  app.post<{ Params: { roomCode: string } }>(
+    '/api/v1/rooms/:roomCode/dp',
+    async (request, reply) => {
+      let decoded: { sub: string }
+      try {
+        decoded = await request.jwtVerify<{ sub: string }>()
+      } catch {
+        return reply.code(401).send({ error: 'Unauthorized' })
+      }
+
+      const user = await prisma.user.findUnique({
+        where: { id: decoded.sub },
+        select: { id: true, officialTier: true, isBanned: true },
+      })
+      if (!user || user.isBanned) {
+        return reply.code(401).send({ error: 'Unauthorized' })
+      }
+      if (user.officialTier !== 'INTERNAL') {
+        return reply.code(403).send({ error: 'Only internal official members can change the room DP' })
+      }
+
+      const room = await ensureRoomByCode(request.params.roomCode.trim())
+      if (!room) {
+        return reply.code(404).send({ error: 'Room not found' })
+      }
+
+      let file
+      try {
+        file = await request.file()
+      } catch {
+        return reply.code(400).send({ error: 'Invalid image upload or file exceeds 5 MB limit.' })
+      }
+
+      if (!file) {
+        return reply.code(400).send({ error: 'Image file is required.' })
+      }
+
+      if (!ALLOWED_DP_MIME_TYPES.has(file.mimetype)) {
+        return reply.code(400).send({
+          error: 'Unsupported image format. Use JPEG, PNG, WebP, or AVIF.',
+        })
+      }
+
+      const buffer = await file.toBuffer()
+      if (buffer.length === 0) {
+        return reply.code(400).send({ error: 'Uploaded file is empty.' })
+      }
+      if (buffer.length > MAX_DP_BYTES) {
+        return reply.code(400).send({ error: 'Image must be 5 MB or smaller.' })
+      }
+
+      const uploaded = await uploadPhotoToStorage({
+        buffer,
+        mimetype: file.mimetype,
+        userId: `room-${room.roomCode}`,
+      })
+
+      await prisma.room.update({
+        where: { id: room.id },
+        data: {
+          avatarUrl: uploaded.url,
+          coverUrl: uploaded.url,
+        },
+      })
+
+      const updatedRoom = await buildRoomProfileResponse(room.roomCode, user.id)
+      return reply.send({ room: updatedRoom })
+    },
+  )
 
   // Official/Admin-only: clear live chat history for everyone in a room
   app.post<{ Params: { roomCode: string } }>(
