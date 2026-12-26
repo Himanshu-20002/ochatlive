@@ -86,8 +86,13 @@ export const RoomTopNavbar = memo(function RoomTopNavbar({
         >
           <div className="relative size-9 shrink-0 overflow-hidden rounded-full border border-white/25 bg-white/10 shadow-sm">
             <img
-              src={avatarUrl}
+              src={avatarUrl || '/images/ochat-logo.png'}
               alt={title}
+              onError={(e) => {
+                if (e.currentTarget.src !== window.location.origin + '/images/ochat-logo.png') {
+                  e.currentTarget.src = '/images/ochat-logo.png'
+                }
+              }}
               className="size-full object-cover"
             />
           </div>
