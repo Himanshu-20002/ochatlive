@@ -22,10 +22,21 @@ export function buildNotificationPreview(text?: string | null): string | null {
   return `${normalized.slice(0, MAX_PREVIEW_LEN - 3).trimEnd()}...`
 }
 
+export function buildRoomHref(roomCode?: string | null): string {
+  if (roomCode === '2000') return '/dashboard/rooms/official'
+  if (roomCode === '2001') return '/dashboard/rooms/game-party'
+  return '/dashboard/rooms'
+}
+
 export function buildNotificationTargetUrl(
   momentId: string | null,
   commentId?: string | null,
+  kind?: NotificationKind,
+  roomCode?: string | null,
 ): string | null {
+  if (kind === NotificationKind.ROOM_EVENT) {
+    return buildRoomHref(roomCode)
+  }
   if (!momentId) return null
   if (commentId) {
     return `/dashboard/moments/${momentId}?commentId=${commentId}`
@@ -46,6 +57,8 @@ export type PendingNotificationInput = {
   momentId?: string | null
   commentId?: string | null
   parentCommentId?: string | null
+  roomCode?: string | null
+  roomEventId?: string | null
   preview?: string | null
   dedupeKey: string
 }
@@ -58,6 +71,8 @@ export type CreatedNotificationRecord = {
   momentId: string | null
   commentId: string | null
   parentCommentId: string | null
+  roomCode?: string | null
+  roomEventId?: string | null
   preview: string | null
   isRead: boolean
   createdAt: Date
@@ -91,6 +106,8 @@ export async function createNotificationInTx(
       momentId: input.momentId ?? null,
       commentId: input.commentId ?? null,
       parentCommentId: input.parentCommentId ?? null,
+      roomCode: input.roomCode ?? null,
+      roomEventId: input.roomEventId ?? null,
       preview: input.preview ?? null,
       dedupeKey: input.dedupeKey,
     },
@@ -102,6 +119,8 @@ export async function createNotificationInTx(
       momentId: true,
       commentId: true,
       parentCommentId: true,
+      roomCode: true,
+      roomEventId: true,
       preview: true,
       isRead: true,
       createdAt: true,
@@ -235,6 +254,8 @@ export type SerializedNotification = {
   momentId: string | null
   commentId: string | null
   parentCommentId: string | null
+  roomCode: string | null
+  roomEventId: string | null
   preview: string | null
   thumbnailUrl: string | null
   targetUrl: string | null
@@ -330,9 +351,11 @@ async function hydrateEligibleNotifications(
       momentId: row.momentId,
       commentId: row.commentId,
       parentCommentId: row.parentCommentId,
+      roomCode: row.roomCode ?? null,
+      roomEventId: row.roomEventId ?? null,
       preview: row.preview,
       thumbnailUrl,
-      targetUrl: buildNotificationTargetUrl(row.momentId, row.commentId),
+      targetUrl: buildNotificationTargetUrl(row.momentId, row.commentId, row.kind, row.roomCode),
       isRead: row.isRead,
       createdAt: row.createdAt.toISOString(),
     })
@@ -345,6 +368,79 @@ async function hydrateEligibleNotifications(
  * Returns authoritative unread notification count for viewerId,
  * enforcing the exact same visibility, block, hide, and deletion rules as the list endpoint.
  */
+async function countEligibleNotifications(
+  viewerId: string,
+  rows: Array<{ actorId: string; momentId: string | null; commentId: string | null }>,
+  filterCtx: { blockedUserIds: string[]; hiddenMomentIds: string[]; followingIds: string[] },
+): Promise<number> {
+  if (rows.length === 0) return 0
+
+  const blockedSet = new Set(filterCtx.blockedUserIds)
+  const hiddenSet = new Set(filterCtx.hiddenMomentIds)
+  const followingSet = new Set(filterCtx.followingIds)
+
+  const actorIds = Array.from(new Set(rows.map((r) => r.actorId)))
+  const momentIds = Array.from(new Set(rows.map((r) => r.momentId).filter((v): v is string => Boolean(v))))
+  const commentIds = Array.from(new Set(rows.map((r) => r.commentId).filter((v): v is string => Boolean(v))))
+
+  const [actors, moments, comments] = await Promise.all([
+    prisma.user.findMany({
+      where: { id: { in: actorIds } },
+      select: { id: true, isBanned: true },
+    }),
+    momentIds.length > 0
+      ? prisma.moment.findMany({
+          where: { id: { in: momentIds } },
+          select: {
+            id: true,
+            authorId: true,
+            visibility: true,
+            isDeleted: true,
+            author: { select: { isBanned: true } },
+          },
+        })
+      : Promise.resolve([]),
+    commentIds.length > 0
+      ? prisma.momentComment.findMany({
+          where: { id: { in: commentIds } },
+          select: { id: true, authorId: true, isDeleted: true },
+        })
+      : Promise.resolve([]),
+  ])
+
+  const actorMap = new Map(actors.map((a) => [a.id, a]))
+  const momentMap = new Map(moments.map((m) => [m.id, m]))
+  const commentMap = new Map(comments.map((c) => [c.id, c]))
+
+  let count = 0
+  for (const row of rows) {
+    const actor = actorMap.get(row.actorId)
+    if (!actor || actor.isBanned || blockedSet.has(actor.id)) continue
+
+    if (row.momentId) {
+      const moment = momentMap.get(row.momentId)
+      if (!moment || moment.isDeleted || moment.author.isBanned) continue
+      if (blockedSet.has(moment.authorId) || hiddenSet.has(moment.id)) continue
+      if (
+        moment.visibility === MomentVisibility.FOLLOWERS &&
+        moment.authorId !== viewerId &&
+        !followingSet.has(moment.authorId)
+      ) {
+        continue
+      }
+    }
+
+    if (row.commentId) {
+      const comment = commentMap.get(row.commentId)
+      if (!comment || comment.isDeleted || blockedSet.has(comment.authorId)) continue
+    }
+
+    count++
+  }
+
+  return count
+}
+
 export async function getAuthoritativeUnreadCount(
   viewerId: string,
 ): Promise<{ unreadCount: number; isApproximate: boolean }> {
@@ -367,7 +463,13 @@ export async function getAuthoritativeUnreadCount(
   let isApproximate = false
 
   for (let i = 0; i < MAX_SCANS; i++) {
-    const batch: CreatedNotificationRecord[] = await prisma.notification.findMany({
+    const batch: Array<{
+      id: string
+      actorId: string
+      momentId: string | null
+      commentId: string | null
+      createdAt: Date
+    }> = await prisma.notification.findMany({
       where: {
         ...whereClause,
         ...(cursor
@@ -381,14 +483,9 @@ export async function getAuthoritativeUnreadCount(
       },
       select: {
         id: true,
-        recipientId: true,
         actorId: true,
-        kind: true,
         momentId: true,
         commentId: true,
-        parentCommentId: true,
-        preview: true,
-        isRead: true,
         createdAt: true,
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -399,8 +496,7 @@ export async function getAuthoritativeUnreadCount(
     const pageRows = hasMore ? batch.slice(0, PAGE) : batch
     if (pageRows.length === 0) break
 
-    const eligible = await hydrateEligibleNotifications(viewerId, pageRows)
-    totalEligible += eligible.length
+    totalEligible += await countEligibleNotifications(viewerId, pageRows, filterCtx)
 
     if (!hasMore) break
     if (i === MAX_SCANS - 1) {
@@ -556,5 +652,102 @@ export async function emitReadSyncEvents(
     })
   } catch (err) {
     console.error('[notifications] read sync socket error:', err)
+  }
+}
+
+/**
+ * Fans out ROOM_EVENT notifications to eligible room followers & creator followers (max 200).
+ * Runs non-blocking after event creation and dispatches Socket.IO events after DB commit.
+ */
+export async function notifyRoomEventFollowers(params: {
+  eventId: string
+  roomId: string
+  roomCode: string
+  roomTitle: string
+  eventTitle: string
+  creatorId: string
+}): Promise<void> {
+  const { eventId, roomId, roomCode, roomTitle, eventTitle, creatorId } = params
+  try {
+    const [roomFollows, userFollows, blocks] = await Promise.all([
+      prisma.roomFollow.findMany({
+        where: { roomId },
+        select: { userId: true },
+        take: 150,
+      }),
+      prisma.userFollow.findMany({
+        where: { followingId: creatorId },
+        select: { followerId: true },
+        take: 150,
+      }),
+      prisma.userBlock.findMany({
+        where: { OR: [{ blockerId: creatorId }, { blockedId: creatorId }] },
+        select: { blockerId: true, blockedId: true },
+      }),
+    ])
+
+    const blockedSet = new Set<string>()
+    for (const b of blocks) {
+      blockedSet.add(b.blockerId === creatorId ? b.blockedId : b.blockerId)
+    }
+
+    const candidateSet = new Set<string>()
+    for (const rf of roomFollows) {
+      if (rf.userId !== creatorId && !blockedSet.has(rf.userId)) candidateSet.add(rf.userId)
+    }
+    for (const uf of userFollows) {
+      if (uf.followerId !== creatorId && !blockedSet.has(uf.followerId)) candidateSet.add(uf.followerId)
+    }
+
+    const candidateIds = Array.from(candidateSet).slice(0, 200)
+    if (candidateIds.length === 0) return
+
+    const activeUsers = await prisma.user.findMany({
+      where: { id: { in: candidateIds }, isBanned: false },
+      select: { id: true },
+    })
+    if (activeUsers.length === 0) return
+
+    const preview = buildNotificationPreview(`${roomTitle}: ${eventTitle}`)
+    const created: CreatedNotificationRecord[] = []
+
+    for (const u of activeUsers) {
+      try {
+        const rec = await prisma.notification.create({
+          data: {
+            recipientId: u.id,
+            actorId: creatorId,
+            kind: NotificationKind.ROOM_EVENT,
+            roomCode,
+            roomEventId: eventId,
+            preview,
+            dedupeKey: `room_event:${eventId}:${u.id}`,
+          },
+          select: {
+            id: true,
+            recipientId: true,
+            actorId: true,
+            kind: true,
+            momentId: true,
+            commentId: true,
+            parentCommentId: true,
+            roomCode: true,
+            roomEventId: true,
+            preview: true,
+            isRead: true,
+            createdAt: true,
+          },
+        })
+        created.push(rec)
+      } catch {
+        // Ignore duplicate dedupeKey
+      }
+    }
+
+    if (created.length > 0) {
+      await dispatchNotificationsAfterCommit(created)
+    }
+  } catch (err) {
+    console.error('[notifications] notifyRoomEventFollowers failed:', err)
   }
 }

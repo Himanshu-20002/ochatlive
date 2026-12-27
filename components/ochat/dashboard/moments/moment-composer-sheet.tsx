@@ -24,11 +24,12 @@ import { type ChatSearchUser, searchChatUsers } from '@/lib/chat-client'
 import {
   MOMENT_MEDIA_LIMITS,
   type MomentMediaKind,
+  type MomentOrientation,
   type MomentVisibility,
   uploadMomentMedia,
 } from '@/lib/moments-client'
 import { cn } from '@/lib/utils'
-import { MomentMediaImage, MomentMediaVideo } from './moment-media'
+import { getMomentAspectStyle, MomentMediaImage, MomentMediaVideo } from './moment-media'
 import { useMoments } from './moments-provider'
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
@@ -42,6 +43,8 @@ type ComposerMediaItem = {
   file?: File
   mediaId?: string | null
   thumbnailUrl?: string | null
+  width?: number | null
+  height?: number | null
 }
 
 type MentionChip = {
@@ -75,6 +78,7 @@ export function MomentComposerSheet() {
   const [hashtagsInput, setHashtagsInput] = useState('')
   const [location, setLocation] = useState('')
   const [visibility, setVisibility] = useState<MomentVisibility>('PUBLIC')
+  const [mediaOrientation, setMediaOrientation] = useState<MomentOrientation>('AUTO')
   const [mentions, setMentions] = useState<MentionChip[]>([])
   const [mentionQuery, setMentionQuery] = useState('')
   const [mentionResults, setMentionResults] = useState<ChatSearchUser[]>([])
@@ -124,12 +128,15 @@ export function MomentComposerSheet() {
           isBlobUrl: false,
           mediaId: m.mediaId ?? null,
           thumbnailUrl: m.thumbnailUrl ?? null,
+          width: m.width ?? null,
+          height: m.height ?? null,
         })),
       )
       setCaption(editingMoment.caption)
       setHashtagsInput(editingMoment.hashtags.join(', '))
       setLocation(editingMoment.location ?? '')
       setVisibility(editingMoment.visibility)
+      setMediaOrientation(editingMoment.mediaOrientation ?? 'AUTO')
       setMentions(
         (editingMoment.mentionedUserIds ?? []).map((id) => ({
           id,
@@ -142,6 +149,7 @@ export function MomentComposerSheet() {
       setHashtagsInput('')
       setLocation('')
       setVisibility('PUBLIC')
+      setMediaOrientation('AUTO')
       setMentions([])
     }
     setMentionQuery('')
@@ -206,13 +214,28 @@ export function MomentComposerSheet() {
       }
       const url = URL.createObjectURL(file)
       blobUrlsRef.current.add(url)
+      const localId = `local-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
       nextItems.push({
-        localId: `local-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        localId,
         kind: 'IMAGE',
         previewUrl: url,
         isBlobUrl: true,
         file,
       })
+
+      // Probe natural dimensions so Composer can recommend the best orientation
+      const probe = new window.Image()
+      probe.onload = () => {
+        if (!blobUrlsRef.current.has(url)) return
+        setMedia((prev) =>
+          prev.map((item) =>
+            item.localId === localId
+              ? { ...item, width: probe.naturalWidth, height: probe.naturalHeight }
+              : item,
+          ),
+        )
+      }
+      probe.src = url
     }
     if (nextItems.length > 0) {
       setMedia((prev) => [...prev, ...nextItems])
@@ -351,6 +374,7 @@ export function MomentComposerSheet() {
           mentionedUserIds: mentionedIds,
           location: location.trim() || undefined,
           visibility,
+          mediaOrientation,
           mediaIds: orderedMediaIds,
         })
         showMomentToast('Post updated')
@@ -361,6 +385,7 @@ export function MomentComposerSheet() {
           mentionedUserIds: mentionedIds,
           location: location.trim() || undefined,
           visibility,
+          mediaOrientation,
           mediaIds: orderedMediaIds,
         })
         showMomentToast('Post published!')
@@ -463,25 +488,36 @@ export function MomentComposerSheet() {
 
               {isPreview ? (
                 <div className="space-y-3 rounded-3xl border border-line bg-canvas p-3.5">
-                  {media[0] && (
-                    <div className="overflow-hidden rounded-2xl border border-line bg-night-deep">
-                      {media[0].kind === 'VIDEO' ? (
-                        media[0].isBlobUrl ? (
-                          <video src={media[0].previewUrl} controls className="aspect-[4/5] w-full object-cover" />
+                  {media[0] && (() => {
+                    const previewStyle = getMomentAspectStyle(
+                      mediaOrientation,
+                      media[0].width,
+                      media[0].height,
+                    )
+
+                    return (
+                      <div
+                        style={previewStyle}
+                        className="max-h-[420px] w-full overflow-hidden rounded-2xl border border-line bg-night-deep/95"
+                      >
+                        {media[0].kind === 'VIDEO' ? (
+                          media[0].isBlobUrl ? (
+                            <video src={media[0].previewUrl} controls className="h-full w-full object-contain" />
+                          ) : (
+                            <MomentMediaVideo
+                              src={media[0].previewUrl}
+                              poster={media[0].thumbnailUrl}
+                              fit="contain"
+                            />
+                          )
+                        ) : media[0].isBlobUrl ? (
+                          <img src={media[0].previewUrl} alt="Preview" className="h-full w-full object-contain" />
                         ) : (
-                          <div className="aspect-[4/5] w-full">
-                            <MomentMediaVideo src={media[0].previewUrl} poster={media[0].thumbnailUrl} />
-                          </div>
-                        )
-                      ) : media[0].isBlobUrl ? (
-                        <img src={media[0].previewUrl} alt="Preview" className="aspect-[4/5] w-full object-cover" />
-                      ) : (
-                        <div className="aspect-[4/5] w-full">
-                          <MomentMediaImage src={media[0].previewUrl} alt="Preview" />
-                        </div>
-                      )}
-                    </div>
-                  )}
+                          <MomentMediaImage src={media[0].previewUrl} alt="Preview" fit="contain" />
+                        )}
+                      </div>
+                    )
+                  })()}
                   <p className="text-sm text-ink">{caption.trim() || 'No caption'}</p>
                   {extractHashtags(hashtagsInput, caption).length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
@@ -616,6 +652,63 @@ export function MomentComposerSheet() {
                         ))}
                       </div>
                     )}
+
+                    {/* Orientation Selector + Smart Recommendation */}
+                    {media.length > 0 && (() => {
+                      const primary = media[0]
+                      const hasDims = Boolean(primary?.width && primary?.height && primary.height > 0)
+                      const isWide = hasDims && (primary.width! / primary.height!) > 1.1
+                      const isTall = hasDims && (primary.height! / primary.width!) > 1.1
+                      const recommendedLabel = isWide
+                        ? 'Auto or Horizontal (keeps full wide image visible)'
+                        : isTall
+                          ? 'Auto or Vertical (best fit for tall photos)'
+                          : 'Auto (Full Fit — no cropping)'
+
+                      return (
+                        <div className="mt-3 rounded-2xl border border-line bg-canvas p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-ink">Post Orientation</span>
+                            <span className="text-[10px] font-bold text-plum-text">
+                              Recommended: {isWide ? 'Auto / Horizontal' : isTall ? 'Auto / Vertical' : 'Auto'}
+                            </span>
+                          </div>
+
+                          <div className="mt-2 grid grid-cols-3 gap-1.5">
+                            {(
+                              [
+                                { id: 'AUTO', label: 'Auto (Full Fit)' },
+                                { id: 'VERTICAL', label: 'Vertical 4:5' },
+                                { id: 'HORIZONTAL', label: 'Horizontal' },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={isSubmitting}
+                                onClick={() => setMediaOrientation(opt.id)}
+                                className={cn(
+                                  'rounded-xl border px-2 py-1.5 text-[11px] font-bold transition',
+                                  mediaOrientation === opt.id
+                                    ? 'border-lavender bg-lavender text-white shadow-xs'
+                                    : 'border-line bg-surface text-ink-soft hover:text-ink',
+                                )}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <p className="mt-1.5 text-[10px] text-ink-soft">
+                            {isWide && mediaOrientation === 'VERTICAL'
+                              ? 'Tip: This is a wide photo. Auto or Horizontal fits it best.'
+                              : isTall && mediaOrientation === 'HORIZONTAL'
+                                ? 'Tip: This is a tall photo. Auto or Vertical fits it best.'
+                                : `Best orientation: ${recommendedLabel}. All areas stay visible.`}
+                          </p>
+                        </div>
+                      )
+                    })()}
                   </div>
 
                   {/* Caption */}

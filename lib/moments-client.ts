@@ -43,6 +43,8 @@ export type ApiMomentMedia = {
   position: number
 }
 
+export type MomentOrientation = 'AUTO' | 'VERTICAL' | 'HORIZONTAL'
+
 export type ApiMoment = {
   id: string
   authorId: string
@@ -53,6 +55,7 @@ export type ApiMoment = {
   mentionedUserIds: string[]
   location: string | null
   visibility: MomentVisibility
+  mediaOrientation?: MomentOrientation
   likesCount: number
   commentsCount: number
   sharesCount: number
@@ -137,13 +140,74 @@ export function extractMomentMediaId(rawUrl?: string | null): string | null {
   return match ? match[1] : null
 }
 
-// Short-lived (5m) media-scoped access token cache
+// Short-lived (5m) media-scoped access token cache + 16ms micro-batching (max 30 per request)
 const mediaTokenCache = new Map<string, { token: string; expiresAtMs: number }>()
 const inflightTokenRequests = new Map<string, Promise<string | null>>()
+const pendingBatchResolvers = new Map<string, Array<(token: string | null) => void>>()
+let batchTimer: number | null = null
 
 export function clearMomentMediaTokenCache() {
   mediaTokenCache.clear()
   inflightTokenRequests.clear()
+  if (batchTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(batchTimer)
+    batchTimer = null
+  }
+  for (const resolvers of pendingBatchResolvers.values()) {
+    for (const resolve of resolvers) resolve(null)
+  }
+  pendingBatchResolvers.clear()
+}
+
+async function flushMediaTokenBatch() {
+  batchTimer = null
+  const allIds = Array.from(pendingBatchResolvers.keys())
+  if (allIds.length === 0) return
+
+  // Process in chunks of 30 (backend max)
+  for (let i = 0; i < allIds.length; i += 30) {
+    const chunk = allIds.slice(i, i + 30)
+    const resolverMap = new Map<string, Array<(token: string | null) => void>>()
+    for (const id of chunk) {
+      const list = pendingBatchResolvers.get(id) ?? []
+      resolverMap.set(id, list)
+      pendingBatchResolvers.delete(id)
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/moments/media/access-tokens`, {
+        method: 'POST',
+        headers: authHeaders(true),
+        body: JSON.stringify({ mediaIds: chunk }),
+      })
+      if (!res.ok) {
+        for (const list of resolverMap.values()) {
+          for (const resolve of list) resolve(null)
+        }
+        continue
+      }
+      const data = (await res.json()) as { tokens?: Record<string, string>; expiresAt?: string }
+      const expiresAtMs = data.expiresAt ? new Date(data.expiresAt).getTime() : Date.now() + 4 * 60_000
+
+      for (const id of chunk) {
+        const token = data.tokens?.[id] ?? null
+        if (token) {
+          mediaTokenCache.set(id, { token, expiresAtMs })
+        }
+        for (const resolve of resolverMap.get(id) ?? []) {
+          resolve(token)
+        }
+      }
+    } catch {
+      for (const list of resolverMap.values()) {
+        for (const resolve of list) resolve(null)
+      }
+    } finally {
+      for (const id of chunk) {
+        inflightTokenRequests.delete(id)
+      }
+    }
+  }
 }
 
 export async function getMomentMediaAccessToken(
@@ -159,35 +223,42 @@ export async function getMomentMediaAccessToken(
     if (cached && cached.expiresAtMs - now > 30_000) {
       return cached.token
     }
+  } else {
+    mediaTokenCache.delete(mediaId)
   }
 
   const existingInflight = inflightTokenRequests.get(mediaId)
   if (existingInflight && !forceRefresh) return existingInflight
 
-  const req = (async () => {
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/moments/media/access-tokens`, {
-        method: 'POST',
-        headers: authHeaders(true),
-        body: JSON.stringify({ mediaIds: [mediaId] }),
-      })
-      if (!res.ok) return null
-      const data = (await res.json()) as { tokens?: Record<string, string>; expiresAt?: string }
-      const token = data.tokens?.[mediaId] ?? null
-      const expiresAtMs = data.expiresAt ? new Date(data.expiresAt).getTime() : Date.now() + 4 * 60_000
-      if (token) {
-        mediaTokenCache.set(mediaId, { token, expiresAtMs })
-      }
-      return token
-    } catch {
-      return null
-    } finally {
-      inflightTokenRequests.delete(mediaId)
-    }
-  })()
+  const promise = new Promise<string | null>((resolve) => {
+    const list = pendingBatchResolvers.get(mediaId) ?? []
+    list.push(resolve)
+    pendingBatchResolvers.set(mediaId, list)
 
-  inflightTokenRequests.set(mediaId, req)
-  return req
+    if (batchTimer === null && typeof window !== 'undefined') {
+      batchTimer = window.setTimeout(() => {
+        void flushMediaTokenBatch()
+      }, 16)
+    } else if (typeof window === 'undefined') {
+      void flushMediaTokenBatch()
+    }
+  })
+
+  inflightTokenRequests.set(mediaId, promise)
+  return promise
+}
+
+export async function prewarmMomentMediaTokens(mediaIds: string[]): Promise<void> {
+  const authToken = getStoredAuthToken()
+  if (!authToken || mediaIds.length === 0) return
+  const now = Date.now()
+  const missing = Array.from(new Set(mediaIds)).filter((id) => {
+    if (!id) return false
+    const cached = mediaTokenCache.get(id)
+    return !cached || cached.expiresAtMs - now <= 30_000
+  })
+  if (missing.length === 0) return
+  await Promise.all(missing.map((id) => getMomentMediaAccessToken(id)))
 }
 
 export async function resolveAuthorizedMediaUrl(
@@ -320,6 +391,7 @@ export async function createMoment(input: {
   mentionedUserIds?: string[]
   location?: string
   visibility: MomentVisibility
+  mediaOrientation?: MomentOrientation
 }): Promise<ApiMoment> {
   const res = await fetch(`${API_BASE_URL}/api/v1/moments`, {
     method: 'POST',
@@ -340,6 +412,7 @@ export async function updateMoment(
     mentionedUserIds?: string[]
     location?: string | null
     visibility?: MomentVisibility
+    mediaOrientation?: MomentOrientation
   },
 ): Promise<ApiMoment> {
   const res = await fetch(`${API_BASE_URL}/api/v1/moments/${encodeURIComponent(momentId)}`, {

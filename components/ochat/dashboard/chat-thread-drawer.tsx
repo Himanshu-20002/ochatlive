@@ -20,6 +20,7 @@ import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'r
 import { createPortal } from 'react-dom'
 
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { resolveAvatarUrl } from '@/lib/auth-client'
 import {
   CHAT_GIFT_CATALOG,
   type ChatConversation,
@@ -330,7 +331,7 @@ export function ChatThreadDrawer({
                   if (!conversation.isOfficial) {
                     openUserProfile(conversation.peer.id, {
                       name: conversation.peer.name,
-                      avatarUrl: conversation.peer.avatarUrl ?? undefined,
+                      avatarUrl: resolveAvatarUrl(conversation.peer.avatarUrl) ?? undefined,
                       zone: conversation.peer.zone,
                     })
                   }
@@ -342,7 +343,7 @@ export function ChatThreadDrawer({
               >
                 <div className="relative size-10 shrink-0">
                   <img
-                    src={conversation.peer.avatarUrl || PRESET_AVATARS[0].src}
+                    src={resolveAvatarUrl(conversation.peer.avatarUrl) || PRESET_AVATARS[0].src}
                     alt={conversation.peer.name}
                     referrerPolicy="no-referrer"
                     onError={(e) => {
@@ -410,7 +411,7 @@ export function ChatThreadDrawer({
                 <div className="flex h-full flex-col items-center justify-center px-6 text-center">
                   <span className="relative mb-3 size-16 overflow-hidden rounded-full ring-4 ring-white shadow-md">
                     <img
-                      src={conversation.peer.avatarUrl || PRESET_AVATARS[0].src}
+                      src={resolveAvatarUrl(conversation.peer.avatarUrl) || PRESET_AVATARS[0].src}
                       alt={conversation.peer.name}
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"

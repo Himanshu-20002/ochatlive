@@ -11,6 +11,7 @@ import {
   MessageCircle,
   MoreHorizontal,
   Share2,
+  User,
 } from 'lucide-react'
 import Link from 'next/link'
 import { memo, useState } from 'react'
@@ -19,8 +20,8 @@ import { OfficialTag } from '@/components/ochat/official-tag'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import { cn } from '@/lib/utils'
 import { useUserProfileSheet } from '../user-profile-sheet'
-import { MomentMediaImage, MomentMediaVideo } from './moment-media'
-import { type MomentPost, useMoments } from './moments-provider'
+import { getMomentAspectStyle, MomentMediaImage, MomentMediaVideo } from './moment-media'
+import { type MomentPost, useMomentActions } from './moments-provider'
 
 export function formatMomentTime(iso: string): string {
   const diffMs = Math.max(0, Date.now() - new Date(iso).getTime())
@@ -41,15 +42,22 @@ type MomentCardProps = {
 
 export const MomentCard = memo(function MomentCard({ moment, isDetail = false }: MomentCardProps) {
   const { openUserProfile } = useUserProfileSheet()
-  const { toggleLikeMoment, openComments, openShare, openSafety } = useMoments()
+  const { toggleLikeMoment, openComments, openShare, openSafety } = useMomentActions()
   const [mediaIndex, setMediaIndex] = useState(0)
 
   const mediaCount = moment.media.length
   const safeIndex = Math.min(mediaIndex, Math.max(0, mediaCount - 1))
   const currentMedia = moment.media[safeIndex]
 
+  const mediaContainerStyle = currentMedia
+    ? getMomentAspectStyle(moment.mediaOrientation, currentMedia.width, currentMedia.height)
+    : undefined
+
   return (
-    <article className="overflow-hidden rounded-3xl border border-line bg-surface shadow-card">
+    <article
+      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 420px' }}
+      className="overflow-hidden rounded-3xl border border-line bg-surface shadow-card"
+    >
       {/* Author Header */}
       <div className="flex items-center justify-between gap-2.5 px-4 pt-4 pb-3">
         <button
@@ -57,16 +65,22 @@ export const MomentCard = memo(function MomentCard({ moment, isDetail = false }:
           onClick={() =>
             openUserProfile(moment.authorId, {
               name: moment.authorName,
-              avatarUrl: moment.authorAvatar,
+              avatarUrl: moment.authorAvatar ?? undefined,
             })
           }
           className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition-opacity hover:opacity-90"
         >
-          <img
-            src={moment.authorAvatar}
-            alt={moment.authorName}
-            className="size-10 shrink-0 rounded-full border border-line object-cover"
-          />
+          <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-gradient-to-br from-lavender/20 to-blush/30">
+            {moment.authorAvatar ? (
+              <img
+                src={moment.authorAvatar}
+                alt={moment.authorName}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <User className="size-5 text-plum-text/75" aria-hidden="true" />
+            )}
+          </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1">
               <span className="truncate text-sm font-bold text-ink">{moment.authorName}</span>
@@ -114,32 +128,40 @@ export const MomentCard = memo(function MomentCard({ moment, isDetail = false }:
 
       {/* Media Carousel */}
       {currentMedia && (
-        <div className="relative mx-3 overflow-hidden rounded-2xl border border-line bg-night-deep">
+        <div className="relative mx-3 overflow-hidden rounded-2xl border border-line bg-night-deep/95">
           {currentMedia.kind === 'VIDEO' ? (
             <div
+              style={mediaContainerStyle}
               className={cn(
                 'w-full',
-                isDetail ? 'h-[420px]' : 'aspect-[4/5] max-h-[380px]',
+                isDetail ? 'max-h-[460px]' : 'max-h-[420px]',
               )}
             >
               <MomentMediaVideo
                 key={currentMedia.mediaId || currentMedia.url}
                 src={currentMedia.url}
                 poster={currentMedia.thumbnailUrl}
+                fit="contain"
               />
             </div>
           ) : isDetail ? (
-            <div className="max-h-[460px] w-full aspect-[4/5]">
+            <div style={mediaContainerStyle} className="max-h-[480px] w-full">
               <MomentMediaImage
                 src={currentMedia.url}
                 alt={moment.caption || 'Moment photo'}
+                fit="contain"
               />
             </div>
           ) : (
-            <Link href={`/dashboard/moments/${moment.id}`} className="block aspect-[4/5] max-h-[380px] w-full">
+            <Link
+              href={`/dashboard/moments/${moment.id}`}
+              style={mediaContainerStyle}
+              className="block max-h-[420px] w-full"
+            >
               <MomentMediaImage
                 src={currentMedia.url}
                 alt={moment.caption || 'Moment photo'}
+                fit="contain"
               />
             </Link>
           )}

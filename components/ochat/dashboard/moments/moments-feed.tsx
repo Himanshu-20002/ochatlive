@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { MomentCard } from './moment-card'
 import { useMoments } from './moments-provider'
+import { RoomEventFeedCard } from './room-event-feed-card'
 
 type MomentsFeedProps = {
   searchQuery?: string
@@ -14,6 +15,8 @@ type MomentsFeedProps = {
 export function MomentsFeed({ searchQuery = '' }: MomentsFeedProps) {
   const {
     visibleMoments,
+    roomEvents,
+    toggleFeedEventAttendance,
     feedTab,
     setFeedTab,
     feedLoading,
@@ -26,9 +29,20 @@ export function MomentsFeed({ searchQuery = '' }: MomentsFeedProps) {
 
   const [localSearchOpen, setLocalSearchOpen] = useState(false)
   const [localQuery, setLocalQuery] = useState('')
+  const [debouncedLocalQuery, setDebouncedLocalQuery] = useState('')
   const sentinelRef = useRef<HTMLDivElement>(null)
 
-  const combinedQuery = (localQuery || searchQuery).trim().toLowerCase()
+  useEffect(() => {
+    const trimmed = localQuery.trim()
+    if (!trimmed) {
+      setDebouncedLocalQuery('')
+      return
+    }
+    const timer = window.setTimeout(() => setDebouncedLocalQuery(trimmed), 120)
+    return () => window.clearTimeout(timer)
+  }, [localQuery])
+
+  const combinedQuery = (debouncedLocalQuery || searchQuery).trim().toLowerCase()
 
   const filteredMoments = useMemo(() => {
     if (!combinedQuery) return visibleMoments
@@ -41,6 +55,17 @@ export function MomentsFeed({ searchQuery = '' }: MomentsFeedProps) {
         (m.location?.toLowerCase().includes(combinedQuery) ?? false),
     )
   }, [visibleMoments, combinedQuery])
+
+  const filteredEvents = useMemo(() => {
+    if (!combinedQuery) return roomEvents
+    return roomEvents.filter(
+      (e) =>
+        e.title.toLowerCase().includes(combinedQuery) ||
+        e.subtitle.toLowerCase().includes(combinedQuery) ||
+        e.roomTitle.toLowerCase().includes(combinedQuery) ||
+        e.tag.toLowerCase().includes(combinedQuery),
+    )
+  }, [roomEvents, combinedQuery])
 
   useEffect(() => {
     const sentinel = sentinelRef.current
@@ -150,7 +175,7 @@ export function MomentsFeed({ searchQuery = '' }: MomentsFeedProps) {
       )}
 
       {/* Initial Loading Skeleton */}
-      {feedLoading && visibleMoments.length === 0 ? (
+      {feedLoading && visibleMoments.length === 0 && filteredEvents.length === 0 ? (
         <div className="mt-4 flex flex-col gap-4" aria-label="Loading Feed">
           {[1, 2].map((i) => (
             <div
@@ -168,7 +193,7 @@ export function MomentsFeed({ searchQuery = '' }: MomentsFeedProps) {
             </div>
           ))}
         </div>
-      ) : feedError && visibleMoments.length === 0 ? (
+      ) : feedError && visibleMoments.length === 0 && filteredEvents.length === 0 ? (
         <div className="mt-4 rounded-3xl border border-line bg-surface p-6 text-center shadow-card">
           <p className="text-sm font-bold text-ink">Could not load Feed</p>
           <p className="mt-1 text-xs text-ink-soft">{feedError}</p>
@@ -182,7 +207,18 @@ export function MomentsFeed({ searchQuery = '' }: MomentsFeedProps) {
         </div>
       ) : (
         <ul className="mt-4 flex flex-col gap-4">
-          {filteredMoments.length === 0 ? (
+          {filteredEvents.map((evt) => (
+            <li key={`evt-${evt.id}`}>
+              <RoomEventFeedCard
+                event={evt}
+                onToggleAttend={(roomCode, eventId) =>
+                  void toggleFeedEventAttendance(roomCode, eventId)
+                }
+              />
+            </li>
+          ))}
+
+          {filteredMoments.length === 0 && filteredEvents.length === 0 ? (
             <li className="rounded-3xl border border-line bg-surface p-6 text-center shadow-card">
               <p className="text-sm font-bold text-ink">
                 {feedTab === 'following' && !combinedQuery

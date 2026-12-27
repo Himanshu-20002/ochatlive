@@ -3,18 +3,58 @@
 import { AlertCircle, ImageOff, Loader2, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import type { MomentOrientation } from '@/lib/moments-client'
 import { resolveAuthorizedMediaUrl } from '@/lib/moments-client'
+
+/**
+ * Computes CSS aspectRatio from MomentOrientation + natural dimensions,
+ * clamping AUTO between 3/4 (0.75) and 16/9 (1.78) so no edges are cropped.
+ */
+export function getMomentAspectStyle(
+  orientation: MomentOrientation | undefined,
+  width?: number | null,
+  height?: number | null,
+): { aspectRatio: string } {
+  if (orientation === 'VERTICAL') return { aspectRatio: '4 / 5' }
+  if (orientation === 'HORIZONTAL') return { aspectRatio: '16 / 10' }
+  if (width && height && height > 0) {
+    const ratio = Math.min(1.78, Math.max(0.75, width / height))
+    return { aspectRatio: String(ratio) }
+  }
+  return { aspectRatio: '4 / 5' }
+}
 
 // Global coordinator so only one Moment video plays at a time
 let activeVideoEl: HTMLVideoElement | null = null
+let sharedVideoObserver: IntersectionObserver | null = null
+
+function getSharedVideoObserver(): IntersectionObserver | null {
+  if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return null
+  if (!sharedVideoObserver) {
+    sharedVideoObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) {
+            const vid = entry.target as HTMLVideoElement
+            if (!vid.paused) vid.pause()
+          }
+        }
+      },
+      { threshold: 0.25 },
+    )
+  }
+  return sharedVideoObserver
+}
 
 export function MomentMediaImage({
   src,
   alt,
+  fit = 'contain',
   className = '',
 }: {
   src: string
   alt: string
+  fit?: 'contain' | 'cover'
   className?: string
 }) {
   const [resolvedSrc, setResolvedSrc] = useState<string>('')
@@ -74,9 +114,10 @@ export function MomentMediaImage({
           src={resolvedSrc}
           alt={alt}
           loading="lazy"
+          decoding="async"
           onLoad={() => setLoading(false)}
           onError={() => void handleError()}
-          className={`h-full w-full object-cover transition-opacity duration-200 ${
+          className={`h-full w-full ${fit === 'cover' ? 'object-cover' : 'object-contain'} transition-opacity duration-200 ${
             loading ? 'opacity-0' : 'opacity-100'
           }`}
         />
@@ -88,10 +129,12 @@ export function MomentMediaImage({
 export function MomentMediaVideo({
   src,
   poster,
+  fit = 'contain',
   className = '',
 }: {
   src: string
   poster?: string | null
+  fit?: 'contain' | 'cover'
   className?: string
 }) {
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -122,23 +165,14 @@ export function MomentMediaVideo({
     }
   }, [src, poster])
 
-  // Pause video automatically when it leaves the viewport
+  // Pause video automatically when it leaves the viewport (shared observer)
   useEffect(() => {
     const el = videoRef.current
     if (!el) return
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries[0]?.isIntersecting && !el.paused) {
-          el.pause()
-        }
-      },
-      { threshold: 0.25 },
-    )
-
-    observer.observe(el)
+    const observer = getSharedVideoObserver()
+    observer?.observe(el)
     return () => {
-      observer.disconnect()
+      observer?.unobserve(el)
       if (activeVideoEl === el) activeVideoEl = null
     }
   }, [resolvedSrc])
@@ -202,7 +236,7 @@ export function MomentMediaVideo({
           preload="metadata"
           onPlay={handlePlay}
           onError={() => void handleVideoError()}
-          className="h-full w-full object-cover"
+          className={`h-full w-full ${fit === 'cover' ? 'object-cover' : 'object-contain'}`}
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center">

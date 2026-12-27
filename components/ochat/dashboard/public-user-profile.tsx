@@ -22,7 +22,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { isOfficialTier, OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import { OfficialTag } from '@/components/ochat/official-tag'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
-import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { resolveAvatarUrl } from '@/lib/auth-client'
 import { profileIdentity } from '@/Data/profile-dummy-data'
 import type { OChatUserPhoto } from '@/lib/auth-client'
 import { startConversation } from '@/lib/chat-client'
@@ -295,21 +295,22 @@ export function PublicUserProfile({ userId }: PublicUserProfileProps) {
               <OfficialAvatarFrame tier={profile.officialTier}>
                 <span
                   className={cn(
-                    'relative block size-20 overflow-hidden rounded-full shadow-card',
+                    'relative grid size-20 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-lavender/25 to-blush/35 shadow-card',
                     !isOfficialTier(profile.officialTier) && 'ring-4 ring-surface',
                   )}
                 >
-                  <img
-                    src={profile.avatarUrl}
-                    alt={profile.name}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                        e.currentTarget.src = PRESET_AVATARS[0].src
-                      }
-                    }}
-                    className="h-full w-full object-cover"
-                  />
+                  {resolveAvatarUrl(profile.avatarUrl) ? (
+                    <img
+                      src={resolveAvatarUrl(profile.avatarUrl) || ''}
+                      alt={profile.name}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-xl font-black text-plum-text">
+                      {profile.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
                 </span>
               </OfficialAvatarFrame>
               {profile.online && !isOfficialTier(profile.officialTier) && (

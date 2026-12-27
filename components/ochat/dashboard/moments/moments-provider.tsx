@@ -11,7 +11,7 @@ import {
   useState,
 } from 'react'
 
-import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { resolveAvatarUrl } from '@/lib/auth-client'
 import { getDmSocket } from '@/lib/chat-client'
 import {
   type ApiMoment,
@@ -24,8 +24,10 @@ import {
   hideMoment as apiHideMoment,
   likeMoment as apiLikeMoment,
   type MomentMediaKind,
+  type MomentOrientation,
   type MomentReportReason,
   type MomentVisibility,
+  prewarmMomentMediaTokens,
   reportMoment as apiReportMoment,
   shareMoment as apiShareMoment,
   unblockUser as apiUnblockUser,
@@ -40,6 +42,11 @@ import {
   markNotificationRead,
   type SerializedNotification,
 } from '@/lib/notifications-client'
+import {
+  type FeedRoomEventItem,
+  fetchRoomEventsFeed,
+  toggleRoomEventAttendance,
+} from '@/lib/rooms-client'
 import { useDashboardSession } from '../dashboard-session-provider'
 
 export type MomentMediaItem = {
@@ -59,7 +66,7 @@ export type MomentPost = {
   authorName: string
   authorUsername?: string
   authorNumericId?: number
-  authorAvatar: string
+  authorAvatar: string | null
   isVerified: boolean
   officialTier: 'NONE' | 'INTERNAL' | 'EXTERNAL'
   caption: string
@@ -67,6 +74,7 @@ export type MomentPost = {
   mentionedUserIds: string[]
   location?: string
   visibility: MomentVisibility
+  mediaOrientation: MomentOrientation
   media: MomentMediaItem[]
   createdAt: string
   likesCount: number
@@ -82,7 +90,7 @@ export function mapApiMomentToPost(m: ApiMoment): MomentPost {
     authorName: m.author.name,
     authorNumericId: m.author.numericId,
     authorUsername: m.author.numericId ? `id_${m.author.numericId}` : undefined,
-    authorAvatar: m.author.avatarUrl || PRESET_AVATARS[0].src,
+    authorAvatar: resolveAvatarUrl(m.author.avatarUrl),
     isVerified: m.author.officialTier !== 'NONE',
     officialTier: m.author.officialTier,
     caption: m.caption ?? '',
@@ -90,6 +98,7 @@ export function mapApiMomentToPost(m: ApiMoment): MomentPost {
     mentionedUserIds: m.mentionedUserIds ?? [],
     location: m.location ?? undefined,
     visibility: m.visibility,
+    mediaOrientation: m.mediaOrientation ?? 'AUTO',
     media: (m.media ?? []).map((item) => ({
       mediaId: item.mediaId ?? null,
       kind: item.kind,
@@ -114,6 +123,7 @@ export type PublishMomentInput = {
   mentionedUserIds?: string[]
   location?: string
   visibility: MomentVisibility
+  mediaOrientation?: MomentOrientation
   mediaIds: string[]
 }
 
@@ -123,12 +133,15 @@ export type UpdateMomentInput = {
   mentionedUserIds?: string[]
   location?: string
   visibility: MomentVisibility
+  mediaOrientation?: MomentOrientation
   mediaIds?: string[]
 }
 
 type MomentsContextValue = {
   moments: MomentPost[]
   visibleMoments: MomentPost[]
+  roomEvents: FeedRoomEventItem[]
+  toggleFeedEventAttendance: (roomCode: string, eventId: string) => Promise<void>
   feedTab: FeedTab
   setFeedTab: (tab: FeedTab) => void
   feedLoading: boolean
@@ -193,6 +206,28 @@ type MomentsContextValue = {
 
 const MomentsContext = createContext<MomentsContextValue | null>(null)
 
+export type MomentsActionsValue = {
+  openCreateComposer: () => void
+  openEditComposer: (moment: MomentPost) => void
+  openComments: (momentId: string, highlightCommentId?: string | null) => void
+  openShare: (moment: MomentPost) => void
+  openSafety: (moment: MomentPost) => void
+  openNotifications: () => void
+  toggleLikeMoment: (momentId: string) => Promise<void>
+}
+
+const MomentsActionsContext = createContext<MomentsActionsValue | null>(null)
+
+const MomentsNotificationBadgeContext = createContext<{
+  unreadCount: number
+  openNotifications: () => void
+} | null>(null)
+
+const MomentsToastContext = createContext<{
+  toastMessage: string | null
+  toastUndoAction: (() => void) | null
+} | null>(null)
+
 function dedupeMoments(list: MomentPost[]): MomentPost[] {
   const seen = new Set<string>()
   const out: MomentPost[] = []
@@ -208,6 +243,7 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
   const { user } = useDashboardSession()
 
   const [moments, setMoments] = useState<MomentPost[]>([])
+  const [roomEvents, setRoomEvents] = useState<FeedRoomEventItem[]>([])
   const [feedTab, setFeedTabState] = useState<FeedTab>('for_you')
   const [feedLoading, setFeedLoading] = useState(true)
   const [feedLoadingMore, setFeedLoadingMore] = useState(false)
@@ -239,6 +275,14 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
   const feedSeqRef = useRef(0)
   const feedAbortRef = useRef<AbortController | null>(null)
   const likeInflightRef = useRef<Set<string>>(new Set())
+  const momentsRef = useRef<MomentPost[]>([])
+  momentsRef.current = moments
+  const feedNextCursorRef = useRef<string | null>(null)
+  feedNextCursorRef.current = feedNextCursor
+  const feedLoadingMoreRef = useRef(false)
+  feedLoadingMoreRef.current = feedLoadingMore
+  const feedLoadingRef = useRef(false)
+  feedLoadingRef.current = feedLoading
   const isNotificationsOpenRef = useRef(false)
   isNotificationsOpenRef.current = isNotificationsOpen
   const unreadOnlyRef = useRef(false)
@@ -267,10 +311,17 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
     setFeedLoading(true)
     setFeedError(null)
     try {
-      const res = await fetchMomentsFeed({ tab: activeTab, limit: 15, signal: controller.signal })
+      const [res, eventsRes] = await Promise.all([
+        fetchMomentsFeed({ tab: activeTab, limit: 15, signal: controller.signal }),
+        fetchRoomEventsFeed({ tab: activeTab, limit: 10, signal: controller.signal }),
+      ])
       if (seq !== feedSeqRef.current) return
-      setMoments(dedupeMoments(res.moments.map(mapApiMomentToPost)))
+      const mapped = dedupeMoments(res.moments.map(mapApiMomentToPost))
+      setMoments(mapped)
+      setRoomEvents(eventsRes)
       setFeedNextCursor(res.nextCursor)
+      const ids = mapped.flatMap((m) => m.media.map((x) => x.mediaId).filter((id): id is string => Boolean(id)))
+      void prewarmMomentMediaTokens(ids)
     } catch (err) {
       if (controller.signal.aborted || seq !== feedSeqRef.current) return
       setFeedError(err instanceof Error ? err.message : 'Could not load Feed.')
@@ -291,24 +342,28 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
   )
 
   const loadMoreFeed = useCallback(async () => {
-    if (!feedNextCursor || feedLoadingMore || feedLoading) return
+    const cursor = feedNextCursorRef.current
+    if (!cursor || feedLoadingMoreRef.current || feedLoadingRef.current) return
     const seq = feedSeqRef.current
     setFeedLoadingMore(true)
     try {
       const res = await fetchMomentsFeed({
         tab: feedTabRef.current,
-        cursor: feedNextCursor,
+        cursor,
         limit: 15,
       })
       if (seq !== feedSeqRef.current) return
-      setMoments((prev) => dedupeMoments([...prev, ...res.moments.map(mapApiMomentToPost)]))
+      const mapped = res.moments.map(mapApiMomentToPost)
+      setMoments((prev) => dedupeMoments([...prev, ...mapped]))
       setFeedNextCursor(res.nextCursor)
+      const ids = mapped.flatMap((m) => m.media.map((x) => x.mediaId).filter((id): id is string => Boolean(id)))
+      void prewarmMomentMediaTokens(ids)
     } catch (err) {
       showMomentToast(err instanceof Error ? err.message : 'Failed to load more Posts.')
     } finally {
       setFeedLoadingMore(false)
     }
-  }, [feedNextCursor, feedLoadingMore, feedLoading, showMomentToast])
+  }, [showMomentToast])
 
   const refreshUnreadCount = useCallback(async () => {
     if (!user?.id) {
@@ -534,6 +589,7 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
       mentionedUserIds: input.mentionedUserIds,
       location: input.location?.trim() || undefined,
       visibility: input.visibility,
+      mediaOrientation: input.mediaOrientation ?? 'AUTO',
     })
     const post = mapApiMomentToPost(created)
     setMoments((prev) => dedupeMoments([post, ...prev]))
@@ -549,6 +605,7 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
         mentionedUserIds: input.mentionedUserIds,
         location: input.location?.trim() || null,
         visibility: input.visibility,
+        ...(input.mediaOrientation !== undefined ? { mediaOrientation: input.mediaOrientation } : {}),
         ...(input.mediaIds ? { mediaIds: input.mediaIds } : {}),
       })
       const post = mapApiMomentToPost(updated)
@@ -569,7 +626,7 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
   const toggleLikeMoment = useCallback(
     async (momentId: string) => {
       if (likeInflightRef.current.has(momentId)) return
-      const target = moments.find((m) => m.id === momentId)
+      const target = momentsRef.current.find((m) => m.id === momentId)
       if (!target) return
 
       likeInflightRef.current.add(momentId)
@@ -603,7 +660,7 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
         likeInflightRef.current.delete(momentId)
       }
     },
-    [moments, showMomentToast],
+    [showMomentToast],
   )
 
   const shareMomentViaDm = useCallback(async (momentId: string, recipientIds: string[]) => {
@@ -689,10 +746,64 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
     }
   }, [refreshUnreadCount])
 
+  const eventAttendInflightRef = useRef<Set<string>>(new Set())
+  const roomEventsRef = useRef<FeedRoomEventItem[]>([])
+  roomEventsRef.current = roomEvents
+
+  const toggleFeedEventAttendance = useCallback(
+    async (roomCode: string, eventId: string) => {
+      if (eventAttendInflightRef.current.has(eventId)) return
+      const target = roomEventsRef.current.find((e) => e.id === eventId)
+      if (!target) return
+
+      eventAttendInflightRef.current.add(eventId)
+      const prevAttending = target.isAttending
+      const prevCount = target.attendeesCount
+      const nextAttending = !prevAttending
+
+      setRoomEvents((prev) =>
+        prev.map((e) =>
+          e.id === eventId
+            ? {
+                ...e,
+                isAttending: nextAttending,
+                attendeesCount: Math.max(0, prevCount + (nextAttending ? 1 : -1)),
+              }
+            : e,
+        ),
+      )
+
+      try {
+        const res = await toggleRoomEventAttendance(roomCode, eventId)
+        setRoomEvents((prev) =>
+          prev.map((e) =>
+            e.id === eventId
+              ? { ...e, isAttending: res.isAttending, attendeesCount: res.attendeesCount }
+              : e,
+          ),
+        )
+      } catch (err) {
+        setRoomEvents((prev) =>
+          prev.map((e) =>
+            e.id === eventId
+              ? { ...e, isAttending: prevAttending, attendeesCount: prevCount }
+              : e,
+          ),
+        )
+        showMomentToast(err instanceof Error ? err.message : 'Could not update attendance.')
+      } finally {
+        eventAttendInflightRef.current.delete(eventId)
+      }
+    },
+    [showMomentToast],
+  )
+
   const value = useMemo<MomentsContextValue>(
     () => ({
       moments,
       visibleMoments: moments,
+      roomEvents,
+      toggleFeedEventAttendance,
       feedTab,
       setFeedTab,
       feedLoading,
@@ -750,6 +861,8 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
     }),
     [
       moments,
+      roomEvents,
+      toggleFeedEventAttendance,
       feedTab,
       setFeedTab,
       feedLoading,
@@ -807,13 +920,76 @@ export function MomentsProvider({ children }: { children: ReactNode }) {
     ],
   )
 
-  return <MomentsContext.Provider value={value}>{children}</MomentsContext.Provider>
+  const actionsValue = useMemo<MomentsActionsValue>(
+    () => ({
+      openCreateComposer,
+      openEditComposer,
+      openComments,
+      openShare,
+      openSafety,
+      openNotifications,
+      toggleLikeMoment,
+    }),
+    [
+      openCreateComposer,
+      openEditComposer,
+      openComments,
+      openShare,
+      openSafety,
+      openNotifications,
+      toggleLikeMoment,
+    ],
+  )
+
+  const badgeValue = useMemo(
+    () => ({ unreadCount, openNotifications }),
+    [unreadCount, openNotifications],
+  )
+
+  const toastValue = useMemo(
+    () => ({ toastMessage, toastUndoAction }),
+    [toastMessage, toastUndoAction],
+  )
+
+  return (
+    <MomentsContext.Provider value={value}>
+      <MomentsActionsContext.Provider value={actionsValue}>
+        <MomentsNotificationBadgeContext.Provider value={badgeValue}>
+          <MomentsToastContext.Provider value={toastValue}>{children}</MomentsToastContext.Provider>
+        </MomentsNotificationBadgeContext.Provider>
+      </MomentsActionsContext.Provider>
+    </MomentsContext.Provider>
+  )
 }
 
 export function useMoments() {
   const ctx = useContext(MomentsContext)
   if (!ctx) {
     throw new Error('useMoments must be used within MomentsProvider')
+  }
+  return ctx
+}
+
+export function useMomentActions() {
+  const ctx = useContext(MomentsActionsContext)
+  if (!ctx) {
+    throw new Error('useMomentActions must be used within MomentsProvider')
+  }
+  return ctx
+}
+
+export function useMomentNotificationBadge() {
+  const ctx = useContext(MomentsNotificationBadgeContext)
+  if (!ctx) {
+    throw new Error('useMomentNotificationBadge must be used within MomentsProvider')
+  }
+  return ctx
+}
+
+export function useMomentToast() {
+  const ctx = useContext(MomentsToastContext)
+  if (!ctx) {
+    throw new Error('useMomentToast must be used within MomentsProvider')
   }
   return ctx
 }

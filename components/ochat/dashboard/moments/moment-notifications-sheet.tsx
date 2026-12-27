@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   AtSign,
   Bell,
+  CalendarClock,
   CheckCheck,
   Heart,
   Loader2,
@@ -16,6 +17,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { resolveAvatarUrl } from '@/lib/auth-client'
 import type { NotificationKind, SerializedNotification } from '@/lib/notifications-client'
 import { cn } from '@/lib/utils'
 import { formatMomentTime } from './moment-card'
@@ -34,6 +36,8 @@ function getNotificationActionText(kind: NotificationKind): string {
       return 'shared your Post'
     case 'MOMENT_MENTION':
       return 'mentioned you'
+    case 'ROOM_EVENT':
+      return 'scheduled a room event'
   }
 }
 
@@ -48,6 +52,8 @@ function NotificationKindIcon({ kind }: { kind: NotificationKind }) {
       return <Share2 className="size-3 text-plum-text" aria-hidden="true" />
     case 'MOMENT_MENTION':
       return <AtSign className="size-3 text-emerald-600" aria-hidden="true" />
+    case 'ROOM_EVENT':
+      return <CalendarClock className="size-3 text-amber-500" aria-hidden="true" />
   }
 }
 
@@ -217,7 +223,7 @@ export function MomentNotificationsSheet() {
                   >
                     <div className="relative shrink-0">
                       <img
-                        src={item.actor.avatarUrl || PRESET_AVATARS[0].src}
+                        src={resolveAvatarUrl(item.actor.avatarUrl) || PRESET_AVATARS[0].src}
                         alt={item.actor.name}
                         className="size-10 rounded-full border border-line object-cover"
                       />

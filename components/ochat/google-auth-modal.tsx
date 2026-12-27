@@ -82,7 +82,6 @@ export function GoogleAuthPanel({
   const [errorText, setErrorText] = useState<string | null>(null)
 
   const [name, setName] = useState('')
-  const [googleAvatarUrl, setGoogleAvatarUrl] = useState<string | null>(null)
 
   // Detect Google GSI script availability reliably (handles cached script & client navigation)
   useEffect(() => {
@@ -128,7 +127,6 @@ export function GoogleAuthPanel({
       completeGoogleRedirectSignIn()
         .then((auth) => {
           setName(auth.user.name)
-          setGoogleAvatarUrl(auth.user.avatarUrl ?? null)
           if (auth.needsOnboarding) {
             setStep('onboarding')
           } else {
@@ -195,7 +193,6 @@ export function GoogleAuthPanel({
       try {
         const auth = await signInWithGoogleIdToken(response.credential)
         setName(auth.user.name)
-        setGoogleAvatarUrl(auth.user.avatarUrl ?? null)
         if (auth.needsOnboarding) {
           setStep('onboarding')
         } else {
@@ -233,7 +230,6 @@ export function GoogleAuthPanel({
 
         if (result.needsOnboarding) {
           setName(result.user.name)
-          setGoogleAvatarUrl(result.user.avatarUrl ?? null)
           setStep('onboarding')
           return
         }
@@ -440,7 +436,6 @@ export function GoogleAuthPanel({
           <div className="w-full rounded-[28px] bg-surface/96 p-5 text-ink shadow-2xl backdrop-blur-xl">
             <ImmersiveOnboarding
               initialName={name}
-              googleAvatarUrl={googleAvatarUrl}
               onComplete={() => {
                 onClose?.()
                 router.push('/dashboard')

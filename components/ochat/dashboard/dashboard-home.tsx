@@ -9,12 +9,12 @@ import { HomeHotGames } from './home/home-hot-games'
 import { HomeLiveStage } from './home/home-live-stage'
 import { HomeSearchBar } from './home/home-search-bar'
 import { MomentsFeed } from './moments/moments-feed'
-import { useMoments } from './moments/moments-provider'
+import { useMomentActions } from './moments/moments-provider'
 
 export function DashboardHome() {
   const [searchQuery, setSearchQuery] = useState('')
   const [heartCombo, setHeartCombo] = useState(0)
-  const { openCreateComposer } = useMoments()
+  const { openCreateComposer } = useMomentActions()
 
   return (
     <div className="relative flex flex-1 flex-col bg-canvas">

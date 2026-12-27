@@ -17,6 +17,7 @@ import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } f
 import { createPortal } from 'react-dom'
 
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { resolveAvatarUrl } from '@/lib/auth-client'
 import {
   type ChatConversation,
   type ChatMessage,
@@ -385,7 +386,7 @@ export function DashboardChat() {
               >
                 <span className="size-full overflow-hidden rounded-full bg-[#3a1f5c]">
                   <img
-                    src={user?.avatarUrl || PRESET_AVATARS[0].src}
+                    src={resolveAvatarUrl(user?.avatarUrl) || PRESET_AVATARS[0].src}
                     alt="My Story"
                     referrerPolicy="no-referrer"
                     onError={(e) => {
@@ -455,7 +456,7 @@ export function DashboardChat() {
               <div className="relative">
                 <span className="grid size-14 place-items-center rounded-full bg-white/30 p-[2.5px]">
                   <img
-                    src={conv.peer.avatarUrl || PRESET_AVATARS[0].src}
+                    src={resolveAvatarUrl(conv.peer.avatarUrl) || PRESET_AVATARS[0].src}
                     alt={conv.peer.name}
                     referrerPolicy="no-referrer"
                     onError={(e) => {
@@ -551,7 +552,7 @@ export function DashboardChat() {
                         </span>
                       ) : (
                         <img
-                          src={conv.peer.avatarUrl || PRESET_AVATARS[0].src}
+                          src={resolveAvatarUrl(conv.peer.avatarUrl) || PRESET_AVATARS[0].src}
                           alt={conv.peer.name}
                           referrerPolicy="no-referrer"
                           onError={(e) => {

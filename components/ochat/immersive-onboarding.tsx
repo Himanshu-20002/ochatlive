@@ -12,6 +12,7 @@ import {
   Loader2,
   ShieldCheck,
   Sparkles,
+  User,
   X,
 } from 'lucide-react'
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
@@ -30,7 +31,6 @@ type GenderOption = 'BOY' | 'GIRL' | 'OTHER'
 
 type ImmersiveOnboardingProps = {
   initialName: string
-  googleAvatarUrl?: string | null
   onComplete: () => void
 }
 
@@ -44,12 +44,12 @@ const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'i
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_PHOTOS = 6
 
-export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }: ImmersiveOnboardingProps) {
+export function ImmersiveOnboarding({ initialName, onComplete }: ImmersiveOnboardingProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
   const [name, setName] = useState(initialName || 'OchatLive Explorer')
   const [age, setAge] = useState('21')
   const [gender, setGender] = useState<GenderOption>('OTHER')
-  const [avatarUrl, setAvatarUrl] = useState<string>(googleAvatarUrl || PRESET_AVATARS[0].src)
+  const [avatarUrl, setAvatarUrl] = useState<string>('')
   const [useMainPhotoAsAvatar, setUseMainPhotoAsAvatar] = useState(false)
   const [photos, setPhotos] = useState<OChatUserPhoto[]>([])
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
@@ -84,10 +84,7 @@ export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }
     }
   }, [gender, avatarUrl, genderPresetAvatars])
 
-  const avatarChoices = [
-    ...(googleAvatarUrl ? [{ id: 'google', label: 'Google', src: googleAvatarUrl }] : []),
-    ...genderPresetAvatars,
-  ]
+  const avatarChoices = genderPresetAvatars
 
   const toggleInterest = (tag: string) => {
     setErrorText(null)
@@ -201,7 +198,7 @@ export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }
         age: Number(age),
         gender,
         name: name.trim(),
-        avatarUrl: finalAvatar,
+        ...(finalAvatar ? { avatarUrl: finalAvatar } : {}),
         interests,
       })
       onComplete()
@@ -260,18 +257,22 @@ export function ImmersiveOnboarding({ initialName, googleAvatarUrl, onComplete }
           >
             {/* Live Profile Card Preview */}
             <div className="flex items-center gap-3 rounded-2xl border border-lavender/35 bg-gradient-to-r from-[#2b1a4d] via-[#4a2b75] to-[#6d3d8c] p-3 text-white shadow-sm">
-              <span className="relative size-13 shrink-0 overflow-hidden rounded-full ring-2 ring-amber-300">
-                <img
-                  src={previewAvatar}
-                  alt={name}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                      e.currentTarget.src = PRESET_AVATARS[0].src
-                    }
-                  }}
-                  className="h-full w-full object-cover"
-                />
+              <span className="relative grid size-13 shrink-0 place-items-center overflow-hidden rounded-full bg-white/10 ring-2 ring-amber-300">
+                {previewAvatar ? (
+                  <img
+                    src={previewAvatar}
+                    alt={name}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                        e.currentTarget.src = PRESET_AVATARS[0].src
+                      }
+                    }}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <User className="size-6 text-purple-100/80" aria-hidden="true" />
+                )}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">

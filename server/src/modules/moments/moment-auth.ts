@@ -9,6 +9,25 @@ export function isValidObjectId(value: string): boolean {
   return OBJECT_ID_RE.test(value)
 }
 
+export function encodeCursor(createdAt: Date, id: string): string {
+  return Buffer.from(`${createdAt.toISOString()}|${id}`, 'utf8').toString('base64url')
+}
+
+export function decodeCursor(raw?: string): { createdAt: Date; id: string } | null {
+  if (!raw) return null
+  try {
+    const decoded = Buffer.from(raw.trim(), 'base64url').toString('utf8')
+    const sep = decoded.indexOf('|')
+    if (sep <= 0) return null
+    const createdAt = new Date(decoded.slice(0, sep))
+    const id = decoded.slice(sep + 1)
+    if (Number.isNaN(createdAt.getTime()) || !isValidObjectId(id)) return null
+    return { createdAt, id }
+  } catch {
+    return null
+  }
+}
+
 export async function getOptionalViewerId(request: FastifyRequest): Promise<string | null> {
   const auth = request.headers.authorization
   if (!auth || !auth.startsWith('Bearer ')) return null

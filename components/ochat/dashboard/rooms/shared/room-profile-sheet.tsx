@@ -14,6 +14,7 @@ import {
   Loader2,
   Megaphone,
   Pencil,
+  Plus,
   Radio,
   Share,
   ShieldCheck,
@@ -27,14 +28,19 @@ import { createPortal } from 'react-dom'
 
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
+  deleteRoomEvent,
   fetchRoomFollowers,
+  type RoomEventSummary,
   type RoomFollowerItem,
   type RoomProfileDetail,
+  toggleRoomEventAttendance,
   updateRoomProfile,
   uploadRoomDp,
 } from '@/lib/rooms-client'
 import { cn } from '@/lib/utils'
 import { useUserProfileSheet } from '../../user-profile-sheet'
+import { RoomEventCard } from './room-event-card'
+import { RoomEventCreateForm } from './room-event-create-form'
 
 type SheetTab = 'overview' | 'followers' | 'events'
 
@@ -123,6 +129,15 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
   // Followers tab state
   const [followers, setFollowers] = useState<RoomFollowerItem[]>([])
   const [followersLoadedFor, setFollowersLoadedFor] = useState<string | null>(null)
+
+  // Room Events state
+  const [eventsList, setEventsList] = useState<RoomEventSummary[]>([])
+  const [isCreatingEvent, setIsCreatingEvent] = useState(false)
+  const attendInflightRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    setEventsList(room?.events ?? [])
+  }, [room?.events, room?.roomCode])
   const [followersCursor, setFollowersCursor] = useState<string | null>(null)
   const [followersLoading, setFollowersLoading] = useState(false)
   const [followersError, setFollowersError] = useState<string | null>(null)
@@ -177,6 +192,84 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
     if (followersLoadedFor === room.roomCode && followers.length > 0) return
     void loadFollowers(room.roomCode, null)
   }, [open, room, activeTab, followersLoadedFor, followers.length, loadFollowers])
+
+  const handleEventCreated = useCallback(
+    (created: RoomEventSummary) => {
+      if (!room) return
+      setEventsList((prev) => {
+        const next = [created, ...prev]
+        onRoomUpdated?.({ ...room, events: next })
+        return next
+      })
+      setIsCreatingEvent(false)
+      onNotify?.('Event scheduled!')
+    },
+    [room, onRoomUpdated, onNotify],
+  )
+
+  const handleToggleEventAttend = useCallback(
+    async (eventId: string) => {
+      if (!room || attendInflightRef.current.has(eventId)) return
+      const target = eventsList.find((e) => e.id === eventId)
+      if (!target) return
+
+      attendInflightRef.current.add(eventId)
+      const prevAttending = target.isAttending
+      const prevCount = target.attendeesCount
+      const nextAttending = !prevAttending
+
+      setEventsList((prev) =>
+        prev.map((e) =>
+          e.id === eventId
+            ? {
+                ...e,
+                isAttending: nextAttending,
+                attendeesCount: Math.max(0, prevCount + (nextAttending ? 1 : -1)),
+              }
+            : e,
+        ),
+      )
+
+      try {
+        const res = await toggleRoomEventAttendance(room.roomCode, eventId)
+        setEventsList((prev) =>
+          prev.map((e) =>
+            e.id === eventId
+              ? { ...e, isAttending: res.isAttending, attendeesCount: res.attendeesCount }
+              : e,
+          ),
+        )
+      } catch (err) {
+        setEventsList((prev) =>
+          prev.map((e) =>
+            e.id === eventId
+              ? { ...e, isAttending: prevAttending, attendeesCount: prevCount }
+              : e,
+          ),
+        )
+        onNotify?.(err instanceof Error ? err.message : 'Could not update attendance.')
+      } finally {
+        attendInflightRef.current.delete(eventId)
+      }
+    },
+    [room, eventsList, onNotify],
+  )
+
+  const handleDeleteEvent = useCallback(
+    async (eventId: string) => {
+      if (!room) return
+      try {
+        await deleteRoomEvent(room.roomCode, eventId)
+        const nextEvents = eventsList.filter((e) => e.id !== eventId)
+        setEventsList(nextEvents)
+        onRoomUpdated?.({ ...room, events: nextEvents })
+        onNotify?.('Event cancelled')
+      } catch (err) {
+        onNotify?.(err instanceof Error ? err.message : 'Could not cancel event.')
+      }
+    },
+    [room, eventsList, onRoomUpdated, onNotify],
+  )
 
   const handleCopyId = async () => {
     if (!room) return
@@ -896,35 +989,45 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
                   )}
                 </div>
               ) : (
-                <div className="space-y-2.5 pt-1">
-                  {room.events.length === 0 ? (
+                <div className="space-y-3 pt-1">
+                  {room.canManageEvents && !isCreatingEvent && (
+                    <button
+                      type="button"
+                      onClick={() => setIsCreatingEvent(true)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-fuchsia-300/40 bg-gradient-to-r from-violet-500/25 to-fuchsia-500/25 py-2.5 text-xs font-extrabold text-white transition hover:brightness-110 active:scale-[0.99]"
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                      Create Room Event
+                    </button>
+                  )}
+
+                  {isCreatingEvent && (
+                    <RoomEventCreateForm
+                      roomCode={room.roomCode}
+                      onCreated={handleEventCreated}
+                      onCancel={() => setIsCreatingEvent(false)}
+                    />
+                  )}
+
+                  {eventsList.length === 0 ? (
                     <div className="flex flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-10 text-center">
                       <CalendarClock className="size-8 text-surface/35" aria-hidden="true" />
                       <p className="mt-2 text-sm font-bold text-surface/85">No upcoming events</p>
                       <p className="mt-0.5 text-xs text-surface/55">
-                        Stay tuned for live shows and community nights.
+                        {room.canManageEvents
+                          ? 'Schedule an event above to track attendees and room gift coins.'
+                          : 'Stay tuned for live shows and community nights.'}
                       </p>
                     </div>
                   ) : (
-                    room.events.map((evt) => (
-                      <div
+                    eventsList.map((evt) => (
+                      <RoomEventCard
                         key={evt.id}
-                        className="rounded-2xl border border-white/12 bg-gradient-to-br from-violet-500/15 via-white/[0.04] to-transparent p-3.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-full border border-fuchsia-300/35 bg-fuchsia-500/20 px-2 py-0.5 text-[9px] font-black tracking-wider text-fuchsia-200 uppercase">
-                            {evt.tag}
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-200">
-                            <CalendarClock className="size-3" aria-hidden="true" />
-                            {evt.timeLabel}
-                          </span>
-                        </div>
-                        <h3 className="mt-2 text-sm font-black text-surface">{evt.title}</h3>
-                        <p className="mt-1 text-xs leading-relaxed text-surface/70">
-                          {evt.subtitle}
-                        </p>
-                      </div>
+                        evt={evt}
+                        canManage={room.canManageEvents}
+                        onToggleAttend={(id) => void handleToggleEventAttend(id)}
+                        onDelete={(id) => void handleDeleteEvent(id)}
+                      />
                     ))
                   )}
                 </div>

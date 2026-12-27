@@ -6,6 +6,7 @@ export type NotificationKind =
   | 'MOMENT_REPLY'
   | 'MOMENT_SHARE'
   | 'MOMENT_MENTION'
+  | 'ROOM_EVENT'
 
 export type SerializedNotification = {
   id: string
@@ -20,6 +21,8 @@ export type SerializedNotification = {
   momentId: string | null
   commentId: string | null
   parentCommentId: string | null
+  roomCode?: string | null
+  roomEventId?: string | null
   preview: string | null
   thumbnailUrl: string | null
   targetUrl: string | null

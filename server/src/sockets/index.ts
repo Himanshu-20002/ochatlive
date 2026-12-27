@@ -54,6 +54,89 @@ let clearRoomChatHandler: ((roomCode: string, clearedBy: string) => void) | null
 let updateRoomThemeHandler: ((roomCode: string, theme: string, updatedBy?: string) => void) | null = null
 let broadcastTimer: ReturnType<typeof setTimeout> | null = null
 
+const activeRoomEventCache = new Map<string, { eventId: string | null; expiresAt: number }>()
+const checkedInEventUsers = new Map<string, Set<string>>()
+
+async function getActiveRoomEventId(roomCode: string): Promise<string | null> {
+  const now = Date.now()
+  const cached = activeRoomEventCache.get(roomCode)
+  if (cached && cached.expiresAt > now) {
+    return cached.eventId
+  }
+
+  const room = await prisma.room.findUnique({
+    where: { roomCode },
+    select: { id: true },
+  })
+  if (!room) {
+    activeRoomEventCache.set(roomCode, { eventId: null, expiresAt: now + 15_000 })
+    return null
+  }
+
+  const nowDate = new Date(now)
+  const activeEvent = await prisma.roomEvent.findFirst({
+    where: {
+      roomId: room.id,
+      isCancelled: false,
+      startsAt: { lte: nowDate },
+      endsAt: { gte: nowDate },
+    },
+    orderBy: { startsAt: 'asc' },
+    select: { id: true },
+  })
+
+  const eventId = activeEvent?.id ?? null
+  activeRoomEventCache.set(roomCode, { eventId, expiresAt: now + 15_000 })
+  return eventId
+}
+
+async function recordLiveEventAttendance(roomCode: string, userId: string): Promise<void> {
+  try {
+    const eventId = await getActiveRoomEventId(roomCode)
+    if (!eventId) return
+
+    let userSet = checkedInEventUsers.get(eventId)
+    if (!userSet) {
+      if (checkedInEventUsers.size > 200) checkedInEventUsers.clear()
+      userSet = new Set()
+      checkedInEventUsers.set(eventId, userSet)
+    }
+    if (userSet.has(userId)) return
+    userSet.add(userId)
+
+    await prisma.roomEventAttendee
+      .create({ data: { eventId, userId } })
+      .then(() =>
+        prisma.roomEvent.update({
+          where: { id: eventId },
+          data: { attendeesCount: { increment: 1 } },
+        }),
+      )
+      .catch(() => {
+        // Ignore duplicate P2002
+      })
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function creditActiveEventGift(roomCode: string, coins: number): Promise<void> {
+  if (!Number.isFinite(coins) || coins <= 0) return
+  try {
+    const eventId = await getActiveRoomEventId(roomCode)
+    if (!eventId) return
+    await prisma.roomEvent.update({
+      where: { id: eventId },
+      data: {
+        giftsCoinsTotal: { increment: Math.floor(coins) },
+        giftsCount: { increment: 1 },
+      },
+    })
+  } catch {
+    // Non-blocking
+  }
+}
+
 export function clearRoomChatMessages(roomCode: string, clearedBy: string): boolean {
   if (!clearRoomChatHandler) return false
   clearRoomChatHandler(roomCode, clearedBy)
@@ -469,6 +552,9 @@ export function attachSockets(
           viewers: serializeViewers(state),
         })
         schedulePresenceSummaryBroadcast()
+        if (verifiedUserId) {
+          void recordLiveEventAttendance(roomCode, verifiedUserId)
+        }
         pushRoomMessage(roomCode, state, {
           id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           author: member.name,
@@ -633,6 +719,11 @@ export function attachSockets(
       const member = socket.data.member as LiveRoomMember | undefined
       if (!roomCode || !member) return
       const state = getOrCreateRoom(roomCode)
+
+      const coins = Number(payload.coins)
+      if (typeof socket.data.verifiedUserId === 'string' && Number.isFinite(coins) && coins > 0 && coins <= 100_000) {
+        void creditActiveEventGift(roomCode, coins)
+      }
 
       pushRoomMessage(roomCode, state, {
         id: `gift-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

@@ -14,6 +14,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { resolveAvatarUrl } from '@/lib/auth-client'
 import { type ChatSearchUser, searchChatUsers } from '@/lib/chat-client'
 import {
   type ApiMomentComment,
@@ -440,7 +441,7 @@ export function MomentCommentsSheet() {
                     >
                       <div className="flex items-start gap-2.5">
                         <img
-                          src={comment.author.avatarUrl || PRESET_AVATARS[0].src}
+                          src={resolveAvatarUrl(comment.author.avatarUrl) || PRESET_AVATARS[0].src}
                           alt={comment.author.name}
                           className="size-8 shrink-0 rounded-full border border-line object-cover"
                         />
@@ -532,7 +533,7 @@ export function MomentCommentsSheet() {
                                 )}
                               >
                                 <img
-                                  src={reply.author.avatarUrl || PRESET_AVATARS[0].src}
+                                  src={resolveAvatarUrl(reply.author.avatarUrl) || PRESET_AVATARS[0].src}
                                   alt={reply.author.name}
                                   className="size-6.5 shrink-0 rounded-full border border-line object-cover"
                                 />

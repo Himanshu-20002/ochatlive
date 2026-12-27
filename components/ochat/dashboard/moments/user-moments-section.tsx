@@ -1,9 +1,9 @@
 'use client'
 
-import { Loader2, Plus } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { ImageIcon, Loader2, Plus } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { fetchUserMoments } from '@/lib/moments-client'
+import { fetchUserMoments, prewarmMomentMediaTokens } from '@/lib/moments-client'
 import { MomentCard } from './moment-card'
 import { mapApiMomentToPost, type MomentPost, useMoments } from './moments-provider'
 
@@ -37,8 +37,11 @@ export function UserMomentsSection({
       setErrorText(null)
       try {
         const res = await fetchUserMoments(userId, { limit: 10, signal })
-        setPosts(res.moments.map(mapApiMomentToPost))
+        const mapped = res.moments.map(mapApiMomentToPost)
+        setPosts(mapped)
         setNextCursor(res.nextCursor)
+        const ids = mapped.flatMap((m) => m.media.map((x) => x.mediaId).filter((id): id is string => Boolean(id)))
+        void prewarmMomentMediaTokens(ids)
       } catch (err) {
         if (signal?.aborted) return
         setErrorText(err instanceof Error ? err.message : 'Could not load Moments.')
@@ -72,8 +75,14 @@ export function UserMomentsSection({
   }
 
   // Merge live counter/edit updates from global MomentsProvider state
-  const liveById = new Map(visibleMoments.map((m) => [m.id, m]))
-  const displayPosts = posts.map((p) => liveById.get(p.id) ?? p)
+  const liveById = useMemo(
+    () => new Map(visibleMoments.map((m) => [m.id, m])),
+    [visibleMoments],
+  )
+  const displayPosts = useMemo(
+    () => posts.map((p) => liveById.get(p.id) ?? p),
+    [posts, liveById],
+  )
 
   return (
     <section
@@ -83,20 +92,16 @@ export function UserMomentsSection({
       className="mx-3.5 mt-4 pb-4"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <div>
+        <div className="flex items-center gap-2">
           <h2
             id={isOwnProfile ? 'my-published-moments-heading' : 'public-published-moments-heading'}
             className="text-base font-extrabold tracking-tight text-ink"
           >
-            {isOwnProfile
-              ? `My Posts (${displayPosts.length})`
-              : `Posts (${displayPosts.length})`}
+            {isOwnProfile ? 'My Posts' : 'Posts'}
           </h2>
-          {isOwnProfile && (
-            <p className="text-[11px] text-ink-soft">
-              Unlimited posts — separate from your 6-photo Moments gallery
-            </p>
-          )}
+          <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-bold text-ink-soft shadow-xs">
+            {displayPosts.length} {displayPosts.length === 1 ? 'post' : 'posts'}
+          </span>
         </div>
 
         {isOwnProfile && (
@@ -127,25 +132,28 @@ export function UserMomentsSection({
           </button>
         </div>
       ) : displayPosts.length === 0 ? (
-        <div className="rounded-[22px] border border-line bg-surface p-6 text-center shadow-card">
+        <div className="flex flex-col items-center justify-center rounded-[22px] border border-line bg-surface px-6 py-8 text-center shadow-card">
+          <div className="grid size-11 place-items-center rounded-full bg-lavender-light/25 text-plum-text">
+            <ImageIcon className="size-5" aria-hidden="true" />
+          </div>
+          <p className="mt-2.5 text-sm font-extrabold text-ink">0 posts</p>
           {isOwnProfile ? (
             <>
-              <p className="text-sm font-bold text-ink">No posts yet</p>
               <p className="mt-1 text-xs text-ink-soft">
-                Share photos or videos with the community—no 6-post limit!
+                Share a photo or video with the community.
               </p>
               <button
                 type="button"
                 onClick={openCreateComposer}
-                className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-lavender px-4 py-2 text-xs font-extrabold text-white shadow-xs transition active:scale-95"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-lavender to-plum-text px-4 py-2 text-xs font-extrabold text-white shadow-xs transition active:scale-95"
               >
                 <Plus className="size-3.5" aria-hidden="true" />
-                Publish First Post
+                Create Post
               </button>
             </>
           ) : (
-            <p className="text-xs font-semibold text-ink-soft">
-              {ownerName || 'This user'} hasn&apos;t published any visible Posts yet.
+            <p className="mt-1 text-xs text-ink-soft">
+              {ownerName ? `${ownerName} hasn't posted yet.` : 'No posts yet.'}
             </p>
           )}
         </div>

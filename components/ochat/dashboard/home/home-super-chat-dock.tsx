@@ -23,7 +23,7 @@ import {
 } from '@/lib/home-client'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../dashboard-session-provider'
-import { useMoments } from '../moments/moments-provider'
+import { useMomentNotificationBadge } from '../moments/moments-provider'
 import {
   getSuperChatEffectMeta,
   SUPER_CHAT_EFFECTS,
@@ -67,7 +67,7 @@ export function HomeSuperChatDock({
   onSuperChatSent,
 }: HomeSuperChatDockProps) {
   const { livePresence, wallet, syncRewards } = useDashboardSession()
-  const { openNotifications, unreadCount } = useMoments()
+  const { openNotifications, unreadCount } = useMomentNotificationBadge()
   const activeCount = Math.max(1, livePresence.activeNowCount)
 
   const [nowMs, setNowMs] = useState(() => Date.now())

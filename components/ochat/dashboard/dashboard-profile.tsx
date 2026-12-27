@@ -14,6 +14,7 @@ import {
   Heart,
   HelpCircle,
   LifeBuoy,
+  Loader2,
   Lock,
   LogOut,
   Pencil,
@@ -23,15 +24,19 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Upload,
+  User,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+
+import { resolveAvatarUrl, uploadUserAvatar } from '@/lib/auth-client'
 
 import { profileInterests } from '@/Data/dashboard-data'
-import { getAvatarsForGender, OCHAT_INTEREST_OPTIONS, PRESET_AVATARS } from '@/Data/onboarding-data'
+import { getAvatarsForGender, OCHAT_INTEREST_OPTIONS } from '@/Data/onboarding-data'
 import {
   profileBadges,
   profileIdentity,
@@ -92,7 +97,7 @@ function WalletIcon({ accent }: { accent: ProfileWalletItem['accent'] }) {
 }
 
 export function DashboardProfile() {
-  const { user, wallet, livePresence, isGuest, saveProfile, updatePhotos, updateProfileMusic, logout } =
+  const { user, wallet, livePresence, isGuest, refreshSession, saveProfile, updatePhotos, updateProfileMusic, logout } =
     useDashboardSession()
   const [copiedId, setCopiedId] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
@@ -149,12 +154,19 @@ export function DashboardProfile() {
   const [editInterests, setEditInterests] = useState<string[]>([])
   const [editSaving, setEditSaving] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
+  const [avatarUploading, setAvatarUploading] = useState(false)
+  const avatarFileInputRef = useRef<HTMLInputElement>(null)
 
   const displayInterests = user?.interests?.length ? user.interests : profileInterests
 
   const displayName = user?.name ?? profileIdentity.name
   const displayId = user ? String(user.numericId) : profileIdentity.userId
-  const displayAvatar = user?.avatarUrl || profileIdentity.avatar
+  const displayAvatar = isGuest ? profileIdentity.avatar : resolveAvatarUrl(user?.avatarUrl)
+  const isFreeAvatarChange =
+    Boolean(user?.isHost) ||
+    user?.officialTier === 'INTERNAL' ||
+    user?.officialTier === 'EXTERNAL'
+  const purchasedCoins = wallet?.purchasedGoldCoins ?? 0
   const displayAge = user?.age ?? profileIdentity.age
   const displayGenderSymbol = user?.gender === 'BOY' ? '♂' : user?.gender === 'GIRL' ? '♀' : '✦'
   const displayBio = user?.bio?.trim() || (user ? 'Tap Edit profile to add your bio & vibe ✨' : profileIdentity.bio)
@@ -222,13 +234,37 @@ export function DashboardProfile() {
   }
 
   const openEditModal = () => {
-    const genderAvatars = getAvatarsForGender(user?.gender)
     setEditName(user?.name ?? '')
     setEditBio(user?.bio ?? '')
-    setEditAvatarUrl(user?.avatarUrl || genderAvatars[0]?.src || PRESET_AVATARS[0].src)
+    setEditAvatarUrl(user?.avatarUrl ?? '')
     setEditInterests(user?.interests ?? [])
     setEditError(null)
     setIsEditOpen(true)
+  }
+
+  const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (file.size > 5 * 1024 * 1024) {
+      setEditError('Profile picture must be 5 MB or smaller.')
+      return
+    }
+    if (!isFreeAvatarChange && purchasedCoins < 100) {
+      setEditError('You need 100 Gold Coins to upload and change your profile picture.')
+      return
+    }
+    setAvatarUploading(true)
+    setEditError(null)
+    try {
+      const res = await uploadUserAvatar(file)
+      setEditAvatarUrl(res.avatarUrl)
+      await refreshSession()
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Failed to upload profile picture')
+    } finally {
+      setAvatarUploading(false)
+    }
   }
 
   const toggleEditInterest = (tag: string) => {
@@ -322,32 +358,38 @@ export function DashboardProfile() {
           className="relative z-20 mx-3.5 -mt-8 rounded-[24px] border border-line bg-surface p-4 pt-3 shadow-card"
         >
           <div className="flex items-end justify-between gap-3">
-            {/* Overlapping portrait avatar */}
+            {/* Overlapping portrait avatar (tap to open Settings bottom sheet) */}
             <div className="relative -mt-12">
-              <OfficialAvatarFrame tier={user?.officialTier}>
-                <span
-                  className={cn(
-                    'relative block size-20 overflow-hidden rounded-full shadow-card',
-                    !isOfficialTier(user?.officialTier) && 'ring-4 ring-surface',
-                  )}
-                >
-                  <img
-                    src={displayAvatar}
-                    alt={displayName}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                        e.currentTarget.src = PRESET_AVATARS[0].src
-                      }
-                    }}
-                    className="h-full w-full object-cover"
-                  />
-                </span>
-              </OfficialAvatarFrame>
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                aria-label="Open profile settings"
+                className="block cursor-pointer rounded-full transition-transform hover:scale-[1.02] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <OfficialAvatarFrame tier={user?.officialTier}>
+                  <span
+                    className={cn(
+                      'relative grid size-20 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-lavender/25 to-blush/35 shadow-card',
+                      !isOfficialTier(user?.officialTier) && 'ring-4 ring-surface',
+                    )}
+                  >
+                    {displayAvatar ? (
+                      <img
+                        src={displayAvatar}
+                        alt={displayName}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <User className="size-8 text-plum-text/75" aria-hidden="true" />
+                    )}
+                  </span>
+                </OfficialAvatarFrame>
+              </button>
               {!isOfficialTier(user?.officialTier) && (
                 <span
                   aria-hidden="true"
-                  className="absolute right-1 bottom-1 z-20 size-3.5 rounded-full bg-emerald-400 ring-2 ring-surface"
+                  className="pointer-events-none absolute right-1 bottom-1 z-20 size-3.5 rounded-full bg-emerald-400 ring-2 ring-surface"
                 />
               )}
             </div>
@@ -857,8 +899,71 @@ export function DashboardProfile() {
                   <Lock className="size-3.5 opacity-60" aria-hidden="true" />
                 </div>
               </div>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-bold text-ink">Avatar</span>
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-ink">Profile Picture</span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold',
+                      isFreeAvatarChange
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : purchasedCoins >= 100
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-rose-100 text-rose-700',
+                    )}
+                  >
+                    {isFreeAvatarChange
+                      ? 'Upload DP: Free (Official / Host)'
+                      : `Upload DP: 100 Coins (You have ${purchasedCoins})`}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3 rounded-2xl border border-line bg-canvas p-2.5">
+                  <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-lavender/15 ring-2 ring-white shadow-xs">
+                    {editAvatarUrl ? (
+                      <img
+                        src={resolveAvatarUrl(editAvatarUrl) || ''}
+                        alt="Current avatar"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <User className="size-5 text-plum-text/70" aria-hidden="true" />
+                    )}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-bold text-ink">
+                      {editAvatarUrl ? 'Custom / Preset DP' : 'No profile picture set yet'}
+                    </p>
+                    <p className="text-[10px] text-ink-soft">
+                      {isFreeAvatarChange
+                        ? 'Upload any photo or pick a preset avatar for free'
+                        : 'Uploading a photo costs 100 Gold Coins · Preset avatars are free'}
+                    </p>
+                  </div>
+
+                  <input
+                    ref={avatarFileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    onChange={(e) => void handleAvatarFileChange(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={avatarUploading || (!isFreeAvatarChange && purchasedCoins < 100)}
+                    onClick={() => avatarFileInputRef.current?.click()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-lavender to-plum-text px-3 py-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {avatarUploading ? (
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Upload className="size-3.5" aria-hidden="true" />
+                    )}
+                    {avatarUploading ? 'Uploading...' : 'Upload'}
+                  </button>
+                </div>
+
                 <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {getAvatarsForGender(user?.gender).map((av) => {
                     const isSelected = editAvatarUrl === av.src

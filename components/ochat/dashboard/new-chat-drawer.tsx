@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { resolveAvatarUrl } from '@/lib/auth-client'
 import {
   type ChatConversation,
   type ChatSearchUser,
@@ -169,7 +170,7 @@ export function NewChatDrawer({ isOpen, onClose, onConversationReady }: NewChatD
                       >
                         <div className="relative size-11 shrink-0">
                           <img
-                            src={u.avatarUrl || PRESET_AVATARS[0].src}
+                            src={resolveAvatarUrl(u.avatarUrl) || PRESET_AVATARS[0].src}
                             alt={u.name}
                             referrerPolicy="no-referrer"
                             onError={(e) => {

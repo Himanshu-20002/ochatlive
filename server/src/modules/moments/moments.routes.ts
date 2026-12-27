@@ -91,6 +91,7 @@ const createMomentSchema = z
       .optional(),
     location: z.string().trim().max(MAX_LOCATION_LEN).optional(),
     visibility: z.nativeEnum(MomentVisibility).default(MomentVisibility.PUBLIC),
+    mediaOrientation: z.enum(['AUTO', 'VERTICAL', 'HORIZONTAL']).default('AUTO'),
   })
   .refine((data) => (data.mediaIds && data.mediaIds.length > 0) || (data.media && data.media.length > 0), {
     message: 'At least one media item or mediaId is required.',
@@ -112,6 +113,7 @@ const updateMomentSchema = z
       .optional(),
     location: z.string().trim().max(MAX_LOCATION_LEN).nullable().optional(),
     visibility: z.nativeEnum(MomentVisibility).optional(),
+    mediaOrientation: z.enum(['AUTO', 'VERTICAL', 'HORIZONTAL']).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'At least one field must be provided to update.',
@@ -232,6 +234,7 @@ type MomentRowWithAuthor = {
   mentionedUserIds: string[]
   location: string | null
   visibility: MomentVisibility
+  mediaOrientation?: string | null
   likesCount: number
   commentsCount: number
   sharesCount: number
@@ -254,7 +257,7 @@ function serializeMoment(row: MomentRowWithAuthor, likedSet: Set<string>) {
       id: row.author.id,
       numericId: row.author.numericId,
       name: row.author.name,
-      avatarUrl: sanitizePublicMediaUrl(row.author.avatarUrl) ?? '/images/ochat-logo.png',
+      avatarUrl: sanitizePublicMediaUrl(row.author.avatarUrl),
       officialTier: row.author.officialTier,
       isVerified: row.author.officialTier !== 'NONE',
     },
@@ -275,6 +278,7 @@ function serializeMoment(row: MomentRowWithAuthor, likedSet: Set<string>) {
     mentionedUserIds: row.mentionedUserIds,
     location: row.location,
     visibility: row.visibility,
+    mediaOrientation: (row.mediaOrientation as 'AUTO' | 'VERTICAL' | 'HORIZONTAL') ?? 'AUTO',
     likesCount: Math.max(0, row.likesCount),
     commentsCount: Math.max(0, row.commentsCount),
     sharesCount: Math.max(0, row.sharesCount),
@@ -930,7 +934,7 @@ export async function momentsRoutes(app: FastifyInstance) {
       })
     }
 
-    const { caption, mediaIds, media, hashtags, mentionedUserIds, location, visibility } = parsed.data
+    const { caption, mediaIds, media, hashtags, mentionedUserIds, location, visibility, mediaOrientation } = parsed.data
 
     let resolvedMedia: Array<{
       mediaId: string | null
@@ -989,6 +993,7 @@ export async function momentsRoutes(app: FastifyInstance) {
           mentionedUserIds: resolvedMentionIds,
           location: location?.trim() || null,
           visibility,
+          mediaOrientation,
         },
         include: momentIncludeAuthor,
       })
@@ -1344,6 +1349,7 @@ export async function momentsRoutes(app: FastifyInstance) {
           ...(body.caption !== undefined ? { caption: body.caption?.trim() || null } : {}),
           ...(body.location !== undefined ? { location: body.location?.trim() || null } : {}),
           ...(body.visibility !== undefined ? { visibility: body.visibility } : {}),
+          ...(body.mediaOrientation !== undefined ? { mediaOrientation: body.mediaOrientation } : {}),
           ...(body.hashtags !== undefined || body.caption !== undefined
             ? { hashtags: normalizeHashtags(body.hashtags ?? existing.hashtags, nextCaption) }
             : {}),

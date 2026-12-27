@@ -7,6 +7,8 @@ import { DashboardSessionProvider } from '@/components/ochat/dashboard/dashboard
 import { EventPopupQueue } from '@/components/ochat/dashboard/event-popup-queue'
 import { MomentsProvider } from '@/components/ochat/dashboard/moments/moments-provider'
 import { MomentsSheetsHost } from '@/components/ochat/dashboard/moments/moments-sheets-host'
+import { ActiveRoomProvider } from '@/components/ochat/dashboard/rooms/shared/active-room-provider'
+import { MinimizedRoomBar } from '@/components/ochat/dashboard/rooms/shared/minimized-room-bar'
 import { UserProfileSheetProvider } from '@/components/ochat/dashboard/user-profile-sheet'
 import { BRAND } from '@/lib/brand'
 
@@ -21,13 +23,16 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       <div className="flex min-h-dvh w-full flex-col bg-canvas md:mx-auto md:max-w-md md:shadow-lavender">
         <DashboardSessionProvider>
           <UserProfileSheetProvider>
-            <MomentsProvider>
-              <DashboardPreloader />
-              <EventPopupQueue />
-              <main className="flex flex-1 flex-col overflow-x-clip pb-28">{children}</main>
-              <MomentsSheetsHost />
-              <DashboardBottomNav />
-            </MomentsProvider>
+            <ActiveRoomProvider>
+              <MomentsProvider>
+                <DashboardPreloader />
+                <EventPopupQueue />
+                <main className="flex flex-1 flex-col overflow-x-clip pb-28">{children}</main>
+                <MomentsSheetsHost />
+                <MinimizedRoomBar />
+                <DashboardBottomNav />
+              </MomentsProvider>
+            </ActiveRoomProvider>
           </UserProfileSheetProvider>
         </DashboardSessionProvider>
       </div>

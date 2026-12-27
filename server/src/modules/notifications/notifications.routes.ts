@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { prisma } from '../../db/prisma.js'
 import { isValidObjectId, requireActiveUser } from '../moments/moment-auth.js'
+import { decodeCursor } from '../moments/moment-auth.js'
 import {
   emitReadSyncEvents,
   getAuthoritativeUnreadCount,
@@ -34,21 +35,6 @@ const readAllSchema = z
     before: z.string().datetime().optional(),
   })
   .optional()
-
-function decodeCursor(raw?: string): { createdAt: Date; id: string } | null {
-  if (!raw) return null
-  try {
-    const decoded = Buffer.from(raw.trim(), 'base64url').toString('utf8')
-    const sep = decoded.indexOf('|')
-    if (sep <= 0) return null
-    const createdAt = new Date(decoded.slice(0, sep))
-    const id = decoded.slice(sep + 1)
-    if (Number.isNaN(createdAt.getTime()) || !isValidObjectId(id)) return null
-    return { createdAt, id }
-  } catch {
-    return null
-  }
-}
 
 export async function notificationsRoutes(app: FastifyInstance) {
   // 1. List notifications (newest-first, cursor-paginated, privacy-filtered)

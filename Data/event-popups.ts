@@ -1,4 +1,4 @@
-export type EventPopupFrequency = 'once-per-session' | 'once-per-day' | 'once-ever'
+export type EventPopupFrequency = 'every-visit' | 'once-per-session' | 'once-per-day' | 'once-ever'
 
 export type EventPopupItem = {
   id: string
@@ -11,13 +11,18 @@ export type EventPopupItem = {
    * 'poster': full ornate artwork with baked-in copy; real interactive close & CTA buttons
    *           are positioned cleanly over the artwork's close & CTA regions.
    * 'card':   artwork header + native text + native CTA button below.
+   * 'overlay-countdown': full artwork background with overlaid title, live countdown, and CTA.
    */
-  layout: 'poster' | 'card'
+  layout: 'poster' | 'card' | 'overlay-countdown'
   frequency: EventPopupFrequency
   enabled: boolean
   /** Optional ISO date strings (YYYY-MM-DD) to auto-schedule upcoming events */
   startsAt?: string
   endsAt?: string
+  /** Optional local/ISO target timestamp for a real-time countdown */
+  countdownTargetAt?: string
+  countdownLabel?: string
+  countdownEndedLabel?: string
 }
 
 /**
@@ -34,7 +39,21 @@ export const EVENT_POPUPS: EventPopupItem[] = [
     ctaLabel: 'Celebrate Now',
     ctaHref: '/dashboard/rooms',
     layout: 'poster',
-    frequency: 'once-per-session',
+    frequency: 'every-visit',
     enabled: true,
+  },
+  {
+    id: 'new-year-2027',
+    title: 'Happy New Year 2027',
+    subtitle: 'Ring in 2027 live with friends, music, and party rooms on OChat!',
+    imageUrl: '/images/events/new-year-event.jpg',
+    ctaLabel: 'Join New Year Party',
+    ctaHref: '/dashboard/rooms',
+    layout: 'overlay-countdown',
+    frequency: 'every-visit',
+    enabled: true,
+    countdownTargetAt: '2027-01-01T00:00:00',
+    countdownLabel: 'Countdown to 2027',
+    countdownEndedLabel: '🎉 Happy New Year 2027!',
   },
 ]

@@ -7,7 +7,6 @@ import {
   Gamepad2,
   Gift,
   Heart,
-  LogOut,
   Mic,
   MicOff,
   Smile,
@@ -17,8 +16,8 @@ import {
   X,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import { io, type Socket } from 'socket.io-client'
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type Socket } from 'socket.io-client'
 
 import {
   officialChatRoomMeta,
@@ -28,15 +27,12 @@ import {
   type OfficialSeat,
 } from '@/Data/official-chat-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
-import { API_BASE_URL, getStoredAuthToken } from '@/lib/auth-client'
-import {
-  getRoomKickRemainingSeconds,
-  saveRoomKickCooldown,
-} from '@/lib/room-kick-cooldown'
-import { useRoomVoice } from '@/lib/use-room-voice'
+import { resolveAvatarUrl } from '@/lib/auth-client'
+import { getRoomKickRemainingSeconds } from '@/lib/room-kick-cooldown'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../../dashboard-session-provider'
 import { useUserProfileSheet } from '../../user-profile-sheet'
+import { useActiveRoom, useActiveRoomSpeakers } from '../shared/active-room-provider'
 import {
   RoomClearChatModal,
   RoomKickCooldownOverlay,
@@ -44,6 +40,8 @@ import {
   RoomUnmuteRequestModal,
 } from '../shared/room-action-sheets'
 import { RoomChatComposer } from '../shared/room-chat-composer'
+import { RoomExitModal } from '../shared/room-exit-modal'
+import { useRoomSocketEvents } from '../shared/use-room-socket-events'
 import {
   type ModerationAction,
   type ModerationTarget,
@@ -52,6 +50,7 @@ import {
 import { RoomProfileSheet } from '../shared/room-profile-sheet'
 import { RoomThemeSheet } from '../shared/room-theme-sheet'
 import { RoomTopNavbar } from '../shared/room-top-navbar'
+import { RoomEventTopBadge } from '../shared/room-event-top-badge'
 import { useRoomControls } from '../shared/use-room-controls'
 import { PalaceSeat } from './palace-seat'
 
@@ -121,7 +120,7 @@ export function OfficialChatRoom() {
   const { openUserProfile } = useUserProfileSheet()
   const currentUserId = user?.id ?? 'guest'
   const currentUserName = user?.name ?? 'Guest'
-  const currentUserAvatar = user?.avatarUrl || PRESET_AVATARS[0].src
+  const currentUserAvatar = resolveAvatarUrl(user?.avatarUrl) || PRESET_AVATARS[0].src
   const currentUserGender: 'boy' | 'girl' = user?.gender === 'GIRL' ? 'girl' : 'boy'
   const canTakeHostSeat = Boolean(
     user?.isHost ||
@@ -244,168 +243,116 @@ export function OfficialChatRoom() {
     }, 1500)
   }
 
+  const {
+    socket: activeSocket,
+    enterRoom,
+    minimizeRoom,
+    exitRoom,
+    syncVoiceState,
+  } = useActiveRoom()
+  const { audioBlocked, activeSpeakerIds, unlockAudio } = useActiveRoomSpeakers()
+
   useEffect(() => {
-    const token = getStoredAuthToken()
-    const socket = io(`${API_BASE_URL}/rooms`, {
-      auth: { token: token ?? '' },
-      transports: ['websocket', 'polling'],
+    const socket = enterRoom({
+      roomCode: officialChatRoomMeta.roomId,
+      title: roomProfile?.title ?? officialChatRoomMeta.title,
+      avatarUrl: roomProfile?.avatarUrl ?? officialChatRoomMeta.avatar,
+      href: '/dashboard/rooms/official',
+      user: {
+        id: currentUserId,
+        name: currentUserName,
+        avatar: currentUserAvatar,
+        gender: currentUserGender,
+      },
     })
     socketRef.current = socket
 
-    socket.on('connect', () => {
-      socket.emit('room:join', {
-        roomCode: officialChatRoomMeta.roomId,
-        user: {
-          id: currentUserId,
-          name: currentUserName,
-          avatar: currentUserAvatar,
-          gender: currentUserGender,
-        },
-      })
-    })
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+      if (exitTimerRef.current) window.clearTimeout(exitTimerRef.current)
+    }
+  }, [currentUserId, currentUserName, currentUserAvatar, currentUserGender, enterRoom])
 
-    socket.on(
-      'room:state',
-      (payload: {
-        liveCount: number
-        seats: ServerSeatSnapshot[]
-        viewers?: RoomViewer[]
-        messages: { id: string; author: string; text: string; isSystem?: boolean }[]
-      }) => {
-        setLiveCount(Math.max(1, payload.liveCount))
-        applyServerSeats(payload.seats)
-        if (payload.viewers) setViewers(payload.viewers)
-        setMessages(
-          (payload.messages ?? []).map((m) => ({
-            id: m.id,
-            sender: m.author,
-            text: m.text,
-            isSystem: m.isSystem,
-          })),
-        )
-      },
-    )
-
-    socket.on('room:seats_updated', (payload: { seats: ServerSeatSnapshot[]; viewers?: RoomViewer[] }) => {
+  useRoomSocketEvents<
+    ServerSeatSnapshot,
+    RoomViewer,
+    { id: string; author: string; text: string; isSystem?: boolean }
+  >({
+    socket: activeSocket,
+    roomCode: officialChatRoomMeta.roomId,
+    onState: (payload) => {
+      setLiveCount(Math.max(1, payload.liveCount))
       applyServerSeats(payload.seats)
       if (payload.viewers) setViewers(payload.viewers)
-    })
-
-    socket.on('room:presence', (payload: { liveCount: number; viewers?: RoomViewer[] }) => {
+      setMessages(
+        (payload.messages ?? []).map((m) => ({
+          id: m.id,
+          sender: m.author,
+          text: m.text,
+          isSystem: m.isSystem,
+        })),
+      )
+    },
+    onSeatsUpdated: (payload) => {
+      applyServerSeats(payload.seats)
+      if (payload.viewers) setViewers(payload.viewers)
+    },
+    onPresence: (payload) => {
       setLiveCount(Math.max(1, payload.liveCount))
       if (payload.viewers) setViewers(payload.viewers)
-    })
-
-    socket.on('room:chat_message', (m: { id: string; author: string; text: string; isSystem?: boolean }) => {
+    },
+    onChatMessage: (m) => {
       setMessages((prev) => {
         if (prev.some((item) => item.id === m.id)) return prev
         return [...prev.slice(-39), { id: m.id, sender: m.author, text: m.text, isSystem: m.isSystem }]
       })
-    })
-
-    socket.on('room:chat_cleared', (payload: { clearedBy?: string }) => {
-      setMessages([])
-      showToast(payload?.clearedBy ? `Chat cleared by ${payload.clearedBy}` : 'Chat cleared by admin')
-    })
-
-    socket.on('room:theme_updated', (payload: { theme?: string; updatedBy?: string }) => {
-      if (!payload?.theme) return
-      applyRemoteTheme(payload.theme)
-      showToast(payload.updatedBy ? `Theme updated by ${payload.updatedBy}` : 'Room theme updated')
-    })
-
-    socket.on('room:reaction_burst', () => {
-      spawnLocalReaction()
-    })
-
-    socket.on('room:seat_emoji_burst', (payload: { userId?: string; emoji?: string }) => {
-      if (payload?.userId && payload?.emoji) {
-        triggerSeatEmoji(payload.userId, payload.emoji)
-      }
-    })
-
-    socket.on('room:forced_mute', (payload: { isMuted?: boolean; by?: string }) => {
-      const nextMuted = Boolean(payload?.isMuted)
-      setIsMicOn(!nextMuted)
-      if (nextMuted) setUnmuteRequestBy(null)
-      showToast(
-        payload?.by
-          ? `${nextMuted ? 'Muted' : 'Unmuted'} by ${payload.by}`
-          : nextMuted
-            ? 'Your mic was muted'
-            : 'Your mic was unmuted',
-      )
-    })
-
-    socket.on('room:unmute_request', (payload: { by?: string }) => {
-      setUnmuteRequestBy(payload?.by || 'An official member')
-    })
-
-    socket.on('room:forced_leave_seat', (payload: { by?: string }) => {
-      setIsMicOn(false)
-      showToast(payload?.by ? `Moved to audience by ${payload.by}` : 'Moved to audience')
-    })
-
-    socket.on('room:kicked', (payload: { kickedUntil?: number; remainingSeconds?: number; reason?: string }) => {
-      saveRoomKickCooldown(
-        officialChatRoomMeta.roomId,
-        payload?.kickedUntil,
-        payload?.remainingSeconds,
-        payload?.reason,
-      )
-      setKickReason(payload?.reason || null)
-      setKickCooldownSec(getRoomKickRemainingSeconds(officialChatRoomMeta.roomId))
-      router.replace('/dashboard/rooms')
-    })
-
-    socket.on('room:toast', (payload: { message?: string }) => {
-      if (payload?.message) showToast(payload.message)
-    })
-
-    socket.on('room:error', (payload: { message?: string }) => {
-      if (payload?.message) showToast(payload.message)
-    })
-
-    return () => {
-      socket.emit('room:leave')
-      socket.disconnect()
-      socketRef.current = null
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-      if (exitTimerRef.current) window.clearTimeout(exitTimerRef.current)
-    }
-  }, [currentUserId, currentUserName, currentUserAvatar, currentUserGender])
+    },
+    onChatCleared: () => setMessages([]),
+    onThemeUpdated: applyRemoteTheme,
+    onReactionBurst: spawnLocalReaction,
+    onSeatEmojiBurst: triggerSeatEmoji,
+    onMicForcedChange: (isMuted) => {
+      setIsMicOn(!isMuted)
+      if (isMuted) setUnmuteRequestBy(null)
+    },
+    onUnmuteRequest: setUnmuteRequestBy,
+    onForcedLeaveSeat: () => setIsMicOn(false),
+    onKicked: (reason, remaining) => {
+      setKickReason(reason)
+      setKickCooldownSec(remaining)
+    },
+    exitRoom,
+    showToast,
+  })
 
   const handleConfirmExit = () => {
     if (isExiting) return
     setShowExitModal(false)
     setIsExiting(true)
-    socketRef.current?.emit('room:leave')
-    socketRef.current?.disconnect()
-    socketRef.current = null
+    exitRoom()
     exitTimerRef.current = window.setTimeout(() => {
       router.push('/dashboard/rooms')
-    }, 200)
+    }, 150)
   }
 
-  const vipSeats = seats.filter((s) => s.tier === 'vip')
-  const guestSeats = seats.filter((s) => s.tier === 'guest')
-  const mySeat = seats.find((s) => s.occupant?.isCurrentUser) ?? null
+  const handleMinimizeRoom = () => {
+    setShowExitModal(false)
+    minimizeRoom()
+  }
+
+  const vipSeats = useMemo(() => seats.filter((s) => s.tier === 'vip'), [seats])
+  const guestSeats = useMemo(() => seats.filter((s) => s.tier === 'guest'), [seats])
+  const mySeat = useMemo(() => seats.find((s) => s.occupant?.isCurrentUser) ?? null, [seats])
   const isUserSeated = Boolean(mySeat)
 
-  const { audioBlocked, activeSpeakerIds, unlockAudio } = useRoomVoice({
-    roomCode: officialChatRoomMeta.roomId,
-    isSeated: isUserSeated,
-    isMicOn,
-    isSpeakerOn: isAudioOn,
-    onMicError: (msg) => {
-      setIsMicOn(false)
-      socketRef.current?.emit('seat:mute', {
-        roomCode: officialChatRoomMeta.roomId,
-        isMuted: true,
-      })
-      showToast(msg)
-    },
-  })
+  useEffect(() => {
+    syncVoiceState({
+      isSeated: isUserSeated,
+      seatLabel: mySeat ? (mySeat.tier === 'vip' ? mySeat.label : `Seat ${mySeat.seatNumber}`) : null,
+      isMicOn,
+      isSpeakerOn: isAudioOn,
+    })
+  }, [isUserSeated, mySeat, isMicOn, isAudioOn, syncVoiceState])
 
   // Pause infinite ambient sky animations when tab is hidden to prevent GPU thermal throttling
   useEffect(() => {
@@ -682,6 +629,16 @@ export function OfficialChatRoom() {
           isExiting && '-translate-y-3 opacity-0',
         )}
       />
+
+      {(() => {
+        const activeOrNext = roomProfile?.events?.find((e) => e.status !== 'ENDED')
+        if (!activeOrNext) return null
+        return (
+          <div className="relative z-30 flex justify-center px-4 pb-1">
+            <RoomEventTopBadge event={activeOrNext} onClick={handleOpenRoomProfile} />
+          </div>
+        )
+      })()}
 
       {/* Minimal Top-Right Audience Avatars */}
       {audioBlocked && (
@@ -1141,60 +1098,18 @@ export function OfficialChatRoom() {
         </div>
       )}
 
-      {/* Exit Room Confirmation Popup */}
-      <AnimatePresence>
-        {showExitModal && (
-          <motion.div
-            key="official-exit-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Leave official room confirmation"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-sm md:mx-auto md:max-w-md"
-            onClick={() => setShowExitModal(false)}
-          >
-            <motion.div
-              key="official-exit-card"
-              initial={{ opacity: 0, scale: 0.92, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 12 }}
-              transition={{ type: 'spring', damping: 26, stiffness: 360 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xs rounded-[24px] border border-white/20 bg-[#25153D] p-5 text-center text-surface shadow-2xl"
-            >
-              <span className="mx-auto grid size-12 place-items-center rounded-full bg-rose-500/20 text-rose-300 ring-1 ring-rose-400/35">
-                <LogOut className="size-5" aria-hidden="true" />
-              </span>
-              <h2 className="mt-3 font-serif text-xl font-semibold text-white">Exit Room?</h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-purple-100/80">
-                {mySeat
-                  ? `You're currently on ${mySeat.tier === 'vip' ? mySeat.label : `Seat ${mySeat.seatNumber}`}. Leaving will free your seat.`
-                  : 'Are you sure you want to leave OchatLive Official Room?'}
-              </p>
-
-              <div className="mt-5 grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowExitModal(false)}
-                  className="rounded-full border border-white/20 bg-white/10 py-2.5 text-xs font-bold text-white transition-colors hover:bg-white/15 active:scale-95"
-                >
-                  Stay
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmExit}
-                  className="rounded-full bg-linear-to-r from-rose-500 to-pink-600 py-2.5 text-xs font-extrabold text-white shadow-md transition-transform active:scale-95"
-                >
-                  Exit Room
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <RoomExitModal
+        open={showExitModal}
+        roomTitle={roomProfile?.title ?? officialChatRoomMeta.title}
+        seatNote={
+          mySeat
+            ? `You're currently on ${mySeat.tier === 'vip' ? mySeat.label : `Seat ${mySeat.seatNumber}`}. Leaving will free your seat.`
+            : null
+        }
+        onStay={() => setShowExitModal(false)}
+        onMinimize={handleMinimizeRoom}
+        onExit={handleConfirmExit}
+      />
 
       <RoomProfileSheet
         open={isRoomProfileOpen}
@@ -1223,6 +1138,7 @@ export function OfficialChatRoom() {
             isFollowed: Boolean(isRoomFollowed),
             canEdit: isRoomAdmin,
             canEditDp: user?.officialTier === 'INTERNAL',
+            canManageEvents: isRoomAdmin || Boolean(user?.isHost),
             host: null,
             events: [],
             createdAt: new Date().toISOString(),

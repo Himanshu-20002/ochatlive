@@ -1,11 +1,14 @@
 import { Clock, Crown, Heart, Lock, Play, Zap } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { useEffect, useState } from 'react'
 
 import type { PopularRoomItem } from '@/Data/rooms-dummy-data'
+import { fetchRoomNextEvents, type NextRoomEventSummary } from '@/lib/rooms-client'
 import { cn } from '@/lib/utils'
 import { useDashboardSession } from '../dashboard-session-provider'
 import { LiveAvatarStack } from '../shared/live-avatar-stack'
+import { RoomEventTopBadge } from './shared/room-event-top-badge'
 
 const experienceFilters = [
   { id: 'blind-date', label: 'Blind date', icon: Heart },
@@ -28,6 +31,11 @@ export function RoomsPopularList({
 }: RoomsPopularListProps) {
   const { livePresence } = useDashboardSession()
   const activeCount = Math.max(1, livePresence.activeNowCount)
+  const [nextEvents, setNextEvents] = useState<Record<string, NextRoomEventSummary | null>>({})
+
+  useEffect(() => {
+    void fetchRoomNextEvents().then(setNextEvents).catch(() => {})
+  }, [])
 
   return (
     <>
@@ -140,7 +148,11 @@ export function RoomsPopularList({
                   )}
 
                   {/* Top arcade chips: Level + ID on left, LIVE or Not Available pill on right */}
-                  <div className="relative z-10 flex items-center justify-between gap-2">
+                  <div className="relative z-10 space-y-1.5">
+                    {nextEvents[room.roomId] && (
+                      <RoomEventTopBadge event={nextEvents[room.roomId]!} />
+                    )}
+                    <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <span
                         className={cn(
@@ -233,6 +245,7 @@ export function RoomsPopularList({
                         </div>
                       )}
                     </div>
+                  </div>
                   </div>
 
                   {/* Bottom bar: vibrant listener stack + 3D arcade JOIN or disabled Coming Soon */}

@@ -5,11 +5,14 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { resolveAvatarUrl } from '@/lib/auth-client'
 import { type ApiMoment, fetchMomentById } from '@/lib/moments-client'
 import { cn } from '@/lib/utils'
 import { MomentMediaImage } from './moment-media'
 
 const SHARED_MOMENT_RE = /\/dashboard\/moments\/([a-f\d]{24})/i
+const SHARED_CARD_CACHE_TTL_MS = 30_000
+const sharedCardCache = new Map<string, { moment: ApiMoment | null; expiresAt: number }>()
 
 export function extractSharedMomentId(text?: string | null): string | null {
   if (!text) return null
@@ -24,21 +27,36 @@ export function SharedMomentChatCard({
   momentId: string
   isMine: boolean
 }) {
-  const [moment, setMoment] = useState<ApiMoment | null>(null)
-  const [unavailable, setUnavailable] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const cached = sharedCardCache.get(momentId)
+  const isCacheValid = Boolean(cached && cached.expiresAt > Date.now())
+
+  const [moment, setMoment] = useState<ApiMoment | null>(isCacheValid ? cached!.moment : null)
+  const [unavailable, setUnavailable] = useState(isCacheValid && cached!.moment === null)
+  const [loading, setLoading] = useState(!isCacheValid)
 
   useEffect(() => {
+    const entry = sharedCardCache.get(momentId)
+    if (entry && entry.expiresAt > Date.now()) {
+      setMoment(entry.moment)
+      setUnavailable(entry.moment === null)
+      setLoading(false)
+      return
+    }
+
     const controller = new AbortController()
     setLoading(true)
     setUnavailable(false)
 
     void fetchMomentById(momentId, { signal: controller.signal })
       .then((m) => {
+        sharedCardCache.set(momentId, { moment: m, expiresAt: Date.now() + SHARED_CARD_CACHE_TTL_MS })
         setMoment(m)
       })
       .catch(() => {
-        if (!controller.signal.aborted) setUnavailable(true)
+        if (!controller.signal.aborted) {
+          sharedCardCache.set(momentId, { moment: null, expiresAt: Date.now() + SHARED_CARD_CACHE_TTL_MS })
+          setUnavailable(true)
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
@@ -91,7 +109,7 @@ export function SharedMomentChatCard({
       <div className="flex items-center justify-between gap-2 px-2.5 py-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <img
-            src={moment.author.avatarUrl || PRESET_AVATARS[0].src}
+            src={resolveAvatarUrl(moment.author.avatarUrl) || PRESET_AVATARS[0].src}
             alt={moment.author.name}
             className="size-5 shrink-0 rounded-full object-cover"
           />

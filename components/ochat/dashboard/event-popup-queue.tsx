@@ -1,7 +1,7 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, X } from 'lucide-react'
+import { ArrowRight, Sparkles, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -34,6 +34,7 @@ function isWithinSchedule(item: EventPopupItem): boolean {
 
 function hasAlreadySeen(item: EventPopupItem, userKey: string): boolean {
   if (typeof window === 'undefined') return true
+  if (item.frequency === 'every-visit') return false
   try {
     if (item.frequency === 'once-per-session') {
       return window.sessionStorage.getItem(`${SESSION_KEY_PREFIX}${userKey}_${item.id}`) === '1'
@@ -49,6 +50,7 @@ function hasAlreadySeen(item: EventPopupItem, userKey: string): boolean {
 
 function markSeen(item: EventPopupItem, userKey: string) {
   if (typeof window === 'undefined') return
+  if (item.frequency === 'every-visit') return
   try {
     if (item.frequency === 'once-per-session') {
       window.sessionStorage.setItem(`${SESSION_KEY_PREFIX}${userKey}_${item.id}`, '1')
@@ -60,6 +62,106 @@ function markSeen(item: EventPopupItem, userKey: string) {
   } catch {
     // Ignore storage quota errors
   }
+}
+
+function computeCountdown(targetIso: string) {
+  const targetMs = new Date(targetIso).getTime()
+  const diff = Math.max(0, targetMs - Date.now())
+  const totalSec = Math.floor(diff / 1000)
+  const days = Math.floor(totalSec / 86400)
+  const hours = Math.floor((totalSec % 86400) / 3600)
+  const minutes = Math.floor((totalSec % 3600) / 60)
+  const seconds = totalSec % 60
+  return { diff, days, hours, minutes, seconds }
+}
+
+function LiveCountdown({
+  targetAt,
+  label,
+  endedLabel,
+}: {
+  targetAt: string
+  label?: string
+  endedLabel?: string
+}) {
+  const [time, setTime] = useState(() => computeCountdown(targetAt))
+
+  useEffect(() => {
+    const update = () => setTime(computeCountdown(targetAt))
+    update()
+
+    let interval: number | null = null
+    const start = () => {
+      if (interval !== null) return
+      interval = window.setInterval(update, 1000)
+    }
+    const stop = () => {
+      if (interval === null) return
+      window.clearInterval(interval)
+      interval = null
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        update()
+        start()
+      } else {
+        stop()
+      }
+    }
+
+    if (document.visibilityState === 'visible') {
+      start()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [targetAt])
+
+  if (time.diff <= 0) {
+    return (
+      <div className="rounded-2xl border border-amber-300/45 bg-black/50 px-4 py-3 text-center backdrop-blur-md">
+        <p className="text-sm font-extrabold text-amber-200">
+          {endedLabel || '🎉 Happy New Year!'}
+        </p>
+      </div>
+    )
+  }
+
+  const units = [
+    { label: 'Days', value: String(time.days).padStart(2, '0') },
+    { label: 'Hrs', value: String(time.hours).padStart(2, '0') },
+    { label: 'Min', value: String(time.minutes).padStart(2, '0') },
+    { label: 'Sec', value: String(time.seconds).padStart(2, '0') },
+  ]
+
+  return (
+    <div aria-live="off" className="space-y-2">
+      {label && (
+        <p className="text-[10px] font-extrabold tracking-[0.18em] text-amber-200/90 uppercase">
+          {label}
+        </p>
+      )}
+      <div className="grid grid-cols-4 gap-2">
+        {units.map((u) => (
+          <div
+            key={u.label}
+            className="rounded-2xl border border-amber-300/35 bg-[#12081f]/75 px-2 py-2 text-center shadow-sm backdrop-blur-md"
+          >
+            <span className="block text-xl leading-none font-extrabold text-white tabular-nums">
+              {u.value}
+            </span>
+            <span className="mt-1 block text-[9px] font-bold tracking-wider text-amber-200/80 uppercase">
+              {u.label}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 export function EventPopupQueue() {
@@ -185,6 +287,67 @@ export function EventPopupQueue() {
                   aria-label={activePopup.ctaLabel}
                   className="absolute right-[26%] bottom-[20%] left-[26%] z-20 h-[8.5%] cursor-pointer rounded-full bg-white/0 transition-all hover:bg-amber-200/12 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
                 />
+              </div>
+            ) : activePopup.layout === 'overlay-countdown' ? (
+              <div className="relative overflow-hidden rounded-[26px] border border-amber-300/40 bg-[#160b24] text-white shadow-[0_24px_70px_rgba(0,0,0,0.7)]">
+                <img
+                  src={activePopup.imageUrl}
+                  alt={activePopup.title}
+                  className="block aspect-[3/4] w-full select-none object-cover"
+                  draggable={false}
+                />
+
+                {/* Gradient scrim over lower portion so countdown & CTA pop cleanly */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0d0518] via-[#130824]/75 to-transparent"
+                />
+
+                {/* Close button */}
+                <button
+                  type="button"
+                  onClick={dismissCurrent}
+                  aria-label="Close popup"
+                  className="absolute top-3.5 right-3.5 z-20 grid size-9 place-items-center rounded-full border border-amber-300/50 bg-black/55 text-amber-100 backdrop-blur-md transition-transform hover:scale-105 active:scale-90"
+                >
+                  <X className="size-4.5 stroke-[2.5]" aria-hidden="true" />
+                </button>
+
+                {/* Overlaid Title, Real-Time Countdown & CTA */}
+                <div className="absolute inset-x-0 bottom-0 z-10 space-y-3 p-5 text-center">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-400/15 px-3 py-0.5 text-[10px] font-extrabold tracking-wider text-amber-200 uppercase backdrop-blur-xs">
+                    <Sparkles className="size-3" aria-hidden="true" />
+                    New Year Event
+                  </span>
+
+                  <div>
+                    <h2 className="font-serif text-2xl font-bold text-white drop-shadow-sm">
+                      {activePopup.title}
+                    </h2>
+                    {activePopup.subtitle && (
+                      <p className="mt-1 text-xs leading-relaxed text-white/80">
+                        {activePopup.subtitle}
+                      </p>
+                    )}
+                  </div>
+
+                  {activePopup.countdownTargetAt && (
+                    <LiveCountdown
+                      targetAt={activePopup.countdownTargetAt}
+                      label={activePopup.countdownLabel}
+                      endedLabel={activePopup.countdownEndedLabel}
+                    />
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleCta}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-400 via-rose-500 to-purple-600 px-5 py-3 text-xs font-extrabold text-white shadow-lg transition-transform hover:brightness-105 active:scale-[0.97]"
+                  >
+                    <span>{activePopup.ctaLabel}</span>
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="relative overflow-hidden rounded-[26px] border border-amber-200/40 bg-[#160b24] text-white shadow-[0_24px_70px_rgba(0,0,0,0.65)]">
