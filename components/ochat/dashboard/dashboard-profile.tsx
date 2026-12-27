@@ -1,6 +1,6 @@
 'use client'
 
-import { isOfficialTier, OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
+import { isOfficialMember, isOfficialTier, OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import { OfficialTag } from '@/components/ochat/official-tag'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
@@ -408,7 +408,7 @@ export function DashboardProfile() {
               <h1 id="profile-heading" className="font-serif text-2xl font-bold tracking-tight text-ink">
                 {displayName}
               </h1>
-              <VerifiedTick className="size-5" />
+              {!isGuest && isOfficialMember(user) && <VerifiedTick className="size-5" label="Official" />}
               <span
                 className={cn(
                   'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold',

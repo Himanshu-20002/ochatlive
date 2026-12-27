@@ -15,6 +15,13 @@ export function isOfficialTier(tier?: OfficialTier | string | null): boolean {
   return tier === 'INTERNAL' || tier === 'EXTERNAL'
 }
 
+export function isOfficialMember(
+  user?: { officialTier?: OfficialTier | string | null; isHost?: boolean | null } | null,
+): boolean {
+  if (!user) return false
+  return isOfficialTier(user.officialTier) || Boolean(user.isHost)
+}
+
 /**
  * Wraps a circular user avatar with the shared Royal Gold Official circular frame
  * for all Official accounts (both INTERNAL and EXTERNAL).

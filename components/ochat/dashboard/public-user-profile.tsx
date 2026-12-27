@@ -19,7 +19,7 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 
-import { isOfficialTier, OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
+import { isOfficialMember, isOfficialTier, OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import { OfficialTag } from '@/components/ochat/official-tag'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import { resolveAvatarUrl } from '@/lib/auth-client'
@@ -328,7 +328,7 @@ export function PublicUserProfile({ userId }: PublicUserProfileProps) {
           <div className="mt-3">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-serif text-2xl font-bold tracking-tight text-ink">{profile.name}</h1>
-              <VerifiedTick className="size-5" />
+              {isOfficialMember(profile) && <VerifiedTick className="size-5" label="Official" />}
               {profile.age && (
                 <span
                   className={cn(

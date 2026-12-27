@@ -246,6 +246,7 @@ type MomentRowWithAuthor = {
     name: string
     avatarUrl: string | null
     officialTier: string
+    isHost?: boolean
   }
 }
 
@@ -259,7 +260,7 @@ function serializeMoment(row: MomentRowWithAuthor, likedSet: Set<string>) {
       name: row.author.name,
       avatarUrl: sanitizePublicMediaUrl(row.author.avatarUrl),
       officialTier: row.author.officialTier,
-      isVerified: row.author.officialTier !== 'NONE',
+      isVerified: row.author.officialTier !== 'NONE' || Boolean(row.author.isHost),
     },
     caption: row.caption ?? '',
     media: [...row.media]
@@ -305,6 +306,7 @@ const momentIncludeAuthor = {
       name: true,
       avatarUrl: true,
       officialTier: true,
+      isHost: true,
     },
   },
 } as const

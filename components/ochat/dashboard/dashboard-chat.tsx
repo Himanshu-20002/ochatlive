@@ -71,7 +71,6 @@ export function DashboardChat() {
       ])
       setConversations(convRes.conversations)
       setTotalUnread(convRes.totalUnread)
-      setUnreadChatCount(convRes.totalUnread)
       setStories(storyList)
       setErrorText(null)
     } catch (err) {
@@ -79,7 +78,11 @@ export function DashboardChat() {
     } finally {
       setLoading(false)
     }
-  }, [filter, searchQuery, setUnreadChatCount])
+  }, [filter, searchQuery])
+
+  useEffect(() => {
+    setUnreadChatCount(totalUnread)
+  }, [totalUnread, setUnreadChatCount])
 
   useEffect(() => {
     void loadInbox()
@@ -134,11 +137,7 @@ export function DashboardChat() {
       })
 
       if (isFromOther && !isViewingThis) {
-        setTotalUnread((prev) => {
-          const next = prev + 1
-          setUnreadChatCount(next)
-          return next
-        })
+        setTotalUnread((prev) => prev + 1)
       }
     }
 
@@ -165,17 +164,13 @@ export function DashboardChat() {
       socket.off('dm:typing', onTyping)
       socket.off('dm:stop_typing', onStopTyping)
     }
-  }, [user?.id, activeConversation?.id, loadInbox, setUnreadChatCount])
+  }, [user?.id, activeConversation?.id, loadInbox])
 
   const handleOpenConversation = (conv: ChatConversation) => {
     setActiveConversation(conv)
     if (conv.unreadCount > 0) {
       setConversations((prev) => prev.map((c) => (c.id === conv.id ? { ...c, unreadCount: 0 } : c)))
-      setTotalUnread((prev) => {
-        const next = Math.max(0, prev - conv.unreadCount)
-        setUnreadChatCount(next)
-        return next
-      })
+      setTotalUnread((prev) => Math.max(0, prev - conv.unreadCount))
     }
   }
 
@@ -378,23 +373,24 @@ export function DashboardChat() {
                 disabled={uploadingStory}
                 onClick={() => (myStory ? handleOpenStory(myStory) : storyInputRef.current?.click())}
                 className={cn(
-                  'relative grid size-14 place-items-center overflow-hidden rounded-full p-[2.5px] transition-transform active:scale-95',
+                  'relative flex size-14 aspect-square shrink-0 items-center justify-center overflow-hidden rounded-full p-[2.5px] transition-transform active:scale-95',
                   myStory
                     ? 'bg-linear-to-tr from-rose-400 via-fuchsia-400 to-amber-300'
                     : 'bg-white/40',
                 )}
               >
-                <span className="size-full overflow-hidden rounded-full bg-[#3a1f5c]">
+                <span className="block size-full overflow-hidden rounded-full bg-[#3a1f5c]">
                   <img
                     src={resolveAvatarUrl(user?.avatarUrl) || PRESET_AVATARS[0].src}
                     alt="My Story"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onError={(e) => {
                       if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
                         e.currentTarget.src = PRESET_AVATARS[0].src
                       }
                     }}
-                    className="h-full w-full object-cover"
+                    className="block h-full w-full object-cover object-center"
                   />
                 </span>
               </button>
@@ -422,18 +418,26 @@ export function DashboardChat() {
               <div className="relative">
                 <span
                   className={cn(
-                    'grid size-14 place-items-center rounded-full p-[2.5px]',
+                    'flex size-14 aspect-square shrink-0 items-center justify-center overflow-hidden rounded-full p-[2.5px]',
                     story.viewedByMe
                       ? 'bg-white/35'
                       : 'bg-linear-to-tr from-rose-400 via-fuchsia-400 to-amber-300',
                   )}
                 >
-                  <img
-                    src={story.userAvatar}
-                    alt={story.userName}
-                    referrerPolicy="no-referrer"
-                    className="size-full rounded-full object-cover ring-2 ring-[#5c3688]"
-                  />
+                  <span className="block size-full overflow-hidden rounded-full bg-[#3a1f5c] ring-2 ring-[#5c3688]">
+                    <img
+                      src={resolveAvatarUrl(story.userAvatar) || PRESET_AVATARS[0].src}
+                      alt={story.userName}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                          e.currentTarget.src = PRESET_AVATARS[0].src
+                        }
+                      }}
+                      className="block h-full w-full object-cover object-center"
+                    />
+                  </span>
                 </span>
                 {story.online && (
                   <span className="absolute right-0 bottom-0 size-3.5 rounded-full bg-emerald-400 ring-2 ring-[#5c3688]" />
@@ -454,18 +458,21 @@ export function DashboardChat() {
               className="flex shrink-0 flex-col items-center gap-1.5 transition-transform active:scale-95"
             >
               <div className="relative">
-                <span className="grid size-14 place-items-center rounded-full bg-white/30 p-[2.5px]">
-                  <img
-                    src={resolveAvatarUrl(conv.peer.avatarUrl) || PRESET_AVATARS[0].src}
-                    alt={conv.peer.name}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
-                        e.currentTarget.src = PRESET_AVATARS[0].src
-                      }
-                    }}
-                    className="size-full rounded-full object-cover ring-2 ring-[#5c3688]"
-                  />
+                <span className="flex size-14 aspect-square shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/30 p-[2.5px]">
+                  <span className="block size-full overflow-hidden rounded-full bg-[#3a1f5c] ring-2 ring-[#5c3688]">
+                    <img
+                      src={resolveAvatarUrl(conv.peer.avatarUrl) || PRESET_AVATARS[0].src}
+                      alt={conv.peer.name}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                          e.currentTarget.src = PRESET_AVATARS[0].src
+                        }
+                      }}
+                      className="block h-full w-full object-cover object-center"
+                    />
+                  </span>
                 </span>
                 {conv.peer.online && (
                   <span className="absolute right-0 bottom-0 size-3.5 rounded-full bg-emerald-400 ring-2 ring-[#5c3688]" />

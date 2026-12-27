@@ -29,6 +29,7 @@ export type ApiMomentAuthor = {
   name: string
   avatarUrl: string | null
   officialTier: OfficialTier
+  isVerified?: boolean
 }
 
 export type ApiMomentMedia = {
