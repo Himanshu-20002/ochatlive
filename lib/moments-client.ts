@@ -110,6 +110,12 @@ function authHeaders(json = false): HeadersInit {
 }
 
 async function parseJsonResponse<T>(res: Response, fallbackMessage: string): Promise<T> {
+  if (!API_BASE_URL && res.status === 404) {
+    throw new MomentsApiError(
+      'Backend API URL is not configured (set NEXT_PUBLIC_API_URL in Vercel and redeploy).',
+      404,
+    )
+  }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     const msg =

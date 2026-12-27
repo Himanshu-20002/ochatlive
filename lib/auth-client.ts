@@ -94,6 +94,12 @@ function resolveApiBaseUrl(): string {
 
 export const API_BASE_URL = resolveApiBaseUrl()
 
+if (typeof window !== 'undefined' && !API_BASE_URL) {
+  console.warn(
+    '[ochat] NEXT_PUBLIC_API_URL is not configured for this environment; backend API requests will fail.',
+  )
+}
+
 export function getStoredAuthToken(): string | null {
   if (typeof window === 'undefined') return null
   return window.localStorage.getItem(TOKEN_STORAGE_KEY)
