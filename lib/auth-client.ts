@@ -400,6 +400,41 @@ export async function updateUserProfile(payload: {
   return data
 }
 
+export function resolveAvatarUrl(avatarUrl: string | null | undefined): string | null {
+  if (!avatarUrl) return null
+  if (avatarUrl.startsWith('/api/')) {
+    return `${API_BASE_URL}${avatarUrl}`
+  }
+  return avatarUrl
+}
+
+export async function uploadUserAvatar(
+  file: File,
+): Promise<{ user: OChatUserProfile; wallet: OChatWallet | null; avatarUrl: string; chargedCoins: number }> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to upload a profile picture')
+
+  const form = new FormData()
+  form.append('file', file)
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/users/me/avatar`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: form,
+  })
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message ?? data.error ?? 'Could not upload profile picture')
+  }
+
+  setCachedSession({ user: data.user, wallet: data.wallet ?? null })
+  syncSavedProfileMeta(data.user)
+  return data
+}
+
 export async function fetchCurrentUser(): Promise<{ user: OChatUserProfile; wallet: OChatWallet | null } | null> {
   const token = getStoredAuthToken()
   if (!token) return null

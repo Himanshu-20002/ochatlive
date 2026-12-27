@@ -1,8 +1,8 @@
-import { RoomType } from '@prisma/client'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyInstance } from 'fastify'
 import { AccessToken } from 'livekit-server-sdk'
+import sharp from 'sharp'
+import { z } from 'zod'
 
-import { BRAND } from '../../config/brand.js'
 import { env } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
 import {
@@ -11,9 +11,20 @@ import {
   getLivePresenceSnapshot,
 } from '../../sockets/index.js'
 import { uploadPhotoToStorage } from '../photos/photo-storage.js'
-
-const ALLOWED_DP_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
-const MAX_DP_BYTES = 5 * 1024 * 1024 // 5 MB
+import { roomEventsRoutes } from './room-events.routes.js'
+import {
+  ALLOWED_DP_MIME_TYPES,
+  MAX_DP_BYTES,
+  OFFICIAL_ROOM_SEEDS,
+  canManageRoomEvents,
+  computeEventStatus,
+  ensureOfficialRoomsBatch,
+  ensureRoomByCode,
+  getOptionalUserId,
+  getSerializedRoomEvents,
+  requireActiveUser,
+  sanitizeRoomImageUrl,
+} from './room-helpers.js'
 
 const VALID_ROOM_THEMES = new Set([
   'royal-twilight',
@@ -24,190 +35,8 @@ const VALID_ROOM_THEMES = new Set([
   'ocean-neon',
 ])
 
-type OfficialRoomSeed = {
-  roomCode: string
-  title: string
-  type: RoomType
-  isOfficial: boolean
-  maxSeats: number
-  avatarUrl: string
-  coverUrl: string
-  announcement: string
-  tags: string[]
-  country: string
-  language: string
-  level: number
-  xp: number
-  badges: string[]
-}
-
-const OFFICIAL_ROOM_SEEDS: OfficialRoomSeed[] = [
-  {
-    roomCode: '2000',
-    title: `${BRAND.officialRoomName} room`,
-    type: RoomType.OFFICIAL,
-    isOfficial: true,
-    maxSeats: 10,
-    avatarUrl: '/images/rooms/official-chat-room.jpg',
-    coverUrl: '/images/rooms/official-chat-room.jpg',
-    announcement: 'Welcome to the official community lounge. Keep vibes warm, respectful, and fun for everyone.',
-    tags: ['Official', 'Chat', 'Music', 'Chill'],
-    country: 'India',
-    language: 'English / Hindi',
-    level: 12,
-    xp: 3450,
-    badges: ['official', 'verified', 'top-lounge'],
-  },
-  {
-    roomCode: '2001',
-    title: 'Game party room',
-    type: RoomType.GAME_PARTY,
-    isOfficial: true,
-    maxSeats: 20,
-    avatarUrl: '/images/rooms/game-party-room.jpg',
-    coverUrl: '/images/rooms/game-party-room.jpg',
-    announcement: 'Jump on a throne seat, challenge friends to quick mini-games, and climb the party leaderboard!',
-    tags: ['Games', 'Party', 'Voice', 'Fun'],
-    country: 'India',
-    language: 'English / Hindi',
-    level: 9,
-    xp: 2150,
-    badges: ['official', 'party-hub', 'active'],
-  },
-  {
-    roomCode: '2004',
-    title: 'Truth dare - Talent room',
-    type: RoomType.CUSTOM,
-    isOfficial: true,
-    maxSeats: 12,
-    avatarUrl: '/images/gift-showcase.png',
-    coverUrl: '/images/gift-showcase.png',
-    announcement: 'Show off your talent, spin the wheel, and enjoy friendly Truth or Dare sessions.',
-    tags: ['Talent', 'Truth & Dare', 'Stage'],
-    country: 'India',
-    language: 'English / Hindi',
-    level: 4,
-    xp: 680,
-    badges: ['official'],
-  },
-  {
-    roomCode: '2006',
-    title: 'Blind date room',
-    type: RoomType.BLIND_DATE,
-    isOfficial: true,
-    maxSeats: 8,
-    avatarUrl: '/images/rooms/blind-date-room.jpg',
-    coverUrl: '/images/rooms/blind-date-room.jpg',
-    announcement: 'Voice-first blind dating lounge. Connect through conversation first!',
-    tags: ['Dating', 'Voice', 'Twilight'],
-    country: 'India',
-    language: 'English / Hindi',
-    level: 5,
-    xp: 920,
-    badges: ['official'],
-  },
-]
-
-const ROOM_EVENTS_BY_CODE: Record<
-  string,
-  Array<{ id: string; title: string; subtitle: string; tag: string; timeLabel: string }>
-> = {
-  '2000': [
-    {
-      id: 'evt-off-1',
-      title: 'Royal Welcome Hour',
-      subtitle: 'Meet new members, grab a VIP seat, and earn bonus community XP.',
-      tag: 'DAILY',
-      timeLabel: '8:00 PM IST',
-    },
-    {
-      id: 'evt-off-2',
-      title: 'Acoustic & Poetry Night',
-      subtitle: 'Live mic sessions hosted by featured OChat creators.',
-      tag: 'WEEKEND',
-      timeLabel: 'Sat · 9:30 PM',
-    },
-  ],
-  '2001': [
-    {
-      id: 'evt-gp-1',
-      title: 'Quick Ludo Showdown',
-      subtitle: '20-seat knockout lobby with surprise gift drops for winners.',
-      tag: 'LIVE SERIES',
-      timeLabel: '9:00 PM IST',
-    },
-    {
-      id: 'evt-gp-2',
-      title: 'Midnight Trivia Blitz',
-      subtitle: 'Fast-paced music & pop culture rounds right from your throne seat.',
-      tag: 'TONIGHT',
-      timeLabel: '11:00 PM IST',
-    },
-  ],
-}
-
 function getNextLevelXp(level: number): number {
   return Math.max(1, level) * 500
-}
-
-function sanitizeRoomImageUrl(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  if (trimmed.startsWith('/')) {
-    return trimmed.startsWith('//') ? null : trimmed.slice(0, 500)
-  }
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return trimmed.slice(0, 500)
-    }
-  } catch {
-    return null
-  }
-  return null
-}
-
-async function getOptionalUserId(request: FastifyRequest): Promise<string | null> {
-  const authHeader = request.headers.authorization
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null
-  try {
-    const decoded = await request.jwtVerify<{ sub: string }>()
-    return decoded?.sub ?? null
-  } catch {
-    return null
-  }
-}
-
-async function ensureRoomByCode(roomCode: string) {
-  const existing = await prisma.room.findUnique({ where: { roomCode } })
-  if (existing) return existing
-
-  const seed = OFFICIAL_ROOM_SEEDS.find((item) => item.roomCode === roomCode)
-  if (!seed) return null
-
-  return prisma.room.upsert({
-    where: { roomCode: seed.roomCode },
-    update: {},
-    create: {
-      roomCode: seed.roomCode,
-      title: seed.title,
-      type: seed.type,
-      isOfficial: seed.isOfficial,
-      maxSeats: seed.maxSeats,
-      avatarUrl: seed.avatarUrl,
-      coverUrl: seed.coverUrl,
-      announcement: seed.announcement,
-      tags: seed.tags,
-      country: seed.country,
-      language: seed.language,
-      level: seed.level,
-      xp: seed.xp,
-      badges: seed.badges,
-      followersCount: 0,
-      isLive: true,
-    },
-  })
 }
 
 async function buildRoomProfileResponse(roomCode: string, viewerUserId: string | null) {
@@ -245,7 +74,7 @@ async function buildRoomProfileResponse(roomCode: string, viewerUserId: string |
     viewerUserId
       ? prisma.user.findUnique({
           where: { id: viewerUserId },
-          select: { officialTier: true, isBanned: true },
+          select: { id: true, isHost: true, officialTier: true, isBanned: true },
         })
       : Promise.resolve(null),
   ])
@@ -258,6 +87,8 @@ async function buildRoomProfileResponse(roomCode: string, viewerUserId: string |
   const canEditDp = Boolean(
     viewerUser && !viewerUser.isBanned && viewerUser.officialTier === 'INTERNAL',
   )
+  const canManageEvents = canManageRoomEvents(viewerUser, room)
+  const events = await getSerializedRoomEvents(room.id, viewerUserId)
 
   return {
     id: room.id,
@@ -295,7 +126,8 @@ async function buildRoomProfileResponse(roomCode: string, viewerUserId: string |
     isFollowed: Boolean(followRecord),
     canEdit,
     canEditDp,
-    events: ROOM_EVENTS_BY_CODE[room.roomCode] ?? [],
+    canManageEvents,
+    events,
   }
 }
 
@@ -306,25 +138,72 @@ export async function roomsRoutes(app: FastifyInstance) {
 
   app.get('/api/v1/rooms', async () => {
     const presence = getLivePresenceSnapshot()
-    const rooms = await Promise.all(
-      OFFICIAL_ROOM_SEEDS.map(async (seed) => {
-        const dbRoom = await ensureRoomByCode(seed.roomCode)
-        return {
-          roomCode: seed.roomCode,
-          title: dbRoom?.title ?? seed.title,
-          type: dbRoom?.type ?? seed.type,
-          isOfficial: dbRoom?.isOfficial ?? seed.isOfficial,
-          maxSeats: dbRoom?.maxSeats ?? seed.maxSeats,
-          avatarUrl: dbRoom?.avatarUrl ?? seed.avatarUrl,
-          tags: dbRoom?.tags ?? seed.tags,
-          level: dbRoom?.level ?? seed.level,
-          followersCount: Math.max(0, dbRoom?.followersCount ?? 0),
-          liveCount: presence.rooms[seed.roomCode]?.liveCount ?? 0,
-        }
-      }),
-    )
+    const now = new Date()
+    const nowMs = now.getTime()
+
+    const roomsByCode = await ensureOfficialRoomsBatch()
+    const roomIds = Array.from(roomsByCode.values()).map((r) => r.id)
+
+    const upcomingEvents =
+      roomIds.length > 0
+        ? await prisma.roomEvent.findMany({
+            where: {
+              roomId: { in: roomIds },
+              isCancelled: false,
+              endsAt: { gte: now },
+            },
+            orderBy: { startsAt: 'asc' },
+            select: {
+              id: true,
+              roomId: true,
+              title: true,
+              tag: true,
+              startsAt: true,
+              endsAt: true,
+              attendeesCount: true,
+            },
+          })
+        : []
+
+    const nextEventByRoomId = new Map<string, (typeof upcomingEvents)[number]>()
+    for (const evt of upcomingEvents) {
+      if (!nextEventByRoomId.has(evt.roomId)) {
+        nextEventByRoomId.set(evt.roomId, evt)
+      }
+    }
+
+    const rooms = OFFICIAL_ROOM_SEEDS.map((seed) => {
+      const dbRoom = roomsByCode.get(seed.roomCode)
+      const nextEvt = dbRoom ? nextEventByRoomId.get(dbRoom.id) ?? null : null
+      return {
+        roomCode: seed.roomCode,
+        title: dbRoom?.title ?? seed.title,
+        type: dbRoom?.type ?? seed.type,
+        isOfficial: dbRoom?.isOfficial ?? seed.isOfficial,
+        maxSeats: dbRoom?.maxSeats ?? seed.maxSeats,
+        avatarUrl: dbRoom?.avatarUrl ?? seed.avatarUrl,
+        tags: dbRoom?.tags ?? seed.tags,
+        level: dbRoom?.level ?? seed.level,
+        followersCount: Math.max(0, dbRoom?.followersCount ?? 0),
+        liveCount: presence.rooms[seed.roomCode]?.liveCount ?? 0,
+        nextEvent: nextEvt
+          ? {
+              id: nextEvt.id,
+              title: nextEvt.title,
+              tag: nextEvt.tag,
+              startsAt: nextEvt.startsAt.toISOString(),
+              endsAt: nextEvt.endsAt.toISOString(),
+              status: computeEventStatus(nextEvt.startsAt, nextEvt.endsAt, nowMs),
+              attendeesCount: Math.max(0, nextEvt.attendeesCount),
+            }
+          : null,
+      }
+    })
+
     return { rooms }
   })
+
+  await roomEventsRoutes(app)
 
   app.get<{ Params: { roomCode: string } }>('/api/v1/rooms/:roomCode', async (request, reply) => {
     const viewerUserId = await getOptionalUserId(request)
@@ -690,20 +569,9 @@ export async function roomsRoutes(app: FastifyInstance) {
   app.post<{ Params: { roomCode: string } }>(
     '/api/v1/rooms/:roomCode/chat/clear',
     async (request, reply) => {
-      let decoded: { sub: string }
-      try {
-        decoded = await request.jwtVerify<{ sub: string }>()
-      } catch {
-        return reply.code(401).send({ error: 'Unauthorized' })
-      }
+      const user = await requireActiveUser(request, reply)
+      if (!user) return
 
-      const user = await prisma.user.findUnique({
-        where: { id: decoded.sub },
-        select: { id: true, name: true, officialTier: true, isBanned: true },
-      })
-      if (!user || user.isBanned) {
-        return reply.code(401).send({ error: 'Unauthorized' })
-      }
       if (user.officialTier !== 'INTERNAL' && user.officialTier !== 'EXTERNAL') {
         return reply.code(403).send({ error: 'Only admins can clear room chat' })
       }
@@ -722,12 +590,8 @@ export async function roomsRoutes(app: FastifyInstance) {
   app.post<{ Params: { roomCode: string } }>(
     '/api/v1/rooms/:roomCode/voice-token',
     async (request, reply) => {
-      let decoded: { sub: string }
-      try {
-        decoded = await request.jwtVerify<{ sub: string }>()
-      } catch {
-        return reply.code(401).send({ error: 'Unauthorized' })
-      }
+      const user = await requireActiveUser(request, reply)
+      if (!user) return
 
       const livekitUrl = env.LIVEKIT_URL.trim()
       const apiKey = env.LIVEKIT_API_KEY.trim()
@@ -742,14 +606,6 @@ export async function roomsRoutes(app: FastifyInstance) {
       const roomCode = request.params.roomCode?.trim().replace(/[^a-zA-Z0-9_-]/g, '')
       if (!roomCode) {
         return reply.code(400).send({ error: 'Invalid room code' })
-      }
-
-      const user = await prisma.user.findUnique({
-        where: { id: decoded.sub },
-        select: { id: true, name: true, isBanned: true },
-      })
-      if (!user || user.isBanned) {
-        return reply.code(404).send({ error: 'User not found' })
       }
 
       const at = new AccessToken(apiKey, apiSecret, {

@@ -56,6 +56,48 @@ enum MessageKind {
   SYSTEM
 }
 
+enum MomentVisibility {
+  PUBLIC
+  FOLLOWERS
+}
+
+enum MomentMediaKind {
+  IMAGE
+  VIDEO
+}
+
+enum MomentShareChannel {
+  DM
+  COPY_LINK
+}
+
+enum MomentReportStatus {
+  PENDING
+  REVIEWED
+  DISMISSED
+}
+
+enum NotificationKind {
+  MOMENT_LIKE
+  MOMENT_COMMENT
+  MOMENT_REPLY
+  MOMENT_SHARE
+  MOMENT_MENTION
+  ROOM_EVENT
+}
+
+enum MomentStorageProvider {
+  GRIDFS
+  CLOUDINARY
+}
+
+enum MomentAssetStatus {
+  PENDING
+  ATTACHED
+  DELETED
+  FAILED
+}
+
 model User {
   id               String           @id @default(auto()) @map("_id") @db.ObjectId
   numericId        Int              @unique
@@ -94,6 +136,19 @@ model User {
   photos           UserPhoto[]
   stories          UserStory[]
   missionClaims    MissionClaim[]
+
+  moments               Moment[]
+  momentLikes           MomentLike[]
+  momentComments        MomentComment[]
+  momentCommentLikes    MomentCommentLike[]
+  momentSharesSent      MomentShare[]       @relation("MomentShareSender")
+  momentReports         MomentReport[]
+  hiddenMoments         HiddenMoment[]
+  blocksInitiated       UserBlock[]         @relation("UserBlocker")
+  blocksReceived        UserBlock[]         @relation("UserBlocked")
+  notificationsReceived Notification[]      @relation("NotificationRecipient")
+  notificationsActed    Notification[]      @relation("NotificationActor")
+  roomEventsCreated     RoomEvent[]         @relation("RoomEventCreator")
 
   @@index([googleId])
   @@index([phone])
@@ -162,6 +217,7 @@ model Room {
 
   seats          RoomSeat[]
   follows        RoomFollow[]
+  events         RoomEvent[]
 }
 
 model RoomFollow {
@@ -332,15 +388,249 @@ model UserFollow {
 }
 
 model GiftRecord {
-  id         String   @id @default(auto()) @map("_id") @db.ObjectId
-  senderId   String   @db.ObjectId
-  receiverId String   @db.ObjectId
-  giftName   String
-  giftEmoji  String
-  coins      Int
-  source     String   @default("PROFILE") // PROFILE | CHAT | ROOM
-  createdAt  DateTime @default(now())
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  senderId    String   @db.ObjectId
+  receiverId  String   @db.ObjectId
+  giftName    String
+  giftEmoji   String
+  coins       Int
+  source      String   @default("PROFILE") // PROFILE | CHAT | ROOM
+  roomCode    String?
+  roomEventId String?  @db.ObjectId
+  createdAt   DateTime @default(now())
 
   @@index([receiverId, createdAt])
   @@index([senderId, createdAt])
+  @@index([roomEventId, createdAt])
+}
+
+model RoomEvent {
+  id              String              @id @default(auto()) @map("_id") @db.ObjectId
+  roomId          String              @db.ObjectId
+  creatorId       String              @db.ObjectId
+  title           String
+  subtitle        String?
+  imageUrl        String?
+  tag             String              @default("LIVE")
+  startsAt        DateTime
+  endsAt          DateTime
+  attendeesCount  Int                 @default(0)
+  giftsCoinsTotal Int                 @default(0)
+  giftsCount      Int                 @default(0)
+  isCancelled     Boolean             @default(false)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  room            Room                @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  creator         User                @relation("RoomEventCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  attendees       RoomEventAttendee[]
+
+  @@index([roomId, isCancelled, startsAt, endsAt])
+}
+
+model RoomEventAttendee {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  eventId   String    @db.ObjectId
+  userId    String    @db.ObjectId
+  createdAt DateTime  @default(now())
+
+  event     RoomEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([userId, createdAt])
+}
+
+type MomentMedia {
+  mediaId      String?         @db.ObjectId
+  kind         MomentMediaKind
+  url          String
+  thumbnailUrl String?
+  publicId     String?
+  width        Int?
+  height       Int?
+  durationSec  Float?
+  position     Int             @default(0)
+}
+
+model Moment {
+  id               String           @id @default(auto()) @map("_id") @db.ObjectId
+  authorId         String           @db.ObjectId
+  caption          String?
+  media            MomentMedia[]
+  hashtags         String[]         @default([])
+  mentionedUserIds String[]         @default([]) @db.ObjectId
+  location         String?
+  visibility       MomentVisibility @default(PUBLIC)
+  mediaOrientation String           @default("AUTO")
+  likesCount       Int              @default(0)
+  commentsCount    Int              @default(0)
+  sharesCount      Int              @default(0)
+  isDeleted        Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  author           User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  likes            MomentLike[]
+  comments         MomentComment[]
+  shares           MomentShare[]
+  reports          MomentReport[]
+  hiddenBy         HiddenMoment[]
+
+  @@index([authorId, createdAt])
+  @@index([createdAt, id])
+  @@index([visibility, createdAt])
+  @@index([hashtags])
+}
+
+model MomentLike {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  momentId  String   @db.ObjectId
+  userId    String   @db.ObjectId
+  createdAt DateTime @default(now())
+
+  moment    Moment   @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([momentId, userId])
+  @@index([userId, createdAt])
+}
+
+model MomentComment {
+  id              String              @id @default(auto()) @map("_id") @db.ObjectId
+  momentId        String              @db.ObjectId
+  authorId        String              @db.ObjectId
+  parentCommentId String?             @db.ObjectId
+  replyToUserId   String?             @db.ObjectId
+  text            String
+  likesCount      Int                 @default(0)
+  repliesCount    Int                 @default(0)
+  isDeleted       Boolean             @default(false)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  moment          Moment              @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  author          User                @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parentComment   MomentComment?      @relation("MomentCommentReplies", fields: [parentCommentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  replies         MomentComment[]     @relation("MomentCommentReplies")
+  likes           MomentCommentLike[]
+
+  @@index([momentId, parentCommentId, createdAt])
+  @@index([authorId, createdAt])
+}
+
+model MomentCommentLike {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  commentId String        @db.ObjectId
+  userId    String        @db.ObjectId
+  createdAt DateTime      @default(now())
+
+  comment   MomentComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, userId])
+}
+
+model MomentShare {
+  id          String             @id @default(auto()) @map("_id") @db.ObjectId
+  momentId    String             @db.ObjectId
+  senderId    String             @db.ObjectId
+  recipientId String?            @db.ObjectId
+  channel     MomentShareChannel
+  createdAt   DateTime           @default(now())
+
+  moment      Moment             @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  sender      User               @relation("MomentShareSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([momentId, createdAt])
+  @@index([senderId, createdAt])
+}
+
+model MomentReport {
+  id         String             @id @default(auto()) @map("_id") @db.ObjectId
+  momentId   String             @db.ObjectId
+  reporterId String             @db.ObjectId
+  reason     String
+  details    String?
+  status     MomentReportStatus @default(PENDING)
+  createdAt  DateTime           @default(now())
+
+  moment     Moment             @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  reporter   User               @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([momentId, reporterId])
+  @@index([status, createdAt])
+}
+
+model UserBlock {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  blockerId String   @db.ObjectId
+  blockedId String   @db.ObjectId
+  createdAt DateTime @default(now())
+
+  blocker   User     @relation("UserBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("UserBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model HiddenMoment {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  momentId  String   @db.ObjectId
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  moment    Moment   @relation(fields: [momentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, momentId])
+}
+
+model Notification {
+  id              String           @id @default(auto()) @map("_id") @db.ObjectId
+  recipientId     String           @db.ObjectId
+  actorId         String           @db.ObjectId
+  kind            NotificationKind
+  momentId        String?          @db.ObjectId
+  commentId       String?          @db.ObjectId
+  parentCommentId String?          @db.ObjectId
+  roomCode        String?
+  roomEventId     String?          @db.ObjectId
+  preview         String?
+  dedupeKey       String?          @unique
+  isRead          Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+
+  recipient   User             @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor       User             @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, isRead, createdAt])
+  @@index([recipientId, createdAt, id])
+}
+
+model MomentMediaAsset {
+  id               String                @id @default(auto()) @map("_id") @db.ObjectId
+  provider         MomentStorageProvider @default(GRIDFS)
+  storageRef       String
+  thumbnailRef     String?
+  uploaderId       String                @db.ObjectId
+  kind             MomentMediaKind
+  mimeType         String
+  sizeBytes        Int
+  width            Int?
+  height           Int?
+  durationSec      Float?
+  momentId         String?               @db.ObjectId
+  status           MomentAssetStatus     @default(PENDING)
+  expiresAt        DateTime?
+  deleteAfter      DateTime?
+  cleanupAttempts  Int                   @default(0)
+  lastCleanupError String?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@index([uploaderId, status, createdAt])
+  @@index([momentId, status])
+  @@index([status, expiresAt])
+  @@index([status, deleteAfter])
 }

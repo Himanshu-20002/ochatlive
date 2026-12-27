@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { resolveAvatarUrl } from '@/lib/auth-client'
 import {
   createContext,
   type ReactNode,
@@ -288,7 +289,7 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
   }
 
   const displayName = profile?.name ?? seed?.name ?? 'OchatLive Member'
-  const displayAvatar = profile?.avatarUrl ?? seed?.avatarUrl ?? FALLBACK_AVATAR
+  const displayAvatar = resolveAvatarUrl(profile?.avatarUrl ?? seed?.avatarUrl) || FALLBACK_AVATAR
   const displayZone = profile?.zone ?? seed?.zone ?? 'Love Zone'
   const genderSymbol =
     profile?.gender === 'BOY' ? '♂' : profile?.gender === 'GIRL' ? '♀' : '✦'

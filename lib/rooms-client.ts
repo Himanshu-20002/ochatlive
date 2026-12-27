@@ -1,11 +1,23 @@
 import { API_BASE_URL, getStoredAuthToken } from './auth-client'
 
+export type RoomEventStatus = 'LIVE' | 'UPCOMING' | 'ENDED'
+
 export type RoomEventSummary = {
   id: string
+  roomId: string
+  creatorId: string
   title: string
   subtitle: string
+  imageUrl?: string | null
   tag: string
-  timeLabel: string
+  startsAt: string
+  endsAt: string
+  status: RoomEventStatus
+  attendeesCount: number
+  giftsCoinsTotal: number
+  giftsCount: number
+  isAttending: boolean
+  createdAt: string
 }
 
 export type RoomHostSummary = {
@@ -44,6 +56,7 @@ export type RoomProfileDetail = {
   isFollowed: boolean
   canEdit: boolean
   canEditDp: boolean
+  canManageEvents: boolean
   events: RoomEventSummary[]
 }
 
@@ -247,4 +260,171 @@ export async function clearRoomChat(
   }
 
   return (await res.json()) as { cleared: boolean; roomCode: string; clearedBy: string }
+}
+
+export function resolveRoomEventImageUrl(rawUrl?: string | null): string | null {
+  if (!rawUrl) return null
+  if (rawUrl.startsWith('/api/')) return `${API_BASE_URL}${rawUrl}`
+  return rawUrl
+}
+
+export async function uploadRoomEventImage(roomCode: string, file: File): Promise<string> {
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}/events/image`,
+    {
+      method: 'POST',
+      headers: buildHeaders(false),
+      body: formData,
+    },
+  )
+
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(errBody?.error || `Failed to upload event photo (${res.status})`)
+  }
+
+  const data = (await res.json()) as { imageUrl: string }
+  return data.imageUrl
+}
+
+export async function createRoomEvent(
+  roomCode: string,
+  input: {
+    title: string
+    subtitle?: string
+    imageUrl?: string
+    tag?: string
+    startsAt: string
+    endsAt: string
+  },
+): Promise<RoomEventSummary> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}/events`, {
+    method: 'POST',
+    headers: buildHeaders(true),
+    body: JSON.stringify(input),
+  })
+
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(errBody?.error || `Failed to create event (${res.status})`)
+  }
+
+  roomProfileCache.delete(roomCode)
+  const data = (await res.json()) as { event: RoomEventSummary }
+  return data.event
+}
+
+export async function deleteRoomEvent(roomCode: string, eventId: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}/events/${encodeURIComponent(eventId)}`,
+    {
+      method: 'DELETE',
+      headers: buildHeaders(false),
+    },
+  )
+
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(errBody?.error || `Failed to delete event (${res.status})`)
+  }
+
+  roomProfileCache.delete(roomCode)
+}
+
+export async function toggleRoomEventAttendance(
+  roomCode: string,
+  eventId: string,
+): Promise<{ isAttending: boolean; attendeesCount: number }> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}/events/${encodeURIComponent(eventId)}/attend`,
+    {
+      method: 'POST',
+      headers: buildHeaders(false),
+    },
+  )
+
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(errBody?.error || `Failed to update attendance (${res.status})`)
+  }
+
+  roomProfileCache.delete(roomCode)
+  return (await res.json()) as { isAttending: boolean; attendeesCount: number }
+}
+
+export type FeedRoomEventItem = {
+  id: string
+  roomId: string
+  roomCode: string
+  roomTitle: string
+  roomAvatarUrl: string
+  roomIsOfficial: boolean
+  roomHref: string
+  creator: {
+    id: string
+    name: string
+    avatarUrl: string
+    officialTier: 'NONE' | 'INTERNAL' | 'EXTERNAL'
+  }
+  title: string
+  subtitle: string
+  imageUrl?: string | null
+  tag: string
+  startsAt: string
+  endsAt: string
+  status: RoomEventStatus
+  attendeesCount: number
+  giftsCoinsTotal: number
+  giftsCount: number
+  isAttending: boolean
+  createdAt: string
+}
+
+export type NextRoomEventSummary = {
+  id: string
+  title: string
+  tag: string
+  startsAt: string
+  endsAt: string
+  status: RoomEventStatus
+  attendeesCount: number
+}
+
+export async function fetchRoomEventsFeed(params?: {
+  tab?: 'for_you' | 'following'
+  limit?: number
+  signal?: AbortSignal
+}): Promise<FeedRoomEventItem[]> {
+  const url = new URL(
+    `${API_BASE_URL}/api/v1/rooms/events/feed`,
+    typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000',
+  )
+  if (params?.tab) url.searchParams.set('tab', params.tab)
+  if (params?.limit) url.searchParams.set('limit', String(params.limit))
+
+  const res = await fetch(url.toString(), {
+    headers: buildHeaders(false),
+    signal: params?.signal,
+  })
+  if (!res.ok) return []
+  const data = (await res.json().catch(() => ({}))) as { events?: FeedRoomEventItem[] }
+  return data.events ?? []
+}
+
+export async function fetchRoomNextEvents(): Promise<Record<string, NextRoomEventSummary | null>> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/rooms`, {
+    headers: buildHeaders(false),
+  })
+  if (!res.ok) return {}
+  const data = (await res.json().catch(() => ({}))) as {
+    rooms?: Array<{ roomCode: string; nextEvent?: NextRoomEventSummary | null }>
+  }
+  const map: Record<string, NextRoomEventSummary | null> = {}
+  for (const r of data.rooms ?? []) {
+    map[r.roomCode] = r.nextEvent ?? null
+  }
+  return map
 }

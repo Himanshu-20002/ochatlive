@@ -1,11 +1,17 @@
 import type { FastifyInstance } from 'fastify'
+import sharp from 'sharp'
 import { z } from 'zod'
 
 import { sanitizePublicMediaUrl } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
 import { emitToUser, isUserOnline } from '../../sockets/index.js'
+import { serializeUser } from '../auth/auth.routes.js'
+import { getMomentStorageProvider } from '../moments/moment-media-storage.js'
 
 const OBJECT_ID_RE = /^[a-f0-9]{24}$/i
+const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024 // 5 MB
+const AVATAR_CHANGE_COIN_COST = 100
 const VISIT_THROTTLE_MS = 10 * 60 * 1000 // 10 min per (viewer, target) to prevent tap spam
 const visitThrottleMap = new Map<string, number>()
 
@@ -36,6 +42,8 @@ const connectionRespondSchema = z.object({
 
 const profileGiftSchema = z.object({
   giftId: z.string().trim().min(1).max(32),
+  source: z.enum(['PROFILE', 'CHAT', 'ROOM']).optional(),
+  roomCode: z.string().trim().max(32).optional(),
 })
 
 type ActiveConnectionKind = 'LOVER' | 'FRIEND' | 'BRO' | 'SIS' | 'BRO_SIS'
@@ -194,7 +202,7 @@ export async function usersRoutes(app: FastifyInstance) {
         id: user.id,
         numericId: user.numericId,
         name: user.name,
-        avatarUrl: sanitizePublicMediaUrl(user.avatarUrl) || '/images/avatars/boy-1.webp',
+        avatarUrl: sanitizePublicMediaUrl(user.avatarUrl),
         age: user.age,
         gender: user.gender,
         bio: user.bio,
@@ -774,6 +782,31 @@ export async function usersRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: `Not enough Gold Coins (need ${gift.coins} coins).` })
     }
 
+    const giftSource = parsed.data.source ?? 'PROFILE'
+    const giftRoomCode = parsed.data.roomCode?.trim() || null
+
+    let activeRoomEventId: string | null = null
+    if (giftSource === 'ROOM' && giftRoomCode) {
+      const room = await prisma.room.findUnique({
+        where: { roomCode: giftRoomCode },
+        select: { id: true },
+      })
+      if (room) {
+        const now = new Date()
+        const evt = await prisma.roomEvent.findFirst({
+          where: {
+            roomId: room.id,
+            isCancelled: false,
+            startsAt: { lte: now },
+            endsAt: { gte: now },
+          },
+          orderBy: { startsAt: 'asc' },
+          select: { id: true },
+        })
+        activeRoomEventId = evt?.id ?? null
+      }
+    }
+
     const [updatedWallet, createdGift] = await prisma.$transaction([
       prisma.wallet.findUniqueOrThrow({ where: { userId: senderId } }),
       prisma.giftRecord.create({
@@ -783,9 +816,22 @@ export async function usersRoutes(app: FastifyInstance) {
           giftName: gift.name,
           giftEmoji: gift.emoji,
           coins: gift.coins,
-          source: 'PROFILE',
+          source: giftSource,
+          roomCode: giftRoomCode,
+          roomEventId: activeRoomEventId,
         },
       }),
+      ...(activeRoomEventId
+        ? [
+            prisma.roomEvent.update({
+              where: { id: activeRoomEventId },
+              data: {
+                giftsCoinsTotal: { increment: gift.coins },
+                giftsCount: { increment: 1 },
+              },
+            }),
+          ]
+        : []),
       prisma.coinTransaction.create({
         data: {
           userId: senderId,
@@ -827,4 +873,142 @@ export async function usersRoutes(app: FastifyInstance) {
       wallet: updatedWallet,
     })
   })
+
+  // Upload & Set Custom Profile Picture (free for Host/Co-host/Admin/Official; 100 Gold Coins for normal users)
+  app.post(
+    '/api/v1/users/me/avatar',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      let decoded: { sub: string }
+      try {
+        decoded = await request.jwtVerify<{ sub: string }>()
+      } catch {
+        return reply.code(401).send({ error: 'Unauthorized' })
+      }
+
+      const existingUser = await prisma.user.findUnique({
+        where: { id: decoded.sub },
+        select: { id: true, avatarUrl: true, isHost: true, officialTier: true, isBanned: true },
+      })
+      if (!existingUser || existingUser.isBanned) {
+        return reply.code(401).send({ error: 'Unauthorized' })
+      }
+
+      const file = await request.file({
+        limits: { files: 1, fileSize: MAX_AVATAR_BYTES },
+      })
+      if (!file) {
+        return reply.code(400).send({ error: 'No image file provided.' })
+      }
+      if (!ALLOWED_AVATAR_MIME_TYPES.has(file.mimetype)) {
+        return reply
+          .code(400)
+          .send({ error: 'Unsupported image format. Use JPEG, PNG, WebP, or AVIF.' })
+      }
+
+      const buffer = await file.toBuffer()
+      if (buffer.length > MAX_AVATAR_BYTES) {
+        return reply.code(400).send({ error: 'Image must be 5 MB or smaller.' })
+      }
+
+      const webpBuffer = await sharp(buffer)
+        .rotate()
+        .resize({ width: 512, height: 512, fit: 'cover' })
+        .webp({ quality: 84 })
+        .toBuffer()
+
+      const storage = getMomentStorageProvider('GRIDFS')
+      const stored = await storage.uploadBuffer(webpBuffer, {
+        filename: `user-avatar-${existingUser.id}-${Date.now()}.webp`,
+        contentType: 'image/webp',
+        metadata: { userId: existingUser.id, kind: 'USER_AVATAR' },
+      })
+
+      const avatarUrl = `/api/v1/users/avatar/${stored.storageRef}`
+      const isFreeAvatarChange =
+        Boolean(existingUser.isHost) ||
+        existingUser.officialTier === 'INTERNAL' ||
+        existingUser.officialTier === 'EXTERNAL'
+
+      try {
+        const updated = await prisma.$transaction(async (tx) => {
+          if (!isFreeAvatarChange) {
+            const debited = await tx.wallet.updateMany({
+              where: {
+                userId: existingUser.id,
+                purchasedGoldCoins: { gte: AVATAR_CHANGE_COIN_COST },
+              },
+              data: {
+                purchasedGoldCoins: { decrement: AVATAR_CHANGE_COIN_COST },
+              },
+            })
+            if (debited.count === 0) {
+              throw new Error('INSUFFICIENT_AVATAR_COINS')
+            }
+            await tx.coinTransaction.create({
+              data: {
+                userId: existingUser.id,
+                kind: 'PROFILE_AVATAR',
+                amount: -AVATAR_CHANGE_COIN_COST,
+                balanceType: 'PURCHASED',
+                referenceId: stored.storageRef,
+              },
+            })
+          }
+
+          return tx.user.update({
+            where: { id: existingUser.id },
+            data: { avatarUrl },
+            include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
+          })
+        })
+
+        const oldAvatarPrefix = '/api/v1/users/avatar/'
+        if (existingUser.avatarUrl?.startsWith(oldAvatarPrefix)) {
+          const oldFileId = existingUser.avatarUrl.slice(oldAvatarPrefix.length).trim()
+          if (OBJECT_ID_RE.test(oldFileId) && oldFileId !== stored.storageRef) {
+            void storage.delete(oldFileId).catch(() => {})
+          }
+        }
+
+        return reply.code(200).send({
+          user: serializeUser(updated),
+          wallet: updated.wallet,
+          avatarUrl,
+          chargedCoins: isFreeAvatarChange ? 0 : AVATAR_CHANGE_COIN_COST,
+        })
+      } catch (err) {
+        void storage.delete(stored.storageRef).catch(() => {})
+        if (err instanceof Error && err.message === 'INSUFFICIENT_AVATAR_COINS') {
+          return reply.code(400).send({
+            error: `You need ${AVATAR_CHANGE_COIN_COST} Gold Coins to upload and change your profile picture.`,
+          })
+        }
+        throw err
+      }
+    },
+  )
+
+  // Stream User Custom Avatar from MongoDB GridFS
+  app.get<{ Params: { fileId: string } }>(
+    '/api/v1/users/avatar/:fileId',
+    async (request, reply) => {
+      const fileId = request.params.fileId.trim()
+      if (!OBJECT_ID_RE.test(fileId)) {
+        return reply.code(400).send({ error: 'Invalid avatar ID.' })
+      }
+
+      const storage = getMomentStorageProvider('GRIDFS')
+      const meta = await storage.getMetadata(fileId)
+      if (!meta || !meta.filename.startsWith('user-avatar-')) {
+        return reply.code(404).send({ error: 'Avatar not found.' })
+      }
+
+      reply.header('Content-Type', meta.contentType || 'image/webp')
+      reply.header('Content-Length', String(meta.sizeBytes))
+      reply.header('Cache-Control', 'public, max-age=86400')
+      reply.header('X-Content-Type-Options', 'nosniff')
+      return reply.send(storage.openDownloadStream(fileId))
+    },
+  )
 }

@@ -12,7 +12,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { type ChangeEvent, useRef, useState } from 'react'
+import { type ChangeEvent, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import {
   deleteProfilePhoto,
@@ -40,7 +41,12 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
   const [errorText, setErrorText] = useState<string | null>(null)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const [isManageOpen, setIsManageOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   const displayPhotos = photos.filter((p) => Boolean(p?.url?.trim()))
   const heroPhoto = displayPhotos[0] ?? null
@@ -355,18 +361,20 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
         </div>
       )}
 
-      {/* Manage Moments Modal */}
-      {isManageOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Manage Moments"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 backdrop-blur-xs sm:items-center sm:p-4 md:mx-auto md:max-w-md"
-          onClick={() => setIsManageOpen(false)}
-        >
+      {/* Manage Moments Modal (portaled to document.body so it sits above bottom nav) */}
+      {mounted &&
+        isManageOpen &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Manage Moments"
+            className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/45 backdrop-blur-xs sm:items-center sm:p-4 md:mx-auto md:max-w-md"
+            onClick={() => setIsManageOpen(false)}
+          >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl border border-line bg-surface p-5 shadow-lavender sm:rounded-3xl"
+            className="max-h-[85dvh] w-full overflow-y-auto rounded-t-[24px] border border-line bg-surface p-5 pb-6 shadow-lavender sm:rounded-[24px]"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -386,7 +394,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
             </div>
 
             {errorText && (
-              <p role="alert" className="mt-3 rounded-2xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+              <p role="alert" className="mt-3 rounded-[14px] bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
                 {errorText}
               </p>
             )}
@@ -399,14 +407,14 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
                   <div
                     key={photo.id}
                     className={cn(
-                      'relative aspect-[3/4] overflow-hidden rounded-2xl border bg-canvas',
+                      'relative aspect-[3/4] overflow-hidden rounded-[14px] border bg-canvas shadow-xs',
                       isMain ? 'border-lavender ring-2 ring-lavender/35' : 'border-line',
                     )}
                   >
                     <img src={photo.url} alt={`Moment ${idx + 1}`} className="h-full w-full object-cover" />
 
                     {isMain ? (
-                      <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded-full bg-lavender px-2 py-0.5 text-[9px] font-extrabold text-white">
+                      <span className="pointer-events-none absolute top-2 left-2 z-10 inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-lavender to-plum-text px-2 py-0.5 text-[9px] font-extrabold text-white shadow-xs">
                         <Star className="size-2.5 fill-white" aria-hidden="true" />
                         Main
                       </span>
@@ -414,8 +422,11 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => handleMakeMain(photo.id)}
-                        className="absolute bottom-1.5 left-1.5 rounded-full bg-night-deep/75 px-2 py-0.5 text-[9px] font-bold text-white backdrop-blur-xs hover:bg-lavender"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void handleMakeMain(photo.id)
+                        }}
+                        className="absolute bottom-2 left-2 z-20 cursor-pointer rounded-full bg-black/65 px-2.5 py-1 text-[9px] font-bold text-white ring-1 ring-white/20 backdrop-blur-xs transition hover:bg-lavender active:scale-95"
                       >
                         {isBusy ? '...' : 'Set Main'}
                       </button>
@@ -424,12 +435,15 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
                     <button
                       type="button"
                       disabled={isBusy || photos.length <= 1}
-                      onClick={() => handleDelete(photo.id)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        void handleDelete(photo.id)
+                      }}
                       title={photos.length <= 1 ? 'At least 1 photo is required' : 'Delete photo'}
                       aria-label={`Delete photo ${idx + 1}`}
-                      className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-night-deep/75 text-white transition-colors hover:bg-rose-600 disabled:opacity-35"
+                      className="absolute top-2 right-2 z-20 grid size-7.5 cursor-pointer place-items-center rounded-full bg-black/65 text-white shadow-sm ring-1 ring-white/25 backdrop-blur-xs transition hover:bg-rose-600 active:scale-90 disabled:cursor-not-allowed disabled:opacity-35"
                     >
-                      {isBusy ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
+                      {isBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
                     </button>
                   </div>
                 )
@@ -440,7 +454,7 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
                   type="button"
                   disabled={uploading}
                   onClick={openFilePicker}
-                  className="flex aspect-[3/4] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-lavender/50 bg-lavender/6 text-plum-text transition-colors hover:bg-lavender/12 disabled:opacity-50"
+                  className="flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[14px] border-2 border-dashed border-lavender/50 bg-lavender/6 text-plum-text transition-colors hover:bg-lavender/12 disabled:opacity-50"
                 >
                   {uploading ? (
                     <Loader2 className="size-5 animate-spin text-lavender" />
@@ -458,8 +472,9 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
               </p>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </>
   )
 }

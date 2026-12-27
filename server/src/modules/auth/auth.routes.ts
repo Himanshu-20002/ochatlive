@@ -47,7 +47,7 @@ const profileUpdateSchema = z.object({
 
 const NEW_USER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 
-function serializeUser(user: {
+export function serializeUser(user: {
   id: string
   numericId: number
   name: string
@@ -175,7 +175,6 @@ export async function authRoutes(app: FastifyInstance) {
     const googleId = payload.sub
     const email = payload.email
     const displayName = payload.name?.trim() || `${BRAND.name} Explorer`
-    const avatarUrl = payload.picture
 
     let user = await prisma.user.findFirst({
       where: {
@@ -192,7 +191,7 @@ export async function authRoutes(app: FastifyInstance) {
           googleId,
           email,
           name: displayName,
-          avatarUrl,
+          avatarUrl: null,
           isAdultVerified: false,
           wallet: {
             create: {
@@ -218,7 +217,6 @@ export async function authRoutes(app: FastifyInstance) {
         where: { id: user.id },
         data: {
           googleId,
-          avatarUrl: user.avatarUrl ?? avatarUrl,
         },
         include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
       })
@@ -338,6 +336,28 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.code(400).send({
         error: 'Validation failed',
         details: parsed.error.flatten().fieldErrors,
+      })
+    }
+
+    const existingUser = await prisma.user.findUnique({
+      where: { id: decoded.sub },
+      select: {
+        id: true,
+        avatarUrl: true,
+        isBanned: true,
+      },
+    })
+    if (!existingUser || existingUser.isBanned) {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    if (
+      parsed.data.avatarUrl !== undefined &&
+      parsed.data.avatarUrl !== existingUser.avatarUrl &&
+      parsed.data.avatarUrl.startsWith('/api/v1/users/avatar/')
+    ) {
+      return reply.code(400).send({
+        error: 'Please use the avatar upload endpoint to set a custom profile picture.',
       })
     }
 

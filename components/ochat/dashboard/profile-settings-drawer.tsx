@@ -33,6 +33,8 @@ type ProfileSettingsDrawerProps = {
   isGuest: boolean
   onClose: () => void
   onEditProfile: () => void
+  onOpenBlockedUsers?: () => void
+  onOpenNotifications?: () => void
   onOpenHelp: () => void
   onLogout: () => void
 }
@@ -42,6 +44,8 @@ export function ProfileSettingsDrawer({
   isGuest,
   onClose,
   onEditProfile,
+  onOpenBlockedUsers,
+  onOpenNotifications,
   onOpenHelp,
   onLogout,
 }: ProfileSettingsDrawerProps) {
@@ -119,6 +123,12 @@ export function ProfileSettingsDrawer({
                         if (item.id === 'edit' && !isGuest) {
                           onClose()
                           onEditProfile()
+                        } else if (item.id === 'privacy' && !isGuest) {
+                          onClose()
+                          onOpenBlockedUsers?.()
+                        } else if (item.id === 'notifications' && !isGuest) {
+                          onClose()
+                          onOpenNotifications?.()
                         } else if (item.id === 'help') {
                           onClose()
                           onOpenHelp()

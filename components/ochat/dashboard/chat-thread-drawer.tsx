@@ -20,6 +20,7 @@ import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'r
 import { createPortal } from 'react-dom'
 
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { resolveAvatarUrl } from '@/lib/auth-client'
 import {
   CHAT_GIFT_CATALOG,
   type ChatConversation,
@@ -31,6 +32,7 @@ import {
   uploadChatImage,
 } from '@/lib/chat-client'
 import { cn } from '@/lib/utils'
+import { extractSharedMomentId, SharedMomentChatCard } from './moments/shared-moment-chat-card'
 import { useDashboardSession } from './dashboard-session-provider'
 import { useUserProfileSheet } from './user-profile-sheet'
 
@@ -329,7 +331,7 @@ export function ChatThreadDrawer({
                   if (!conversation.isOfficial) {
                     openUserProfile(conversation.peer.id, {
                       name: conversation.peer.name,
-                      avatarUrl: conversation.peer.avatarUrl ?? undefined,
+                      avatarUrl: resolveAvatarUrl(conversation.peer.avatarUrl) ?? undefined,
                       zone: conversation.peer.zone,
                     })
                   }
@@ -341,7 +343,7 @@ export function ChatThreadDrawer({
               >
                 <div className="relative size-10 shrink-0">
                   <img
-                    src={conversation.peer.avatarUrl || PRESET_AVATARS[0].src}
+                    src={resolveAvatarUrl(conversation.peer.avatarUrl) || PRESET_AVATARS[0].src}
                     alt={conversation.peer.name}
                     referrerPolicy="no-referrer"
                     onError={(e) => {
@@ -409,7 +411,7 @@ export function ChatThreadDrawer({
                 <div className="flex h-full flex-col items-center justify-center px-6 text-center">
                   <span className="relative mb-3 size-16 overflow-hidden rounded-full ring-4 ring-white shadow-md">
                     <img
-                      src={conversation.peer.avatarUrl || PRESET_AVATARS[0].src}
+                      src={resolveAvatarUrl(conversation.peer.avatarUrl) || PRESET_AVATARS[0].src}
                       alt={conversation.peer.name}
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"
@@ -489,11 +491,16 @@ export function ChatThreadDrawer({
                                   className="mb-1.5 max-h-60 w-full rounded-[14px] object-cover"
                                 />
                               )}
-                              {msg.text && msg.kind !== 'IMAGE' && (
-                                <p className="text-[13.5px] leading-snug whitespace-pre-wrap break-words">
-                                  {msg.text}
-                                </p>
-                              )}
+                              {msg.text && msg.kind !== 'IMAGE' && (() => {
+                                const sharedMomentId = extractSharedMomentId(msg.text)
+                                return sharedMomentId ? (
+                                  <SharedMomentChatCard momentId={sharedMomentId} isMine={isMine} />
+                                ) : (
+                                  <p className="text-[13.5px] leading-snug whitespace-pre-wrap break-words">
+                                    {msg.text}
+                                  </p>
+                                )
+                              })()}
                               <div
                                 className={cn(
                                   'mt-1 flex items-center justify-end gap-1 text-[9.5px] tabular-nums',
