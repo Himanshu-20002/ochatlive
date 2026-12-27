@@ -54,10 +54,7 @@ export const MomentCard = memo(function MomentCard({ moment, isDetail = false }:
     : undefined
 
   return (
-    <article
-      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 420px' }}
-      className="overflow-hidden rounded-3xl border border-line bg-surface shadow-card"
-    >
+    <article className="overflow-hidden rounded-3xl border border-line bg-surface shadow-card">
       {/* Author Header */}
       <div className="flex items-center justify-between gap-2.5 px-4 pt-4 pb-3">
         <button

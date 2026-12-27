@@ -22,7 +22,6 @@ export const RoomEventFeedCard = memo(function RoomEventFeedCard({
 
   return (
     <motion.article
-      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 132px' }}
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18 }}
