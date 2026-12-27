@@ -44,7 +44,7 @@ export type ApiMomentMedia = {
   position: number
 }
 
-export type MomentOrientation = 'AUTO' | 'VERTICAL' | 'HORIZONTAL'
+export type MomentOrientation = 'AUTO' | 'VERTICAL' | 'SQUARE' | 'HORIZONTAL'
 
 export type ApiMoment = {
   id: string

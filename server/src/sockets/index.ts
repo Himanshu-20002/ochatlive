@@ -336,6 +336,7 @@ export function attachSockets(
     seats: (LiveSeatOccupant | null)[]
     recentMessages: LiveRoomMessage[]
     kickedUsers: Map<string, number>
+    hostSeatsUnlocked: boolean
   }
 
   const liveRooms = new Map<string, LiveRoomState>()
@@ -367,6 +368,7 @@ export function attachSockets(
         seats: Array.from({ length: 20 }, () => null),
         recentMessages: [],
         kickedUsers: new Map(),
+        hostSeatsUnlocked: false,
       }
       liveRooms.set(roomCode, state)
     }
@@ -389,6 +391,7 @@ export function attachSockets(
         : null,
     }))
 
+  const MAX_VIEWERS_BROADCAST = 50
   const serializeViewers = (state: LiveRoomState) => {
     const seatedIds = new Set(
       state.seats.map((s) => s?.userId).filter((id): id is string => Boolean(id)),
@@ -399,11 +402,25 @@ export function attachSockets(
       if (seatedIds.has(member.userId) || seen.has(member.userId)) continue
       seen.add(member.userId)
       viewers.push(member)
+      if (viewers.length >= MAX_VIEWERS_BROADCAST) break
     }
     return viewers
   }
 
+  const ROOM_CHAT_TTL_MS = 30_000
+
+  const pruneRecentMessages = (state: LiveRoomState, nowMs = Date.now()) => {
+    state.recentMessages = state.recentMessages.filter((m) => {
+      const ts = Date.parse(m.createdAt)
+      return Number.isNaN(ts) || nowMs - ts < ROOM_CHAT_TTL_MS
+    })
+    for (const [uid, until] of state.kickedUsers.entries()) {
+      if (until <= nowMs) state.kickedUsers.delete(uid)
+    }
+  }
+
   const pushRoomMessage = (roomCode: string, state: LiveRoomState, msg: LiveRoomMessage) => {
+    pruneRecentMessages(state)
     state.recentMessages = [...state.recentMessages.slice(-29), msg]
     roomNs.to(`room:${roomCode}`).emit('room:chat_message', msg)
   }
@@ -537,12 +554,14 @@ export function attachSockets(
         state.members.set(socket.id, member)
 
         // Send full snapshot to the joiner
+        pruneRecentMessages(state)
         socket.emit('room:state', {
           roomCode,
           liveCount: state.members.size,
           seats: serializeSeats(state.seats),
           viewers: serializeViewers(state),
           messages: state.recentMessages,
+          hostSeatsUnlocked: state.hostSeatsUnlocked,
         })
 
         // Broadcast updated live count + viewers + join notification to everyone
@@ -571,25 +590,46 @@ export function attachSockets(
       const member = socket.data.member as LiveRoomMember | undefined
       if (!roomCode || !member || !Number.isInteger(seatNumber) || seatNumber < 1 || seatNumber > 20) return
 
-      // Official Room (2000) seats 1 & 2 are reserved for Officials (INTERNAL/EXTERNAL) and Hosts
-      if (roomCode === '2000' && seatNumber <= 2) {
-        const verifiedId =
-          typeof socket.data.verifiedUserId === 'string'
-            ? socket.data.verifiedUserId
-            : await authUserPromise
-        const dbUser = verifiedId
-          ? await prisma.user
-              .findUnique({
-                where: { id: verifiedId },
-                select: { isHost: true, officialTier: true },
-              })
-              .catch(() => null)
-          : null
-        const canSitOnHostThrone = Boolean(
-          dbUser?.isHost ||
-            dbUser?.officialTier === 'INTERNAL' ||
-            dbUser?.officialTier === 'EXTERNAL',
-        )
+      const state = getOrCreateRoom(roomCode)
+
+      // Official Room (2000) seats 1 & 2 are reserved for Officials (INTERNAL/EXTERNAL) and Hosts unless unlocked
+      if (roomCode === '2000' && seatNumber <= 2 && !state.hostSeatsUnlocked) {
+        const cached = socket.data.cachedRole as
+          | { isHost: boolean; officialTier: string; expiresAt: number }
+          | undefined
+        let canSitOnHostThrone = false
+        if (cached && cached.expiresAt > Date.now()) {
+          canSitOnHostThrone = Boolean(
+            cached.isHost ||
+              cached.officialTier === 'INTERNAL' ||
+              cached.officialTier === 'EXTERNAL',
+          )
+        } else {
+          const verifiedId =
+            typeof socket.data.verifiedUserId === 'string'
+              ? socket.data.verifiedUserId
+              : await authUserPromise
+          const dbUser = verifiedId
+            ? await prisma.user
+                .findUnique({
+                  where: { id: verifiedId },
+                  select: { isHost: true, officialTier: true },
+                })
+                .catch(() => null)
+            : null
+          if (dbUser) {
+            socket.data.cachedRole = {
+              isHost: Boolean(dbUser.isHost),
+              officialTier: dbUser.officialTier,
+              expiresAt: Date.now() + 30_000,
+            }
+          }
+          canSitOnHostThrone = Boolean(
+            dbUser?.isHost ||
+              dbUser?.officialTier === 'INTERNAL' ||
+              dbUser?.officialTier === 'EXTERNAL',
+          )
+        }
         if (!canSitOnHostThrone) {
           socket.emit('room:error', {
             message: 'Only Officials and Hosts can sit on the Host throne.',
@@ -598,7 +638,6 @@ export function attachSockets(
         }
       }
 
-      const state = getOrCreateRoom(roomCode)
       const targetIdx = seatNumber - 1
       const existing = state.seats[targetIdx]
       if (existing && existing.userId !== member.userId) return
@@ -924,6 +963,61 @@ export function attachSockets(
             createdAt: new Date().toISOString(),
           })
         }
+      },
+    )
+
+    socket.on(
+      'room:toggle_host_seat_lock',
+      async (payload: { roomCode?: string; unlocked?: boolean }) => {
+        const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+        const actor = socket.data.member as LiveRoomMember | undefined
+        if (!roomCode || !actor) return
+
+        const verifiedActorId =
+          typeof socket.data.verifiedUserId === 'string'
+            ? socket.data.verifiedUserId
+            : await authUserPromise
+        if (!verifiedActorId) return
+
+        const dbActor = await prisma.user
+          .findUnique({
+            where: { id: verifiedActorId },
+            select: { id: true, name: true, isHost: true, officialTier: true, isBanned: true },
+          })
+          .catch(() => null)
+
+        if (
+          !dbActor ||
+          dbActor.isBanned ||
+          (!dbActor.isHost &&
+            dbActor.officialTier !== 'INTERNAL' &&
+            dbActor.officialTier !== 'EXTERNAL')
+        ) {
+          socket.emit('room:error', {
+            message: 'Only Officials, Admins, or Hosts can unlock the Host seat.',
+          })
+          return
+        }
+
+        const state = getOrCreateRoom(roomCode)
+        const unlocked = Boolean(payload?.unlocked)
+        state.hostSeatsUnlocked = unlocked
+
+        roomNs.to(`room:${roomCode}`).emit('room:host_seat_lock_updated', {
+          roomCode,
+          hostSeatsUnlocked: unlocked,
+          updatedBy: dbActor.name,
+        })
+
+        pushRoomMessage(roomCode, state, {
+          id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          author: dbActor.name,
+          text: unlocked
+            ? `🔓 Host thrones unlocked for all users by ${dbActor.name}`
+            : `🔒 Host thrones locked to Officials & Hosts by ${dbActor.name}`,
+          isSystem: true,
+          createdAt: new Date().toISOString(),
+        })
       },
     )
 

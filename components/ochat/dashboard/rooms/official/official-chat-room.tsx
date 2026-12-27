@@ -40,6 +40,7 @@ import {
   RoomUnmuteRequestModal,
 } from '../shared/room-action-sheets'
 import { RoomChatComposer } from '../shared/room-chat-composer'
+import { RoomChatFeed } from '../shared/room-chat-feed'
 import { RoomExitModal } from '../shared/room-exit-modal'
 import { useRoomSocketEvents } from '../shared/use-room-socket-events'
 import {
@@ -138,6 +139,7 @@ export function OfficialChatRoom() {
   const [isTabHidden, setIsTabHidden] = useState(false)
   const [showExitModal, setShowExitModal] = useState(false)
   const [unmuteRequestBy, setUnmuteRequestBy] = useState<string | null>(null)
+  const [hostSeatsUnlocked, setHostSeatsUnlocked] = useState(false)
   const [kickCooldownSec, setKickCooldownSec] = useState(() =>
     getRoomKickRemainingSeconds(officialChatRoomMeta.roomId),
   )
@@ -243,6 +245,11 @@ export function OfficialChatRoom() {
     }, 1500)
   }
 
+  const handlePruneExpiredMessages = useCallback((expiredIds: string[]) => {
+    const expiredSet = new Set(expiredIds)
+    setMessages((prev) => prev.filter((m) => !expiredSet.has(m.id)))
+  }, [])
+
   const {
     socket: activeSocket,
     enterRoom,
@@ -284,13 +291,25 @@ export function OfficialChatRoom() {
       setLiveCount(Math.max(1, payload.liveCount))
       applyServerSeats(payload.seats)
       if (payload.viewers) setViewers(payload.viewers)
+      if (typeof (payload as { hostSeatsUnlocked?: boolean }).hostSeatsUnlocked === 'boolean') {
+        setHostSeatsUnlocked(Boolean((payload as { hostSeatsUnlocked?: boolean }).hostSeatsUnlocked))
+      }
+      const cutoff = Date.now() - 30_000
       setMessages(
-        (payload.messages ?? []).map((m) => ({
-          id: m.id,
-          sender: m.author,
-          text: m.text,
-          isSystem: m.isSystem,
-        })),
+        (payload.messages ?? [])
+          .filter((m) => {
+            const ts = (m as { createdAt?: string }).createdAt
+              ? Date.parse((m as { createdAt?: string }).createdAt!)
+              : Number.NaN
+            return Number.isNaN(ts) || ts >= cutoff
+          })
+          .map((m) => ({
+            id: m.id,
+            sender: m.author,
+            text: m.text,
+            isSystem: m.isSystem,
+            createdAt: (m as { createdAt?: string }).createdAt,
+          })),
       )
     },
     onSeatsUpdated: (payload) => {
@@ -304,7 +323,16 @@ export function OfficialChatRoom() {
     onChatMessage: (m) => {
       setMessages((prev) => {
         if (prev.some((item) => item.id === m.id)) return prev
-        return [...prev.slice(-39), { id: m.id, sender: m.author, text: m.text, isSystem: m.isSystem }]
+        return [
+          ...prev.slice(-39),
+          {
+            id: m.id,
+            sender: m.author,
+            text: m.text,
+            isSystem: m.isSystem,
+            createdAt: (m as { createdAt?: string }).createdAt ?? new Date().toISOString(),
+          },
+        ]
       })
     },
     onChatCleared: () => setMessages([]),
@@ -321,6 +349,7 @@ export function OfficialChatRoom() {
       setKickReason(reason)
       setKickCooldownSec(remaining)
     },
+    onHostSeatLockUpdated: setHostSeatsUnlocked,
     exitRoom,
     showToast,
   })
@@ -335,10 +364,17 @@ export function OfficialChatRoom() {
     }, 150)
   }
 
-  const handleMinimizeRoom = () => {
+  const handleMinimizeRoom = useCallback(() => {
     setShowExitModal(false)
     minimizeRoom()
-  }
+  }, [minimizeRoom])
+
+  const handleToggleHostSeats = useCallback(() => {
+    socketRef.current?.emit('room:toggle_host_seat_lock', {
+      roomCode: officialChatRoomMeta.roomId,
+      unlocked: !hostSeatsUnlockedRef.current,
+    })
+  }, [])
 
   const vipSeats = useMemo(() => seats.filter((s) => s.tier === 'vip'), [seats])
   const guestSeats = useMemo(() => seats.filter((s) => s.tier === 'guest'), [seats])
@@ -396,6 +432,8 @@ export function OfficialChatRoom() {
 
   const canTakeHostSeatRef = useRef(canTakeHostSeat)
   canTakeHostSeatRef.current = canTakeHostSeat
+  const hostSeatsUnlockedRef = useRef(hostSeatsUnlocked)
+  hostSeatsUnlockedRef.current = hostSeatsUnlocked
   const isMicOnRef = useRef(isMicOn)
   isMicOnRef.current = isMicOn
   const isRoomAdminRef = useRef(isRoomAdmin)
@@ -429,7 +467,7 @@ export function OfficialChatRoom() {
         return
       }
 
-      if (seat.tier === 'vip' && !canTakeHostSeatRef.current) {
+      if (seat.tier === 'vip' && !canTakeHostSeatRef.current && !hostSeatsUnlockedRef.current) {
         showToast('🔒 Only Officials & Hosts can sit on the Host throne')
         return
       }
@@ -616,6 +654,9 @@ export function OfficialChatRoom() {
         liveCount={liveCount}
         isOfficial
         canManageRoom={isRoomAdmin}
+        showHostSeatToggle
+        hostSeatsUnlocked={hostSeatsUnlocked}
+        onToggleHostSeats={handleToggleHostSeats}
         isFollowed={isRoomFollowed}
         onProfileClick={handleOpenRoomProfile}
         onToggleFollow={handleToggleRoomFollow}
@@ -748,7 +789,7 @@ export function OfficialChatRoom() {
               <PalaceSeat
                 key={seat.id}
                 seat={seat}
-                locked={!canTakeHostSeat}
+                locked={!canTakeHostSeat && !hostSeatsUnlocked}
                 onClick={handleSeatClick}
                 entranceDelay={`${200 + idx * 60}ms`}
                 activeEmoji={seat.occupant?.userId ? seatEmojis[seat.occupant.userId] : null}
@@ -833,35 +874,13 @@ export function OfficialChatRoom() {
           </button>
         </div>
 
-        <ul
-          ref={chatListRef}
-          aria-label="Room chat messages"
-          className="relative z-10 flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-14 [contain:layout_style_paint] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {messages.map((msg) => (
-            <li
-              key={msg.id}
-              className={cn(
-                'w-fit max-w-[92%] rounded-2xl px-3 py-1.5 text-xs leading-snug',
-                msg.isSystem
-                  ? 'border border-amber-300/30 bg-amber-950/75 text-amber-100'
-                  : 'border border-white/10 bg-[#160c2b]/88 text-white/95',
-              )}
-            >
-              {!msg.isSystem && (
-                <span className="mr-1.5 inline-flex items-center gap-1 font-extrabold text-amber-300">
-                  {msg.badge && (
-                    <span className="rounded bg-amber-400/20 px-1 py-[1px] text-[9px] font-black text-amber-200">
-                      {msg.badge}
-                    </span>
-                  )}
-                  {msg.sender}:
-                </span>
-              )}
-              <span>{msg.text}</span>
-            </li>
-          ))}
-        </ul>
+        <RoomChatFeed
+          messages={messages}
+          onPruneExpired={handlePruneExpiredMessages}
+          listRef={chatListRef}
+          variant="official"
+          className="relative z-10 min-h-0 flex-none overscroll-contain pr-14"
+        />
 
         {/* Quick Reaction Chips */}
         <div className="relative z-10 mt-1.5 flex shrink-0 gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

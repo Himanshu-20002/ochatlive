@@ -1,6 +1,6 @@
 'use client'
 
-import { Crown, MoreVertical, Palette, Plus, Power, Share, Trash2, Users } from 'lucide-react'
+import { Crown, Lock, MoreVertical, Palette, Plus, Power, Share, Trash2, Unlock, Users } from 'lucide-react'
 import { type CSSProperties, memo, useEffect, useRef, useState } from 'react'
 
 import { VerifiedTick } from '@/components/ochat/verified-tick'
@@ -13,11 +13,14 @@ type RoomTopNavbarProps = {
   liveCount: number
   isOfficial?: boolean
   canManageRoom?: boolean
+  showHostSeatToggle?: boolean
+  hostSeatsUnlocked?: boolean
   isFollowed: boolean | null
   onProfileClick?: () => void
   onToggleFollow: () => void
   onChangeTheme?: () => void
   onClearChat?: () => void
+  onToggleHostSeats?: () => void
   onShare: () => void
   onLeave: () => void
   className?: string
@@ -31,11 +34,14 @@ export const RoomTopNavbar = memo(function RoomTopNavbar({
   liveCount,
   isOfficial = false,
   canManageRoom = false,
+  showHostSeatToggle = false,
+  hostSeatsUnlocked = false,
   isFollowed,
   onProfileClick,
   onToggleFollow,
   onChangeTheme,
   onClearChat,
+  onToggleHostSeats,
   onShare,
   onLeave,
   className,
@@ -179,6 +185,24 @@ export const RoomTopNavbar = memo(function RoomTopNavbar({
                   <Palette className="size-3.5 text-amber-300" aria-hidden="true" />
                   <span>Change Theme</span>
                 </button>
+                {showHostSeatToggle && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onToggleHostSeats?.()
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-emerald-200 transition-colors hover:bg-emerald-500/15 active:bg-emerald-500/25"
+                  >
+                    {hostSeatsUnlocked ? (
+                      <Lock className="size-3.5 text-amber-300" aria-hidden="true" />
+                    ) : (
+                      <Unlock className="size-3.5 text-emerald-300" aria-hidden="true" />
+                    )}
+                    <span>{hostSeatsUnlocked ? 'Lock Host Seat' : 'Unlock Host Seat'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"

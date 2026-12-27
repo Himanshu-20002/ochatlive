@@ -8,7 +8,8 @@ import { resolveAuthorizedMediaUrl } from '@/lib/moments-client'
 
 /**
  * Computes CSS aspectRatio from MomentOrientation + natural dimensions,
- * clamping AUTO between 3/4 (0.75) and 16/9 (1.78) so no edges are cropped.
+ * clamping AUTO between 9/16 (0.5625) and 16/9 (1.78) so vertical & horizontal
+ * photos fit edge-to-edge without black bars.
  */
 export function getMomentAspectStyle(
   orientation: MomentOrientation | undefined,
@@ -16,9 +17,10 @@ export function getMomentAspectStyle(
   height?: number | null,
 ): { aspectRatio: string } {
   if (orientation === 'VERTICAL') return { aspectRatio: '4 / 5' }
+  if (orientation === 'SQUARE') return { aspectRatio: '1 / 1' }
   if (orientation === 'HORIZONTAL') return { aspectRatio: '16 / 10' }
   if (width && height && height > 0) {
-    const ratio = Math.min(1.78, Math.max(0.75, width / height))
+    const ratio = Math.min(1.78, Math.max(0.5625, width / height))
     return { aspectRatio: String(ratio) }
   }
   return { aspectRatio: '4 / 5' }
