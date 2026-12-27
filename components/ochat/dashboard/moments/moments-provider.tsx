@@ -91,7 +91,7 @@ export function mapApiMomentToPost(m: ApiMoment): MomentPost {
     authorNumericId: m.author.numericId,
     authorUsername: m.author.numericId ? `id_${m.author.numericId}` : undefined,
     authorAvatar: resolveAvatarUrl(m.author.avatarUrl),
-    isVerified: m.author.officialTier !== 'NONE',
+    isVerified: Boolean(m.author.isVerified) || m.author.officialTier !== 'NONE',
     officialTier: m.author.officialTier,
     caption: m.caption ?? '',
     hashtags: m.hashtags ?? [],

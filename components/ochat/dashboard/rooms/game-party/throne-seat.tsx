@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { MicOff, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import Image from 'next/image'
 import { memo } from 'react'
 
@@ -7,6 +7,7 @@ import { OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import { THRONE_IMAGES, type PartySeat } from '@/Data/game-party-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { cn } from '@/lib/utils'
+import { SeatSpeakingWave } from '../shared/seat-speaking-wave'
 
 type ThroneSeatProps = {
   seat: PartySeat
@@ -87,15 +88,7 @@ export const ThroneSeat = memo(function ThroneSeat({
 
         {/* Player portrait nestled cleanly inside the throne backrest */}
         <span className="relative z-10 -mt-2.5 block size-7 sm:size-7.5">
-          {isSpeaking && (
-            <span
-              aria-hidden="true"
-              className={cn(
-                'animate-fx-rose-pulse pointer-events-none absolute -inset-1.5 rounded-full border-2',
-                isGirl ? 'border-pink-300/85' : 'border-emerald-300/85',
-              )}
-            />
-          )}
+          {isSpeaking && <SeatSpeakingWave tone={isGirl ? 'pink' : 'emerald'} />}
           <OfficialAvatarFrame
             tier={occupant.officialTier}
             className="size-full"
@@ -139,25 +132,10 @@ export const ThroneSeat = memo(function ThroneSeat({
             </span>
           </OfficialAvatarFrame>
         </span>
-
-        {occupant.isMuted && (
-          <span
-            aria-label="Muted"
-            className="absolute right-0.5 bottom-0.5 z-20 grid size-4 place-items-center rounded-full bg-night-deep/90 text-rose-400 ring-1 ring-white/30"
-          >
-            <MicOff className="size-2.5" aria-hidden="true" />
-          </span>
-        )}
       </div>
 
       {/* Crisp single-line name */}
       <span className="inline-flex max-w-[60px] items-center gap-0.5 truncate text-[10px] font-bold text-surface">
-        {occupant.isSpeaking && (
-          <span
-            aria-hidden="true"
-            className={cn('size-1.5 shrink-0 animate-pulse rounded-full', isGirl ? 'bg-pink-400' : 'bg-amber-300')}
-          />
-        )}
         <span className="truncate">{occupant.name}</span>
       </span>
     </button>

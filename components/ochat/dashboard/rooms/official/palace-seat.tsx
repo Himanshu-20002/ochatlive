@@ -1,13 +1,14 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
-import { Crown, Lock, MicOff, Plus } from 'lucide-react'
+import { Crown, Lock, Plus } from 'lucide-react'
 import { memo } from 'react'
 
 import { OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import type { OfficialSeat } from '@/Data/official-chat-dummy-data'
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { cn } from '@/lib/utils'
+import { SeatSpeakingWave } from '../shared/seat-speaking-wave'
 
 type PalaceSeatProps = {
   seat: OfficialSeat
@@ -63,19 +64,7 @@ export const PalaceSeat = memo(function PalaceSeat({
             isVip ? 'top-[23%] w-[56%]' : 'top-[24%] w-[70%]',
           )}
         >
-          {isSpeaking && (
-            <>
-              <span
-                aria-hidden="true"
-                className="animate-fx-rose-pulse pointer-events-none absolute -inset-1.5 rounded-full border-2 border-emerald-300/80"
-              />
-              <span
-                aria-hidden="true"
-                style={{ animationDelay: '650ms' }}
-                className="animate-fx-rose-pulse pointer-events-none absolute -inset-1 rounded-full border border-amber-300/75"
-              />
-            </>
-          )}
+          {isSpeaking && <SeatSpeakingWave tone={isVip ? 'gold' : 'emerald'} />}
 
           {occupant ? (
             <OfficialAvatarFrame
@@ -137,15 +126,6 @@ export const PalaceSeat = memo(function PalaceSeat({
             </div>
           )}
 
-          {/* Muted mic indicator */}
-          {occupant?.isMuted && (
-            <span
-              aria-label="Muted"
-              className="absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded-full bg-rose-500 text-white ring-1 ring-[#211a36]"
-            >
-              <MicOff className="size-2.5" aria-hidden="true" />
-            </span>
-          )}
         </div>
       </div>
 

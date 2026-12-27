@@ -34,7 +34,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
-import { isOfficialTier, OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
+import { isOfficialMember, isOfficialTier, OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
 import { OfficialTag } from '@/components/ochat/official-tag'
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import { startConversation } from '@/lib/chat-client'
@@ -405,7 +405,7 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
                 <h2 className="max-w-[230px] truncate font-serif text-2xl font-bold tracking-tight text-ink">
                   {displayName}
                 </h2>
-                <VerifiedTick className="size-5" />
+                {isOfficialMember(profile) && <VerifiedTick className="size-5" label="Official" />}
                 {profile?.isHost && (
                   <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
                     <Crown className="size-2.5 fill-amber-500 text-amber-500" aria-hidden="true" />

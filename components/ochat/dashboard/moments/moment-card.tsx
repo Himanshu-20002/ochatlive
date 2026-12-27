@@ -125,40 +125,39 @@ export const MomentCard = memo(function MomentCard({ moment, isDetail = false }:
 
       {/* Media Carousel */}
       {currentMedia && (
-        <div className="relative mx-3 overflow-hidden rounded-2xl border border-line bg-night-deep/95">
+        <div
+          className={cn(
+            'relative mx-3 overflow-hidden rounded-2xl border border-line',
+            currentMedia.kind === 'VIDEO' ? 'bg-night-deep' : 'bg-canvas',
+          )}
+        >
           {currentMedia.kind === 'VIDEO' ? (
-            <div
-              style={mediaContainerStyle}
-              className={cn(
-                'w-full',
-                isDetail ? 'max-h-[460px]' : 'max-h-[420px]',
-              )}
-            >
+            <div style={mediaContainerStyle} className="w-full">
               <MomentMediaVideo
                 key={currentMedia.mediaId || currentMedia.url}
                 src={currentMedia.url}
                 poster={currentMedia.thumbnailUrl}
-                fit="contain"
+                fit="cover"
               />
             </div>
           ) : isDetail ? (
-            <div style={mediaContainerStyle} className="max-h-[480px] w-full">
+            <div style={mediaContainerStyle} className="w-full">
               <MomentMediaImage
                 src={currentMedia.url}
                 alt={moment.caption || 'Moment photo'}
-                fit="contain"
+                fit="cover"
               />
             </div>
           ) : (
             <Link
               href={`/dashboard/moments/${moment.id}`}
               style={mediaContainerStyle}
-              className="block max-h-[420px] w-full"
+              className="block w-full"
             >
               <MomentMediaImage
                 src={currentMedia.url}
                 alt={moment.caption || 'Moment photo'}
-                fit="contain"
+                fit="cover"
               />
             </Link>
           )}

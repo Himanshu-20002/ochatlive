@@ -41,6 +41,7 @@ import {
   RoomUnmuteRequestModal,
 } from '../shared/room-action-sheets'
 import { RoomChatComposer } from '../shared/room-chat-composer'
+import { RoomChatFeed } from '../shared/room-chat-feed'
 import { RoomExitModal } from '../shared/room-exit-modal'
 import { useRoomSocketEvents } from '../shared/use-room-socket-events'
 import {
@@ -177,6 +178,24 @@ export function GamePartyRoom() {
     user?.officialTier === 'EXTERNAL' ||
     Boolean(roomProfile?.canEdit)
 
+  const handlePruneExpiredMessages = useCallback((expiredIds: string[]) => {
+    const expiredSet = new Set(expiredIds)
+    setMessages((prev) => prev.filter((m) => !expiredSet.has(m.id)))
+  }, [])
+
+  const partyFeedMessages = useMemo(
+    () =>
+      messages.map((m) => ({
+        id: m.id,
+        sender: m.author,
+        text: m.text,
+        gender: m.gender,
+        isSystem: m.isSystem,
+        createdAt: (m as { createdAt?: string }).createdAt,
+      })),
+    [messages],
+  )
+
   const {
     socket: activeSocket,
     enterRoom,
@@ -272,7 +291,15 @@ export function GamePartyRoom() {
       setLiveCount(Math.max(1, payload.liveCount))
       applyServerSeats(payload.seats)
       if (payload.viewers) setViewers(payload.viewers)
-      setMessages(payload.messages ?? [])
+      const cutoff = Date.now() - 30_000
+      setMessages(
+        (payload.messages ?? []).filter((m) => {
+          const ts = (m as { createdAt?: string }).createdAt
+            ? Date.parse((m as { createdAt?: string }).createdAt!)
+            : Number.NaN
+          return Number.isNaN(ts) || ts >= cutoff
+        }),
+      )
     },
     onSeatsUpdated: (payload) => {
       applyServerSeats(payload.seats)
@@ -591,34 +618,12 @@ export function GamePartyRoom() {
 
       {/* Compact Translucent Glass Room Chat */}
       <section aria-label="Room chat" className="relative z-10 mt-2 flex min-h-0 flex-1 flex-col px-3.5 pb-2">
-        <ul
-          ref={chatListRef}
-          className="flex flex-1 flex-col gap-1.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {messages.map((msg) => (
-            <li
-              key={msg.id}
-              className={cn(
-                'w-fit max-w-[88%] rounded-xl px-2.5 py-1.5 text-[11px] leading-snug',
-                msg.isSystem
-                  ? 'border border-amber-300/30 bg-amber-950/75 font-semibold text-amber-100'
-                  : 'border border-white/12 bg-night-deep/85 text-surface/95',
-              )}
-            >
-              {!msg.isSystem && (
-                <span
-                  className={cn(
-                    'mr-1.5 font-extrabold',
-                    msg.gender === 'girl' ? 'text-pink-300' : 'text-lavender-light',
-                  )}
-                >
-                  {msg.author}:
-                </span>
-              )}
-              <span>{msg.text}</span>
-            </li>
-          ))}
-        </ul>
+        <RoomChatFeed
+          messages={partyFeedMessages}
+          onPruneExpired={handlePruneExpiredMessages}
+          listRef={chatListRef}
+          variant="party"
+        />
 
         {/* Floating Reaction Hearts on right */}
         <div aria-hidden="true" className="pointer-events-none absolute right-5 bottom-2 z-30">

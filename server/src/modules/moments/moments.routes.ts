@@ -91,7 +91,7 @@ const createMomentSchema = z
       .optional(),
     location: z.string().trim().max(MAX_LOCATION_LEN).optional(),
     visibility: z.nativeEnum(MomentVisibility).default(MomentVisibility.PUBLIC),
-    mediaOrientation: z.enum(['AUTO', 'VERTICAL', 'HORIZONTAL']).default('AUTO'),
+    mediaOrientation: z.enum(['AUTO', 'VERTICAL', 'SQUARE', 'HORIZONTAL']).default('AUTO'),
   })
   .refine((data) => (data.mediaIds && data.mediaIds.length > 0) || (data.media && data.media.length > 0), {
     message: 'At least one media item or mediaId is required.',
@@ -113,7 +113,7 @@ const updateMomentSchema = z
       .optional(),
     location: z.string().trim().max(MAX_LOCATION_LEN).nullable().optional(),
     visibility: z.nativeEnum(MomentVisibility).optional(),
-    mediaOrientation: z.enum(['AUTO', 'VERTICAL', 'HORIZONTAL']).optional(),
+    mediaOrientation: z.enum(['AUTO', 'VERTICAL', 'SQUARE', 'HORIZONTAL']).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'At least one field must be provided to update.',
@@ -246,6 +246,7 @@ type MomentRowWithAuthor = {
     name: string
     avatarUrl: string | null
     officialTier: string
+    isHost?: boolean
   }
 }
 
@@ -259,7 +260,7 @@ function serializeMoment(row: MomentRowWithAuthor, likedSet: Set<string>) {
       name: row.author.name,
       avatarUrl: sanitizePublicMediaUrl(row.author.avatarUrl),
       officialTier: row.author.officialTier,
-      isVerified: row.author.officialTier !== 'NONE',
+      isVerified: row.author.officialTier !== 'NONE' || Boolean(row.author.isHost),
     },
     caption: row.caption ?? '',
     media: [...row.media]
@@ -278,7 +279,7 @@ function serializeMoment(row: MomentRowWithAuthor, likedSet: Set<string>) {
     mentionedUserIds: row.mentionedUserIds,
     location: row.location,
     visibility: row.visibility,
-    mediaOrientation: (row.mediaOrientation as 'AUTO' | 'VERTICAL' | 'HORIZONTAL') ?? 'AUTO',
+    mediaOrientation: (row.mediaOrientation as 'AUTO' | 'VERTICAL' | 'SQUARE' | 'HORIZONTAL') ?? 'AUTO',
     likesCount: Math.max(0, row.likesCount),
     commentsCount: Math.max(0, row.commentsCount),
     sharesCount: Math.max(0, row.sharesCount),
@@ -305,6 +306,7 @@ const momentIncludeAuthor = {
       name: true,
       avatarUrl: true,
       officialTier: true,
+      isHost: true,
     },
   },
 } as const

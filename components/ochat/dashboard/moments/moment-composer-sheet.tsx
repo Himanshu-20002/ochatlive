@@ -13,9 +13,12 @@ import {
   Loader2,
   Lock,
   MapPin,
+  RotateCcw,
   Sparkles,
   Trash2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react'
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -79,6 +82,19 @@ export function MomentComposerSheet() {
   const [location, setLocation] = useState('')
   const [visibility, setVisibility] = useState<MomentVisibility>('PUBLIC')
   const [mediaOrientation, setMediaOrientation] = useState<MomentOrientation>('AUTO')
+  const [previewZoom, setPreviewZoom] = useState(1)
+  const [previewPan, setPreviewPan] = useState({ x: 0, y: 0 })
+  const previewImgRef = useRef<HTMLImageElement>(null)
+  const livePanRef = useRef({ x: 0, y: 0 })
+  livePanRef.current = previewPan
+  const dragStateRef = useRef<{
+    startX: number
+    startY: number
+    startPanX: number
+    startPanY: number
+    boxW: number
+    boxH: number
+  } | null>(null)
   const [mentions, setMentions] = useState<MentionChip[]>([])
   const [mentionQuery, setMentionQuery] = useState('')
   const [mentionResults, setMentionResults] = useState<ChatSearchUser[]>([])
@@ -137,6 +153,8 @@ export function MomentComposerSheet() {
       setLocation(editingMoment.location ?? '')
       setVisibility(editingMoment.visibility)
       setMediaOrientation(editingMoment.mediaOrientation ?? 'AUTO')
+      setPreviewZoom(1)
+      setPreviewPan({ x: 0, y: 0 })
       setMentions(
         (editingMoment.mentionedUserIds ?? []).map((id) => ({
           id,
@@ -150,6 +168,8 @@ export function MomentComposerSheet() {
       setLocation('')
       setVisibility('PUBLIC')
       setMediaOrientation('AUTO')
+      setPreviewZoom(1)
+      setPreviewPan({ x: 0, y: 0 })
       setMentions([])
     }
     setMentionQuery('')
@@ -330,9 +350,77 @@ export function MomentComposerSheet() {
     const mentionedIds = mentions.map((m) => m.id)
 
     try {
-      // Upload any pending local files first
-      const pendingItems = media.filter((m) => !m.mediaId && m.file)
+      // If user zoomed, panned, or chose a cropped frame on a local primary image, export exact WYSIWYG crop
       let workingMedia = [...media]
+      const primary = workingMedia[0]
+      const needsCanvasExport =
+        primary &&
+        primary.kind === 'IMAGE' &&
+        primary.isBlobUrl &&
+        primary.file &&
+        !primary.mediaId &&
+        (previewZoom > 1.01 ||
+          Math.abs(previewPan.x) > 0.01 ||
+          Math.abs(previewPan.y) > 0.01 ||
+          mediaOrientation !== 'AUTO')
+
+      if (needsCanvasExport && primary.file) {
+        const img = new window.Image()
+        img.src = primary.previewUrl
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve()
+          img.onerror = () => reject(new Error('Could not process framed image.'))
+        })
+        const natW = img.naturalWidth || 1080
+        const natH = img.naturalHeight || 1350
+        const imgRatio = natW / natH
+        const targetRatio =
+          mediaOrientation === 'VERTICAL'
+            ? 4 / 5
+            : mediaOrientation === 'SQUARE'
+              ? 1
+              : mediaOrientation === 'HORIZONTAL'
+                ? 16 / 10
+                : Math.min(1.78, Math.max(0.5625, imgRatio))
+
+        const coverW = imgRatio > targetRatio ? imgRatio / targetRatio : 1
+        const coverH = imgRatio > targetRatio ? 1 : targetRatio / imgRatio
+        const wPct = coverW * previewZoom * 100
+        const hPct = coverH * previewZoom * 100
+        const ovX = Math.max(0, wPct - 100)
+        const ovY = Math.max(0, hPct - 100)
+        const leftPct = -(ovX / 2) + previewPan.x * (ovX / 2)
+        const topPct = -(ovY / 2) + previewPan.y * (ovY / 2)
+
+        const sx = Math.max(0, ((-leftPct) / wPct) * natW)
+        const sy = Math.max(0, ((-topPct) / hPct) * natH)
+        const sw = Math.min(natW - sx, (100 / wPct) * natW)
+        const sh = Math.min(natH - sy, (100 / hPct) * natH)
+
+        const maxDim = 1440
+        const outW = targetRatio >= 1 ? maxDim : Math.round(maxDim * targetRatio)
+        const outH = targetRatio >= 1 ? Math.round(maxDim / targetRatio) : maxDim
+
+        const canvas = document.createElement('canvas')
+        canvas.width = outW
+        canvas.height = outH
+        const ctx = canvas.getContext('2d')
+        if (ctx) {
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH)
+          const blob = await new Promise<Blob | null>((res) =>
+            canvas.toBlob(res, 'image/webp', 0.9),
+          )
+          if (blob) {
+            const framedFile = new File([blob], `framed-${Date.now()}.webp`, {
+              type: 'image/webp',
+            })
+            workingMedia[0] = { ...primary, file: framedFile }
+          }
+        }
+      }
+
+      // Upload any pending local files first
+      const pendingItems = workingMedia.filter((m) => !m.mediaId && m.file)
 
       if (pendingItems.length > 0) {
         const controller = new AbortController()
@@ -489,31 +577,193 @@ export function MomentComposerSheet() {
               {isPreview ? (
                 <div className="space-y-3 rounded-3xl border border-line bg-canvas p-3.5">
                   {media[0] && (() => {
+                    const primary = media[0]
                     const previewStyle = getMomentAspectStyle(
                       mediaOrientation,
-                      media[0].width,
-                      media[0].height,
+                      primary.width,
+                      primary.height,
                     )
+                    const hasDims = Boolean(primary.width && primary.height && primary.height > 0)
+                    const imgRatio = hasDims ? primary.width! / primary.height! : 4 / 5
+                    const targetRatio =
+                      mediaOrientation === 'VERTICAL'
+                        ? 4 / 5
+                        : mediaOrientation === 'SQUARE'
+                          ? 1
+                          : mediaOrientation === 'HORIZONTAL'
+                            ? 16 / 10
+                            : Math.min(1.78, Math.max(0.5625, imgRatio))
+
+                    const coverW = imgRatio > targetRatio ? imgRatio / targetRatio : 1
+                    const coverH = imgRatio > targetRatio ? 1 : targetRatio / imgRatio
+                    const wPct = coverW * previewZoom * 100
+                    const hPct = coverH * previewZoom * 100
+                    const ovX = Math.max(0, wPct - 100)
+                    const ovY = Math.max(0, hPct - 100)
+                    const leftPct = -(ovX / 2) + previewPan.x * (ovX / 2)
+                    const topPct = -(ovY / 2) + previewPan.y * (ovY / 2)
+                    const canDrag = primary.kind === 'IMAGE' && primary.isBlobUrl && (ovX > 0.5 || ovY > 0.5)
 
                     return (
-                      <div
-                        style={previewStyle}
-                        className="max-h-[420px] w-full overflow-hidden rounded-2xl border border-line bg-night-deep/95"
-                      >
-                        {media[0].kind === 'VIDEO' ? (
-                          media[0].isBlobUrl ? (
-                            <video src={media[0].previewUrl} controls className="h-full w-full object-contain" />
-                          ) : (
-                            <MomentMediaVideo
-                              src={media[0].previewUrl}
-                              poster={media[0].thumbnailUrl}
-                              fit="contain"
+                      <div className="space-y-2.5">
+                        <div
+                          style={previewStyle}
+                          onPointerDown={(e) => {
+                            if (!canDrag) return
+                            const rect = e.currentTarget.getBoundingClientRect()
+                            e.currentTarget.setPointerCapture(e.pointerId)
+                            dragStateRef.current = {
+                              startX: e.clientX,
+                              startY: e.clientY,
+                              startPanX: previewPan.x,
+                              startPanY: previewPan.y,
+                              boxW: rect.width,
+                              boxH: rect.height,
+                            }
+                          }}
+                          onPointerMove={(e) => {
+                            const st = dragStateRef.current
+                            if (!st) return
+                            const dxPct = ((e.clientX - st.startX) / Math.max(1, st.boxW)) * 100
+                            const dyPct = ((e.clientY - st.startY) / Math.max(1, st.boxH)) * 100
+                            const nextX =
+                              ovX > 0.5
+                                ? Math.max(-1, Math.min(1, st.startPanX + dxPct / (ovX / 2)))
+                                : 0
+                            const nextY =
+                              ovY > 0.5
+                                ? Math.max(-1, Math.min(1, st.startPanY + dyPct / (ovY / 2)))
+                                : 0
+                            livePanRef.current = { x: nextX, y: nextY }
+                            if (previewImgRef.current) {
+                              previewImgRef.current.style.left = `${-(ovX / 2) + nextX * (ovX / 2)}%`
+                              previewImgRef.current.style.top = `${-(ovY / 2) + nextY * (ovY / 2)}%`
+                            }
+                          }}
+                          onPointerUp={() => {
+                            if (!dragStateRef.current) return
+                            dragStateRef.current = null
+                            setPreviewPan(livePanRef.current)
+                          }}
+                          onPointerCancel={() => {
+                            if (!dragStateRef.current) return
+                            dragStateRef.current = null
+                            setPreviewPan(livePanRef.current)
+                          }}
+                          className={cn(
+                            'relative w-full overflow-hidden rounded-2xl border border-line bg-surface select-none',
+                            canDrag && 'touch-none cursor-grab active:cursor-grabbing',
+                          )}
+                        >
+                          {primary.kind === 'VIDEO' ? (
+                            primary.isBlobUrl ? (
+                              <video src={primary.previewUrl} controls className="h-full w-full object-cover" />
+                            ) : (
+                              <MomentMediaVideo
+                                src={primary.previewUrl}
+                                poster={primary.thumbnailUrl}
+                                fit="cover"
+                              />
+                            )
+                          ) : primary.isBlobUrl ? (
+                            <img
+                              ref={previewImgRef}
+                              src={primary.previewUrl}
+                              alt="Preview"
+                              draggable={false}
+                              style={{
+                                width: `${wPct}%`,
+                                height: `${hPct}%`,
+                                left: `${leftPct}%`,
+                                top: `${topPct}%`,
+                              }}
+                              className="pointer-events-none absolute max-w-none object-cover"
                             />
-                          )
-                        ) : media[0].isBlobUrl ? (
-                          <img src={media[0].previewUrl} alt="Preview" className="h-full w-full object-contain" />
-                        ) : (
-                          <MomentMediaImage src={media[0].previewUrl} alt="Preview" fit="contain" />
+                          ) : (
+                            <MomentMediaImage src={primary.previewUrl} alt="Preview" fit="cover" />
+                          )}
+                        </div>
+
+                        {primary.kind === 'IMAGE' && primary.isBlobUrl && (
+                          <div className="space-y-2 rounded-2xl border border-line bg-surface p-2.5">
+                            <div className="grid grid-cols-4 gap-1">
+                              {(
+                                [
+                                  { id: 'AUTO', label: 'Original' },
+                                  { id: 'VERTICAL', label: '4:5' },
+                                  { id: 'SQUARE', label: '1:1' },
+                                  { id: 'HORIZONTAL', label: '16:10' },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setMediaOrientation(opt.id)
+                                    setPreviewPan({ x: 0, y: 0 })
+                                  }}
+                                  className={cn(
+                                    'rounded-xl py-1.5 text-[11px] font-bold transition',
+                                    mediaOrientation === opt.id
+                                      ? 'bg-lavender text-white shadow-xs'
+                                      : 'bg-canvas text-ink-soft hover:text-ink',
+                                  )}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                aria-label="Zoom out"
+                                onClick={() => setPreviewZoom((z) => Math.max(1, Number((z - 0.15).toFixed(2))))}
+                                className="grid size-7 shrink-0 place-items-center rounded-full bg-canvas text-ink-soft hover:text-ink"
+                              >
+                                <ZoomOut className="size-3.5" aria-hidden="true" />
+                              </button>
+                              <input
+                                type="range"
+                                min={1}
+                                max={2.5}
+                                step={0.05}
+                                value={previewZoom}
+                                onChange={(e) => setPreviewZoom(Number(e.target.value))}
+                                aria-label="Zoom level"
+                                className="h-1.5 w-full accent-lavender"
+                              />
+                              <button
+                                type="button"
+                                aria-label="Zoom in"
+                                onClick={() => setPreviewZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
+                                className="grid size-7 shrink-0 place-items-center rounded-full bg-canvas text-ink-soft hover:text-ink"
+                              >
+                                <ZoomIn className="size-3.5" aria-hidden="true" />
+                              </button>
+                              {(previewZoom > 1.01 ||
+                                Math.abs(previewPan.x) > 0.01 ||
+                                Math.abs(previewPan.y) > 0.01) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPreviewZoom(1)
+                                    setPreviewPan({ x: 0, y: 0 })
+                                  }}
+                                  aria-label="Reset zoom and position"
+                                  className="grid size-7 shrink-0 place-items-center rounded-full bg-canvas text-plum-text hover:bg-lavender/15"
+                                >
+                                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+
+                            <p className="text-center text-[10px] font-medium text-ink-soft">
+                              {canDrag
+                                ? 'Drag photo to reposition · Slide to zoom'
+                                : 'Slide to zoom in · Choose Original for zero black bars'}
+                            </p>
+                          </div>
                         )}
                       </div>
                     )
@@ -674,19 +924,23 @@ export function MomentComposerSheet() {
                             </span>
                           </div>
 
-                          <div className="mt-2 grid grid-cols-3 gap-1.5">
+                          <div className="mt-2 grid grid-cols-4 gap-1.5">
                             {(
                               [
-                                { id: 'AUTO', label: 'Auto (Full Fit)' },
-                                { id: 'VERTICAL', label: 'Vertical 4:5' },
-                                { id: 'HORIZONTAL', label: 'Horizontal' },
+                                { id: 'AUTO', label: 'Original' },
+                                { id: 'VERTICAL', label: '4:5' },
+                                { id: 'SQUARE', label: '1:1' },
+                                { id: 'HORIZONTAL', label: '16:10' },
                               ] as const
                             ).map((opt) => (
                               <button
                                 key={opt.id}
                                 type="button"
                                 disabled={isSubmitting}
-                                onClick={() => setMediaOrientation(opt.id)}
+                                onClick={() => {
+                                  setMediaOrientation(opt.id)
+                                  setPreviewPan({ x: 0, y: 0 })
+                                }}
                                 className={cn(
                                   'rounded-xl border px-2 py-1.5 text-[11px] font-bold transition',
                                   mediaOrientation === opt.id

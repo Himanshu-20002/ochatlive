@@ -29,6 +29,7 @@ export type ApiMomentAuthor = {
   name: string
   avatarUrl: string | null
   officialTier: OfficialTier
+  isVerified?: boolean
 }
 
 export type ApiMomentMedia = {
@@ -43,7 +44,7 @@ export type ApiMomentMedia = {
   position: number
 }
 
-export type MomentOrientation = 'AUTO' | 'VERTICAL' | 'HORIZONTAL'
+export type MomentOrientation = 'AUTO' | 'VERTICAL' | 'SQUARE' | 'HORIZONTAL'
 
 export type ApiMoment = {
   id: string

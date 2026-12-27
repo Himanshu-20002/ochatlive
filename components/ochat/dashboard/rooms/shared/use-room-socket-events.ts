@@ -28,6 +28,7 @@ type UseRoomSocketEventsOptions<TSeat, TViewer, TMsg> = {
   onMicForcedChange: (isMuted: boolean) => void
   onUnmuteRequest: (by: string) => void
   onForcedLeaveSeat: () => void
+  onHostSeatLockUpdated?: (unlocked: boolean) => void
   onKicked: (reason: string | null, remainingSec: number) => void
   exitRoom: () => void
   showToast: (text: string) => void
@@ -143,6 +144,19 @@ export function useRoomSocketEvents<TSeat, TViewer, TMsg>(
       if (payload?.message) optsRef.current.showToast(payload.message)
     }
 
+    const onHostSeatLockUpdated = (payload: {
+      hostSeatsUnlocked?: boolean
+      updatedBy?: string
+    }) => {
+      const unlocked = Boolean(payload?.hostSeatsUnlocked)
+      optsRef.current.onHostSeatLockUpdated?.(unlocked)
+      optsRef.current.showToast(
+        unlocked
+          ? `Host seat unlocked for all users${payload?.updatedBy ? ` by ${payload.updatedBy}` : ''}`
+          : `Host seat locked to Officials & Hosts${payload?.updatedBy ? ` by ${payload.updatedBy}` : ''}`,
+      )
+    }
+
     socket.on('room:state', onState)
     socket.on('room:seats_updated', onSeatsUpdated)
     socket.on('room:presence', onPresence)
@@ -155,6 +169,7 @@ export function useRoomSocketEvents<TSeat, TViewer, TMsg>(
     socket.on('room:unmute_request', onUnmuteRequest)
     socket.on('room:forced_leave_seat', onForcedLeaveSeat)
     socket.on('room:kicked', onKicked)
+    socket.on('room:host_seat_lock_updated', onHostSeatLockUpdated)
     socket.on('room:toast', onToast)
     socket.on('room:error', onError)
 
@@ -170,7 +185,8 @@ export function useRoomSocketEvents<TSeat, TViewer, TMsg>(
       socket.off('room:forced_mute', onForcedMute)
       socket.off('room:unmute_request', onUnmuteRequest)
       socket.off('room:forced_leave_seat', onForcedLeaveSeat)
-      socket.off('room:kicked', onKicked)
+    socket.off('room:kicked', onKicked)
+      socket.off('room:host_seat_lock_updated', onHostSeatLockUpdated)
       socket.off('room:toast', onToast)
       socket.off('room:error', onError)
     }

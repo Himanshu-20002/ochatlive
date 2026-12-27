@@ -147,7 +147,7 @@ function serializeComment(c: CommentWithAuthor, likedSet: Set<string>) {
       name: c.author.name,
       avatarUrl: sanitizePublicMediaUrl(c.author.avatarUrl) ?? '/images/ochat-logo.png',
       officialTier: c.author.officialTier,
-      isVerified: c.author.officialTier !== 'NONE',
+      isVerified: c.author.officialTier !== 'NONE' || Boolean((c.author as { isHost?: boolean }).isHost),
     },
   }
 }
@@ -158,6 +158,7 @@ const commentAuthorSelect = {
   name: true,
   avatarUrl: true,
   officialTier: true,
+  isHost: true,
 } as const
 
 export async function momentsInteractionsRoutes(app: FastifyInstance) {
