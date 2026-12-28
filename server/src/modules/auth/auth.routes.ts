@@ -67,6 +67,7 @@ export function serializeUser(user: {
   followingCount?: number
   followersCount?: number
   visitorsCount?: number
+  lastVisitorsSeenAt?: Date | null
   createdAt: Date
   profileMusic?: {
     trackId: string
@@ -107,6 +108,7 @@ export function serializeUser(user: {
     followingCount: user.followingCount ?? 0,
     followersCount: user.followersCount ?? 0,
     visitorsCount: user.visitorsCount ?? 0,
+    lastVisitorsSeenAt: user.lastVisitorsSeenAt ? user.lastVisitorsSeenAt.toISOString() : null,
     profileMusic: user.profileMusic
       ? {
           ...user.profileMusic,
@@ -230,7 +232,7 @@ export async function authRoutes(app: FastifyInstance) {
     return reply.code(200).send({
       user: serializeUser(user),
       wallet: user.wallet,
-      needsOnboarding: !user.isAdultVerified || user.photos.length === 0,
+      needsOnboarding: !user.isAdultVerified,
       accessToken,
     })
   })

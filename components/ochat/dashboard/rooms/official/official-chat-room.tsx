@@ -39,7 +39,7 @@ import {
   RoomSeatEmojiSheet,
   RoomUnmuteRequestModal,
 } from '../shared/room-action-sheets'
-import { RoomChatComposer } from '../shared/room-chat-composer'
+import { RoomControlDock } from '../shared/room-control-dock'
 import { RoomChatFeed } from '../shared/room-chat-feed'
 import { RoomExitModal } from '../shared/room-exit-modal'
 import { useRoomSocketEvents } from '../shared/use-room-socket-events'
@@ -125,8 +125,8 @@ export function OfficialChatRoom() {
   const currentUserGender: 'boy' | 'girl' = user?.gender === 'GIRL' ? 'girl' : 'boy'
   const canTakeHostSeat = Boolean(
     user?.isHost ||
-      user?.officialTier === 'INTERNAL' ||
-      user?.officialTier === 'EXTERNAL',
+    user?.officialTier === 'INTERNAL' ||
+    user?.officialTier === 'EXTERNAL',
   )
 
   const [seats, setSeats] = useState<OfficialSeat[]>(createEmptyOfficialSeats)
@@ -694,8 +694,8 @@ export function OfficialChatRoom() {
           </button>
         </div>
       )}
-      {viewers.length > 0 && (
-        <div className="relative z-20 flex justify-end px-3.5 pb-0.5">
+      <div className="relative z-20 flex h-8 shrink-0 items-center justify-end px-3.5">
+        {viewers.length > 0 ? (
           <button
             type="button"
             onClick={() => setActiveSheet((prev) => (prev === 'viewers' ? 'none' : 'viewers'))}
@@ -734,8 +734,17 @@ export function OfficialChatRoom() {
               </span>
             )}
           </button>
-        </div>
-      )}
+        ) : (
+          <button
+            type="button"
+            onClick={() => setActiveSheet((prev) => (prev === 'viewers' ? 'none' : 'viewers'))}
+            aria-label="0 viewers in audience"
+            className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-white/55 transition-colors hover:text-white/80"
+          >
+            Audience · 0
+          </button>
+        )}
+      </div>
 
       {/* Floating Toast */}
       {toastText && (
@@ -789,7 +798,7 @@ export function OfficialChatRoom() {
               <PalaceSeat
                 key={seat.id}
                 seat={seat}
-                locked={!canTakeHostSeat && !hostSeatsUnlocked}
+                locked={!hostSeatsUnlocked}
                 onClick={handleSeatClick}
                 entranceDelay={`${200 + idx * 60}ms`}
                 activeEmoji={seat.occupant?.userId ? seatEmojis[seat.occupant.userId] : null}
@@ -848,7 +857,7 @@ export function OfficialChatRoom() {
       {/* Live Chat Stream over Seamless Carpet Fade */}
       <div
         style={{ animationDelay: '370ms' }}
-        className="animate-palace-rise relative z-10 flex min-h-0 flex-1 flex-col justify-end px-3.5 pb-1.5"
+        className="animate-palace-rise relative z-10 flex min-h-0 flex-1 flex-col justify-end overflow-hidden px-3.5 pb-1.5"
       >
         {/* Right-Bottom Floating Widgets & Reaction Bursts */}
         <div className="pointer-events-none absolute right-2.5 bottom-3 z-20 flex flex-col items-center gap-2">
@@ -866,6 +875,15 @@ export function OfficialChatRoom() {
 
           <button
             type="button"
+            onClick={() => setActiveSheet('gifts')}
+            aria-label="Open gifts"
+            className="pointer-events-auto grid size-9 place-items-center rounded-full border border-amber-300/45 bg-gradient-to-b from-amber-300 to-amber-500 text-[#261844] shadow-lg transition-transform hover:scale-105 active:scale-95"
+          >
+            <Gift className="size-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveSheet('games')}
             aria-label="Lounge activities"
             className="pointer-events-auto grid size-9 place-items-center rounded-full border border-purple-300/40 bg-[#2b194b]/85 text-purple-100 shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
@@ -874,13 +892,15 @@ export function OfficialChatRoom() {
           </button>
         </div>
 
-        <RoomChatFeed
-          messages={messages}
-          onPruneExpired={handlePruneExpiredMessages}
-          listRef={chatListRef}
-          variant="official"
-          className="relative z-10 min-h-0 flex-none overscroll-contain pr-14"
-        />
+        <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden">
+          <RoomChatFeed
+            messages={messages}
+            onPruneExpired={handlePruneExpiredMessages}
+            listRef={chatListRef}
+            variant="official"
+            className="relative z-10 max-h-full min-h-0 flex-none overscroll-contain pr-14"
+          />
+        </div>
 
         {/* Quick Reaction Chips */}
         <div className="relative z-10 mt-1.5 flex shrink-0 gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -905,65 +925,19 @@ export function OfficialChatRoom() {
           isExiting && 'translate-y-4 opacity-0',
         )}
       >
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              const next = !isAudioOn
-              setIsAudioOn(next)
-              showToast(next ? 'Room audio unmuted' : 'Room audio muted')
-            }}
-            aria-label={isAudioOn ? 'Mute room audio' : 'Unmute room audio'}
-            className={cn(
-              'grid size-9 shrink-0 place-items-center rounded-full border transition-transform active:scale-95',
-              isAudioOn
-                ? 'border-white/15 bg-white/10 text-white/90'
-                : 'border-rose-300/40 bg-rose-500/20 text-rose-200',
-            )}
-          >
-            {isAudioOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleMic}
-            aria-label={isMicOn ? 'Mute microphone' : 'Unmute microphone'}
-            className={cn(
-              'grid size-9 shrink-0 place-items-center rounded-full border transition-transform active:scale-95',
-              isMicOn
-                ? 'border-emerald-300/60 bg-emerald-500/25 text-emerald-200'
-                : 'border-white/15 bg-white/10 text-white/80',
-            )}
-          >
-            {isMicOn ? <Mic className="size-4" /> : <MicOff className="size-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenEmojiPicker}
-            aria-label="Send seat emoji"
-            aria-expanded={showEmojiPicker}
-            className={cn(
-              'grid size-9 shrink-0 place-items-center rounded-full border transition-transform active:scale-95',
-              showEmojiPicker
-                ? 'border-amber-300/60 bg-amber-400/25 text-amber-200'
-                : 'border-white/15 bg-white/10 text-white/80',
-            )}
-          >
-            <Smile className="size-4" aria-hidden="true" />
-          </button>
-
-          <RoomChatComposer onSend={handleSendChatText} />
-
-          <button
-            type="button"
-            onClick={() => setActiveSheet('gifts')}
-            aria-label="Open gifts"
-            className="grid size-9 shrink-0 place-items-center rounded-full border border-amber-300/45 bg-gradient-to-b from-amber-300 to-amber-500 text-[#261844] shadow-sm transition-transform active:scale-95"
-          >
-            <Gift className="size-4" aria-hidden="true" />
-          </button>
-        </div>
+        <RoomControlDock
+          onSendChat={handleSendChatText}
+          isMicOn={isMicOn}
+          onToggleMic={handleToggleMic}
+          isAudioOn={isAudioOn}
+          onToggleAudio={() => {
+            const next = !isAudioOn
+            setIsAudioOn(next)
+            showToast(next ? 'Room audio unmuted' : 'Room audio muted')
+          }}
+          showEmojiPicker={showEmojiPicker}
+          onToggleEmojiPicker={handleOpenEmojiPicker}
+        />
       </footer>
 
       {/* Royal Gift Sheet */}

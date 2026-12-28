@@ -12,6 +12,7 @@ import { prisma } from './db/prisma'
 import { authRoutes } from './modules/auth/auth.routes'
 import { chatRoutes } from './modules/chat/chat.routes'
 import { economyRoutes } from './modules/economy/economy.routes'
+import { dynoRoutes } from './modules/games/dyno.routes'
 import { healthRoutes } from './modules/health/health.routes'
 import { homeRoutes } from './modules/home/home.routes'
 import { missionsRoutes } from './modules/missions/missions.routes'
@@ -105,6 +106,7 @@ async function bootstrap() {
   await app.register(roomsRoutes)
   await app.register(usersRoutes)
   await app.register(economyRoutes)
+  await app.register(dynoRoutes)
 
   attachSockets(app.server, async (token: string) => {
     try {

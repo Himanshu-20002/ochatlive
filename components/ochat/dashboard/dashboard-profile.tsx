@@ -65,6 +65,11 @@ import { ProfileMusicPlayer } from './profile-music-player'
 import { ProfileSettingsDrawer } from './profile-settings-drawer'
 import { ProfileZoneBadge } from './profile-zone-badge'
 import { useUserProfileSheet } from './user-profile-sheet'
+import { CoinStoreDrawer } from './coin-store-drawer'
+import {
+  SocialConnectionsSheet,
+  type SocialConnectionsTab,
+} from './social-connections-sheet'
 import { VipUpgradeDrawer } from './vip-upgrade-drawer'
 
 type SettingsItem = {
@@ -156,6 +161,9 @@ export function DashboardProfile() {
   const [editError, setEditError] = useState<string | null>(null)
   const [avatarUploading, setAvatarUploading] = useState(false)
   const avatarFileInputRef = useRef<HTMLInputElement>(null)
+  const [socialSheetTab, setSocialSheetTab] = useState<SocialConnectionsTab | null>(null)
+  const [visitorsSeenInSession, setVisitorsSeenInSession] = useState(false)
+  const [isCoinStoreOpen, setIsCoinStoreOpen] = useState(false)
 
   const displayInterests = user?.interests?.length ? user.interests : profileInterests
 
@@ -194,15 +202,19 @@ export function DashboardProfile() {
 
   const liveSocialStats = user
     ? [
-      { label: 'Following', value: String(user.followingCount ?? 0), hasDot: false },
-      { label: 'Followers', value: String(user.followersCount ?? 0), hasDot: false },
+      { key: 'following' as const, label: 'Following', value: String(user.followingCount ?? 0), hasDot: false },
+      { key: 'followers' as const, label: 'Followers', value: String(user.followersCount ?? 0), hasDot: false },
       {
+        key: 'visitors' as const,
         label: 'Visitors',
         value: String(user.visitorsCount ?? 0),
-        hasDot: (user.visitorsCount ?? 0) > 0,
+        hasDot: (user.visitorsCount ?? 0) > 0 && !user.lastVisitorsSeenAt && !visitorsSeenInSession,
       },
     ]
-    : profileSocialStats
+    : profileSocialStats.map((stat) => ({
+      ...stat,
+      key: stat.label.toLowerCase() as SocialConnectionsTab,
+    }))
 
   const liveWallet: ProfileWalletItem[] = [
     {
@@ -317,20 +329,38 @@ export function DashboardProfile() {
         <section aria-label="Profile wallet and voice intro" className="relative flex h-52 flex-col justify-between">
           <div className="flex items-center justify-between gap-2 px-3.5 pt-[max(env(safe-area-inset-top),0.85rem)]">
             <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {liveWallet.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-label={`${item.amount} ${item.label}, add more`}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/30 bg-surface/90 py-1 pr-1 pl-2 text-xs font-extrabold text-ink shadow-xs backdrop-blur-md transition-transform active:scale-95"
-                >
-                  <WalletIcon accent={item.accent} />
-                  <span>{item.amount}</span>
-                  <span className="grid size-4.5 place-items-center rounded-full bg-lavender text-surface">
-                    <Plus className="size-3 stroke-[3]" aria-hidden="true" />
-                  </span>
-                </button>
-              ))}
+              {liveWallet.map((item) =>
+                item.id === 'exp' ? (
+                  <Link
+                    key={item.id}
+                    href="/dashboard/missions"
+                    aria-label={`${item.amount} ${item.label}, go to missions`}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/30 bg-surface/90 py-1 pr-1 pl-2 text-xs font-extrabold text-ink shadow-xs backdrop-blur-md transition-transform active:scale-95"
+                  >
+                    <WalletIcon accent={item.accent} />
+                    <span>{item.amount}</span>
+                    <span className="grid size-4.5 place-items-center rounded-full bg-lavender text-surface">
+                      <Plus className="size-3 stroke-[3]" aria-hidden="true" />
+                    </span>
+                  </Link>
+                ) : (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (item.id === 'coins') setIsCoinStoreOpen(true)
+                    }}
+                    aria-label={`${item.amount} ${item.label}, add more`}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/30 bg-surface/90 py-1 pr-1 pl-2 text-xs font-extrabold text-ink shadow-xs backdrop-blur-md transition-transform active:scale-95"
+                  >
+                    <WalletIcon accent={item.accent} />
+                    <span>{item.amount}</span>
+                    <span className="grid size-4.5 place-items-center rounded-full bg-lavender text-surface">
+                      <Plus className="size-3 stroke-[3]" aria-hidden="true" />
+                    </span>
+                  </button>
+                ),
+              )}
             </div>
 
             <button
@@ -487,9 +517,18 @@ export function DashboardProfile() {
         </section>
 
         {/* Social Stats Card (Following | Followers | Visitors) */}
-        <dl className="mx-3.5 mt-3 grid grid-cols-3 divide-x divide-line rounded-[22px] border border-line bg-surface py-3.5 text-center shadow-card">
+        <dl className="mx-3.5 mt-3 grid grid-cols-3 divide-x divide-line rounded-[22px] border border-line bg-surface py-2 text-center shadow-card">
           {liveSocialStats.map((stat) => (
-            <div key={stat.label} className="flex flex-col items-center gap-0.5 px-2">
+            <button
+              key={stat.label}
+              type="button"
+              onClick={() => {
+                if (!user) return
+                if (stat.key === 'visitors') setVisitorsSeenInSession(true)
+                setSocialSheetTab(stat.key)
+              }}
+              className="flex flex-col items-center gap-0.5 px-2 py-1.5 transition-transform active:scale-95"
+            >
               <dd className="relative inline-flex items-center text-lg font-extrabold tracking-tight text-ink">
                 {stat.value}
                 {stat.hasDot && (
@@ -497,7 +536,7 @@ export function DashboardProfile() {
                 )}
               </dd>
               <dt className="text-[11px] font-medium text-ink-soft">{stat.label}</dt>
-            </div>
+            </button>
           ))}
         </dl>
 
@@ -1061,6 +1100,21 @@ export function DashboardProfile() {
         open={isVipOpen}
         onClose={() => setIsVipOpen(false)}
       />
+
+      <CoinStoreDrawer
+        open={isCoinStoreOpen}
+        onClose={() => setIsCoinStoreOpen(false)}
+      />
+
+      {user && (
+        <SocialConnectionsSheet
+          open={Boolean(socialSheetTab)}
+          initialTab={socialSheetTab ?? 'following'}
+          userId={user.id}
+          onClose={() => setSocialSheetTab(null)}
+          onVisitorsOpened={() => setVisitorsSeenInSession(true)}
+        />
+      )}
     </div>
   )
 }

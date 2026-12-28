@@ -271,11 +271,18 @@ export function GoogleAuthPanel({
     }
 
     if (gsiInitializedForClientId !== GOOGLE_CLIENT_ID) {
+      const isHttps = window.location.protocol === 'https:'
       win.google.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
         callback: (res) => activeGoogleCredentialHandler?.(res),
-        ux_mode: 'redirect',
-        login_uri: `${window.location.origin}/api/auth/google/callback`,
+        ...(isHttps
+          ? {
+              ux_mode: 'redirect',
+              login_uri: `${window.location.origin}/api/auth/google/callback`,
+            }
+          : {
+              ux_mode: 'popup',
+            }),
       })
       gsiInitializedForClientId = GOOGLE_CLIENT_ID
     }

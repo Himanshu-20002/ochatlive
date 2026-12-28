@@ -1,8 +1,22 @@
 'use client'
 
-import { ChevronLeft, Coins, Play, RotateCcw, Trophy } from 'lucide-react'
+import { ChevronLeft, Coins, Crown, Loader2, Play, RotateCcw, Trophy } from 'lucide-react'
 import Link from 'next/link'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+
+import { OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
+import { VerifiedTick } from '@/components/ochat/verified-tick'
+import { PRESET_AVATARS } from '@/Data/onboarding-data'
+import { resolveAvatarUrl } from '@/lib/auth-client'
+import { getDmSocket } from '@/lib/chat-client'
+import {
+  fetchDynoLeaderboard,
+  submitDynoScore,
+  type DynoLeaderboardEntry,
+} from '@/lib/dyno-client'
+import { cn } from '@/lib/utils'
+import { useDashboardSession } from '../dashboard-session-provider'
+import { useUserProfileSheet } from '../user-profile-sheet'
 
 const LOGICAL_W = 400
 const LOGICAL_H = 240
@@ -67,14 +81,31 @@ function createInitialState(): GameState {
 }
 
 export function DynoRunGame() {
+  const { user } = useDashboardSession()
+  const { openUserProfile } = useUserProfileSheet()
+
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const leaderboardRef = useRef<HTMLElement>(null)
   const stateRef = useRef<GameState>(createInitialState())
   const statusRef = useRef<'idle' | 'playing' | 'gameover'>('idle')
+  const submittedRunRef = useRef(false)
+  const pendingBroadcastRef = useRef<{
+    entries: DynoLeaderboardEntry[]
+    totalPlayers: number
+  } | null>(null)
 
   const [status, setStatus] = useState<'idle' | 'playing' | 'gameover'>('idle')
   const [score, setScore] = useState(0)
   const [coins, setCoins] = useState(0)
   const [bestScore, setBestScore] = useState(0)
+
+  const [entries, setEntries] = useState<DynoLeaderboardEntry[]>([])
+  const [totalPlayers, setTotalPlayers] = useState(0)
+  const [myRank, setMyRank] = useState<number | null>(null)
+  const [myEntry, setMyEntry] = useState<DynoLeaderboardEntry | null>(null)
+  const [lbLoading, setLbLoading] = useState(true)
+  const [lbError, setLbError] = useState<string | null>(null)
+  const [isNewBest, setIsNewBest] = useState(false)
 
   useEffect(() => {
     try {
@@ -84,6 +115,118 @@ export function DynoRunGame() {
       // Ignore storage errors
     }
   }, [])
+
+  const loadLeaderboard = useCallback(async (signal?: AbortSignal) => {
+    setLbError(null)
+    try {
+      const data = await fetchDynoLeaderboard(20, signal)
+      if (signal?.aborted) return
+      setEntries(data.entries)
+      setTotalPlayers(data.totalPlayers)
+      setMyRank(data.myRank)
+      setMyEntry(data.myEntry)
+      if (data.myEntry && data.myEntry.bestScore > 0) {
+        setBestScore((prev) => {
+          const next = Math.max(prev, data.myEntry!.bestScore)
+          try {
+            window.localStorage.setItem(BEST_SCORE_KEY, String(next))
+          } catch {
+            // Ignore storage errors
+          }
+          return next
+        })
+      }
+    } catch (err) {
+      if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) return
+      setLbError(err instanceof Error ? err.message : 'Could not load leaderboard')
+    } finally {
+      if (!signal?.aborted) setLbLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadLeaderboard(controller.signal)
+    return () => controller.abort()
+  }, [loadLeaderboard])
+
+  // Real-time Socket.IO sync across all connected users
+  useEffect(() => {
+    const socket = getDmSocket()
+    if (!socket) return
+
+    const onLeaderboardUpdated = (payload: {
+      entries?: DynoLeaderboardEntry[]
+      totalPlayers?: number
+    }) => {
+      if (!Array.isArray(payload?.entries)) return
+      const snapshot = {
+        entries: payload.entries,
+        totalPlayers: typeof payload.totalPlayers === 'number' ? payload.totalPlayers : payload.entries.length,
+      }
+      if (statusRef.current === 'playing') {
+        pendingBroadcastRef.current = snapshot
+        return
+      }
+      setEntries(snapshot.entries)
+      setTotalPlayers(snapshot.totalPlayers)
+      if (user?.id) {
+        const idx = snapshot.entries.findIndex((e) => e.userId === user.id)
+        if (idx >= 0) {
+          setMyRank(idx + 1)
+          setMyEntry(snapshot.entries[idx])
+        }
+      }
+    }
+
+    socket.on('dyno:leaderboard_updated', onLeaderboardUpdated)
+    return () => {
+      socket.off('dyno:leaderboard_updated', onLeaderboardUpdated)
+    }
+  }, [user?.id])
+
+  // Refresh leaderboard when returning to tab
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden && statusRef.current !== 'playing') {
+        void loadLeaderboard()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [loadLeaderboard])
+
+  // Submit score once on gameover & flush any buffered live updates
+  useEffect(() => {
+    if (status === 'playing') {
+      submittedRunRef.current = false
+      setIsNewBest(false)
+      return
+    }
+
+    if (pendingBroadcastRef.current) {
+      const buffered = pendingBroadcastRef.current
+      pendingBroadcastRef.current = null
+      setEntries(buffered.entries)
+      setTotalPlayers(buffered.totalPlayers)
+    }
+
+    if (status === 'gameover' && !submittedRunRef.current && score > 0 && user) {
+      submittedRunRef.current = true
+      void submitDynoScore(score, coins)
+        .then((res) => {
+          setEntries(res.entries)
+          setTotalPlayers(res.totalPlayers)
+          setMyRank(res.myRank)
+          setMyEntry(res.myEntry)
+          setIsNewBest(res.isNewBest)
+          if (res.bestScore > 0) {
+            setBestScore((prev) => Math.max(prev, res.bestScore))
+          }
+        })
+        .catch(() => {})
+    }
+  }, [status, score, coins, user])
 
   const startGame = useCallback(() => {
     stateRef.current = createInitialState()
@@ -355,6 +498,17 @@ export function DynoRunGame() {
     return () => window.cancelAnimationFrame(rafId)
   }, [])
 
+  const handleOpenProfile = useCallback(
+    (userId: string, name: string, avatar: string) => {
+      openUserProfile(userId, { name, avatarUrl: avatar })
+    },
+    [openUserProfile],
+  )
+
+  const handleRetryLeaderboard = useCallback(() => {
+    void loadLeaderboard()
+  }, [loadLeaderboard])
+
   return (
     <div className="flex flex-1 flex-col bg-canvas px-4 pt-4 pb-6">
       {/* Top Bar */}
@@ -369,10 +523,19 @@ export function DynoRunGame() {
 
         <h1 className="font-serif text-xl font-semibold text-ink">🦖 Dyno Run</h1>
 
-        <div className="inline-flex items-center gap-1 rounded-full bg-cream px-3 py-1.5 text-xs font-extrabold text-plum-text">
+        <button
+          type="button"
+          onClick={() => {
+            if (statusRef.current !== 'playing') {
+              leaderboardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+          }}
+          aria-label="View global leaderboard"
+          className="inline-flex items-center gap-1 rounded-full bg-cream px-3 py-1.5 text-xs font-extrabold text-plum-text transition-transform active:scale-95"
+        >
           <Trophy className="size-3.5 text-gold" aria-hidden="true" />
           <span>{bestScore}</span>
-        </div>
+        </button>
       </header>
 
       {/* Live Scoreboard */}
@@ -428,6 +591,229 @@ export function DynoRunGame() {
       <p className="mt-3 text-center text-xs text-ink-soft">
         Tip: You can double-tap mid-air to clear tall double-cactus hurdles!
       </p>
+
+      {/* Live Global Leaderboard (memoized so 60fps score ticks never re-render rows) */}
+      <DynoLeaderboardCard
+        sectionRef={leaderboardRef}
+        entries={entries}
+        totalPlayers={totalPlayers}
+        myRank={myRank}
+        myEntry={myEntry}
+        loading={lbLoading}
+        error={lbError}
+        isNewBest={isNewBest}
+        isPlaying={status === 'playing'}
+        currentUserId={user?.id}
+        onRetry={handleRetryLeaderboard}
+        onSelectPlayer={handleOpenProfile}
+      />
     </div>
   )
 }
+
+type DynoLeaderboardCardProps = {
+  sectionRef: React.RefObject<HTMLElement | null>
+  entries: DynoLeaderboardEntry[]
+  totalPlayers: number
+  myRank: number | null
+  myEntry: DynoLeaderboardEntry | null
+  loading: boolean
+  error: string | null
+  isNewBest: boolean
+  isPlaying: boolean
+  currentUserId?: string
+  onRetry: () => void
+  onSelectPlayer: (userId: string, name: string, avatar: string) => void
+}
+
+const DynoLeaderboardCard = memo(function DynoLeaderboardCard({
+  sectionRef,
+  entries,
+  totalPlayers,
+  myRank,
+  myEntry,
+  loading,
+  error,
+  isNewBest,
+  isPlaying,
+  currentUserId,
+  onRetry,
+  onSelectPlayer,
+}: DynoLeaderboardCardProps) {
+  return (
+    <section
+      ref={sectionRef}
+      aria-label="Dyno Run Global Leaderboard"
+      className="mt-5 rounded-3xl border border-line bg-surface p-4 shadow-card [contain:layout_style]"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="grid size-8 place-items-center rounded-2xl bg-amber-100 text-amber-600">
+            <Trophy className="size-4" aria-hidden="true" />
+          </span>
+          <div>
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-sm font-extrabold text-ink">Global Leaderboard</h2>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" aria-hidden="true" />
+                LIVE
+              </span>
+            </div>
+            <p className="text-[11px] text-ink-soft">
+              {totalPlayers > 0
+                ? `${totalPlayers} player${totalPlayers === 1 ? '' : 's'} ranked worldwide`
+                : 'Be the first to set a global record'}
+            </p>
+          </div>
+        </div>
+
+        {isNewBest && (
+          <span className="rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-xs">
+            New Best!
+          </span>
+        )}
+      </div>
+
+      {/* Pinned Your Rank Banner */}
+      {myEntry && (
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-amber-300/50 bg-amber-50/70 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-full bg-amber-400/20 text-xs font-black text-amber-800">
+              #{myRank ?? myEntry.rank}
+            </span>
+            <span className="text-xs font-extrabold text-ink">Your Best Rank</span>
+          </div>
+          <div className="flex items-center gap-3 text-xs font-extrabold tabular-nums">
+            <span className="flex items-center gap-1 text-amber-700">
+              <Coins className="size-3.5 text-gold" aria-hidden="true" />
+              {myEntry.bestCoins}
+            </span>
+            <span className="text-ink">{myEntry.bestScore} pts</span>
+          </div>
+        </div>
+      )}
+
+      {/* Top 20 List */}
+      <div className="mt-3">
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-xs font-semibold text-ink-soft">
+            <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
+            <span>Syncing global scores...</span>
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center gap-2 py-6 text-center">
+            <p className="text-xs font-semibold text-rose-600">{error}</p>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="rounded-full bg-primary px-3.5 py-1 text-xs font-bold text-white"
+            >
+              Retry
+            </button>
+          </div>
+        ) : entries.length === 0 ? (
+          <p className="py-6 text-center text-xs text-ink-soft">
+            No scores recorded yet. Tap &quot;Tap to Start&quot; above to claim #1!
+          </p>
+        ) : (
+          <ul className="space-y-1.5">
+            {entries.map((entry) => {
+              const avatar = resolveAvatarUrl(entry.avatarUrl) || PRESET_AVATARS[0].src
+              const isSelf = currentUserId === entry.userId
+              const rankBadgeClass =
+                entry.rank === 1
+                  ? 'bg-amber-400 text-amber-950'
+                  : entry.rank === 2
+                    ? 'bg-slate-300 text-slate-900'
+                    : entry.rank === 3
+                      ? 'bg-orange-300 text-orange-950'
+                      : 'bg-surface-soft text-ink-soft'
+
+              return (
+                <li key={entry.userId}>
+                  <button
+                    type="button"
+                    disabled={isPlaying}
+                    onClick={() => onSelectPlayer(entry.userId, entry.name, avatar)}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-2.5 rounded-2xl border px-3 py-2 text-left transition-colors',
+                      isSelf
+                        ? 'border-primary/35 bg-primary/5'
+                        : 'border-line/70 bg-surface-soft/45 hover:bg-surface-soft',
+                    )}
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <span
+                        className={cn(
+                          'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-black',
+                          rankBadgeClass,
+                        )}
+                      >
+                        {entry.rank === 1 ? (
+                          <Crown className="size-3.5 fill-current" aria-hidden="true" />
+                        ) : (
+                          entry.rank
+                        )}
+                      </span>
+
+                      <div className="relative size-9 shrink-0">
+                        <OfficialAvatarFrame
+                          tier={entry.officialTier}
+                          className="size-9"
+                          frameClassName="h-[138%] w-[138%]"
+                        >
+                          <img
+                            src={avatar}
+                            alt={entry.name}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
+                                e.currentTarget.src = PRESET_AVATARS[0].src
+                              }
+                            }}
+                            className="size-9 rounded-full border border-line/60 object-cover"
+                          />
+                        </OfficialAvatarFrame>
+                        {entry.online && (
+                          <span
+                            aria-label="Online"
+                            className="absolute right-0 bottom-0 z-20 size-2.5 rounded-full border-2 border-surface bg-emerald-500"
+                          />
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1">
+                          <span className="truncate text-xs font-extrabold text-ink">
+                            {entry.name}
+                            {isSelf ? ' (You)' : ''}
+                          </span>
+                          {entry.officialTier !== 'NONE' && (
+                            <VerifiedTick className="size-3 shrink-0" />
+                          )}
+                        </div>
+                        <p className="text-[10px] font-medium text-ink-soft">
+                          Lv.{entry.level} • {entry.gamesPlayed} run{entry.gamesPlayed === 1 ? '' : 's'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 text-right tabular-nums">
+                      <p className="text-xs font-black text-ink">{entry.bestScore}</p>
+                      <p className="flex items-center justify-end gap-0.5 text-[10px] font-bold text-amber-600">
+                        <Coins className="size-2.5 text-gold" aria-hidden="true" />
+                        {entry.bestCoins}
+                      </p>
+                    </div>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
+  )
+})

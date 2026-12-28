@@ -159,7 +159,7 @@ export async function usersRoutes(app: FastifyInstance) {
       return reply.code(404).send({ error: 'User not found' })
     }
 
-    // Throttled visitor increment + real-time push to the visited user's active session
+    // Throttled visitor increment + ProfileVisitor upsert + real-time push
     let visitorsCount = Math.max(0, user.visitorsCount)
     if (shouldRecordVisit(viewerId, targetId)) {
       visitorsCount += 1
@@ -173,6 +173,14 @@ export async function usersRoutes(app: FastifyInstance) {
           emitToUser(targetId, 'profile:stats', {
             visitorsCount: Math.max(0, updated.visitorsCount),
           })
+        })
+        .catch(() => {})
+
+      prisma.profileVisitor
+        .upsert({
+          where: { profileUserId_visitorId: { profileUserId: targetId, visitorId: viewerId } },
+          create: { profileUserId: targetId, visitorId: viewerId, visitedAt: new Date(), visitCount: 1 },
+          update: { visitedAt: new Date(), visitCount: { increment: 1 } },
         })
         .catch(() => {})
     }
@@ -1011,4 +1019,378 @@ export async function usersRoutes(app: FastifyInstance) {
       return reply.send(storage.openDownloadStream(fileId))
     },
   )
+
+  type SocialCursor = { ts: Date; id: string }
+
+  function encodeSocialCursor(ts: Date, id: string): string {
+    return Buffer.from(JSON.stringify({ ts: ts.toISOString(), id })).toString('base64url')
+  }
+
+  function decodeSocialCursor(raw?: string): SocialCursor | null {
+    if (!raw) return null
+    try {
+      const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as {
+        ts?: string
+        id?: string
+      }
+      if (!parsed.ts || !parsed.id || !OBJECT_ID_RE.test(parsed.id)) return null
+      const ts = new Date(parsed.ts)
+      if (Number.isNaN(ts.getTime())) return null
+      return { ts, id: parsed.id }
+    } catch {
+      return null
+    }
+  }
+
+  function parseListLimit(raw?: string): number {
+    const n = Number(raw)
+    if (!Number.isFinite(n) || n <= 0) return 20
+    return Math.min(50, Math.floor(n))
+  }
+
+  async function getBlockedUserSet(viewerId: string): Promise<Set<string>> {
+    const blocks = await prisma.userBlock.findMany({
+      where: { OR: [{ blockerId: viewerId }, { blockedId: viewerId }] },
+      select: { blockerId: true, blockedId: true },
+    })
+    const set = new Set<string>()
+    for (const b of blocks) {
+      set.add(b.blockerId === viewerId ? b.blockedId : b.blockerId)
+    }
+    return set
+  }
+
+  async function hydrateSocialUserMap(viewerId: string, userIds: string[]) {
+    const uniqueIds = Array.from(new Set(userIds)).filter((id) => OBJECT_ID_RE.test(id))
+    if (uniqueIds.length === 0) return new Map<string, Record<string, unknown>>()
+
+    const [users, viewerFollows, reverseFollows] = await Promise.all([
+      prisma.user.findMany({
+        where: { id: { in: uniqueIds }, isBanned: false },
+        select: {
+          id: true,
+          numericId: true,
+          name: true,
+          avatarUrl: true,
+          gender: true,
+          level: true,
+          officialTier: true,
+          subscriptionTier: true,
+          bio: true,
+        },
+      }),
+      prisma.userFollow.findMany({
+        where: { followerId: viewerId, followingId: { in: uniqueIds } },
+        select: { followingId: true },
+      }),
+      prisma.userFollow.findMany({
+        where: { followerId: { in: uniqueIds }, followingId: viewerId },
+        select: { followerId: true },
+      }),
+    ])
+
+    const followingSet = new Set(viewerFollows.map((f) => f.followingId))
+    const followerSet = new Set(reverseFollows.map((f) => f.followerId))
+    const map = new Map<string, Record<string, unknown>>()
+
+    for (const u of users) {
+      map.set(u.id, {
+        id: u.id,
+        numericId: u.numericId,
+        name: u.name,
+        avatarUrl: sanitizePublicMediaUrl(u.avatarUrl),
+        gender: u.gender,
+        level: u.level,
+        officialTier: u.officialTier ?? 'NONE',
+        subscriptionTier: u.subscriptionTier,
+        bio: u.bio,
+        online: isUserOnline(u.id),
+        isSelf: u.id === viewerId,
+        isFollowing: followingSet.has(u.id),
+        followsYou: followerSet.has(u.id),
+      })
+    }
+    return map
+  }
+
+  // Paginated Following List
+  app.get<{
+    Params: { userId: string }
+    Querystring: { limit?: string; cursor?: string }
+  }>('/api/v1/users/:userId/following', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const viewerId = decoded.sub
+    const targetId = request.params.userId === 'me' ? viewerId : request.params.userId
+    if (!OBJECT_ID_RE.test(targetId)) {
+      return reply.code(400).send({ error: 'Invalid user ID' })
+    }
+
+    const limit = parseListLimit(request.query.limit)
+    const cursor = decodeSocialCursor(request.query.cursor)
+    const blockedSet = await getBlockedUserSet(viewerId)
+
+    const rows = await prisma.userFollow.findMany({
+      where: {
+        followerId: targetId,
+        ...(blockedSet.size > 0 ? { followingId: { notIn: Array.from(blockedSet) } } : {}),
+        ...(cursor
+          ? {
+              OR: [
+                { createdAt: { lt: cursor.ts } },
+                { createdAt: cursor.ts, id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      select: { id: true, followingId: true, createdAt: true },
+    })
+
+    const hasMore = rows.length > limit
+    const pageRows = hasMore ? rows.slice(0, limit) : rows
+    const userMap = await hydrateSocialUserMap(
+      viewerId,
+      pageRows.map((r) => r.followingId),
+    )
+
+    const items = pageRows
+      .map((r) => userMap.get(r.followingId))
+      .filter((item): item is Record<string, unknown> => Boolean(item))
+
+    const last = pageRows[pageRows.length - 1]
+    const nextCursor = hasMore && last ? encodeSocialCursor(last.createdAt, last.id) : null
+    return reply.send({ items, nextCursor })
+  })
+
+  // Paginated Followers List
+  app.get<{
+    Params: { userId: string }
+    Querystring: { limit?: string; cursor?: string }
+  }>('/api/v1/users/:userId/followers', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const viewerId = decoded.sub
+    const targetId = request.params.userId === 'me' ? viewerId : request.params.userId
+    if (!OBJECT_ID_RE.test(targetId)) {
+      return reply.code(400).send({ error: 'Invalid user ID' })
+    }
+
+    const limit = parseListLimit(request.query.limit)
+    const cursor = decodeSocialCursor(request.query.cursor)
+    const blockedSet = await getBlockedUserSet(viewerId)
+
+    const rows = await prisma.userFollow.findMany({
+      where: {
+        followingId: targetId,
+        ...(blockedSet.size > 0 ? { followerId: { notIn: Array.from(blockedSet) } } : {}),
+        ...(cursor
+          ? {
+              OR: [
+                { createdAt: { lt: cursor.ts } },
+                { createdAt: cursor.ts, id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      select: { id: true, followerId: true, createdAt: true },
+    })
+
+    const hasMore = rows.length > limit
+    const pageRows = hasMore ? rows.slice(0, limit) : rows
+    const userMap = await hydrateSocialUserMap(
+      viewerId,
+      pageRows.map((r) => r.followerId),
+    )
+
+    const items = pageRows
+      .map((r) => userMap.get(r.followerId))
+      .filter((item): item is Record<string, unknown> => Boolean(item))
+
+    const last = pageRows[pageRows.length - 1]
+    const nextCursor = hasMore && last ? encodeSocialCursor(last.createdAt, last.id) : null
+    return reply.send({ items, nextCursor })
+  })
+
+  // Paginated Profile Visitors List (self-only)
+  app.get<{
+    Querystring: { limit?: string; cursor?: string }
+  }>('/api/v1/users/me/visitors', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const viewerId = decoded.sub
+    const limit = parseListLimit(request.query.limit)
+    const cursor = decodeSocialCursor(request.query.cursor)
+    const blockedSet = await getBlockedUserSet(viewerId)
+
+    if (!cursor) {
+      prisma.user
+        .update({
+          where: { id: viewerId },
+          data: { lastVisitorsSeenAt: new Date() },
+        })
+        .catch(() => {})
+    }
+
+    const rows = await prisma.profileVisitor.findMany({
+      where: {
+        profileUserId: viewerId,
+        ...(blockedSet.size > 0 ? { visitorId: { notIn: Array.from(blockedSet) } } : {}),
+        ...(cursor
+          ? {
+              OR: [
+                { visitedAt: { lt: cursor.ts } },
+                { visitedAt: cursor.ts, id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ visitedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      select: { id: true, visitorId: true, visitedAt: true, visitCount: true },
+    })
+
+    const hasMore = rows.length > limit
+    const pageRows = hasMore ? rows.slice(0, limit) : rows
+    const userMap = await hydrateSocialUserMap(
+      viewerId,
+      pageRows.map((r) => r.visitorId),
+    )
+
+    const items = pageRows
+      .map((r) => {
+        const user = userMap.get(r.visitorId)
+        if (!user) return null
+        return {
+          ...user,
+          visitedAt: r.visitedAt.toISOString(),
+          visitCount: r.visitCount,
+        }
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+
+    const last = pageRows[pageRows.length - 1]
+    const nextCursor = hasMore && last ? encodeSocialCursor(last.visitedAt, last.id) : null
+    return reply.send({ items, nextCursor })
+  })
+
+  // Discover People to Follow (excludes self, blocked, and already-followed users)
+  app.get<{
+    Querystring: { limit?: string; cursor?: string; q?: string }
+  }>('/api/v1/users/discover', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const viewerId = decoded.sub
+    const limit = parseListLimit(request.query.limit)
+    const cursor = decodeSocialCursor(request.query.cursor)
+    const q = (request.query.q ?? '').trim()
+
+    const [blockedSet, alreadyFollowing] = await Promise.all([
+      getBlockedUserSet(viewerId),
+      prisma.userFollow.findMany({
+        where: { followerId: viewerId },
+        select: { followingId: true },
+      }),
+    ])
+
+    const excludeIds = new Set<string>([viewerId, ...blockedSet, ...alreadyFollowing.map((f) => f.followingId)])
+    const numericQuery = /^\d+$/.test(q) ? Number(q) : null
+
+    const rows = await prisma.user.findMany({
+      where: {
+        isBanned: false,
+        id: { notIn: Array.from(excludeIds) },
+        ...(q
+          ? numericQuery !== null
+            ? {
+                OR: [
+                  { numericId: numericQuery },
+                  { name: { contains: q, mode: 'insensitive' } },
+                ],
+              }
+            : { name: { contains: q, mode: 'insensitive' } }
+          : {}),
+        ...(cursor
+          ? {
+              OR: [
+                { createdAt: { lt: cursor.ts } },
+                { createdAt: cursor.ts, id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      select: {
+        id: true,
+        numericId: true,
+        name: true,
+        avatarUrl: true,
+        gender: true,
+        level: true,
+        officialTier: true,
+        subscriptionTier: true,
+        bio: true,
+        createdAt: true,
+      },
+    })
+
+    const hasMore = rows.length > limit
+    const pageRows = hasMore ? rows.slice(0, limit) : rows
+
+    const reverseFollows =
+      pageRows.length > 0
+        ? await prisma.userFollow.findMany({
+            where: {
+              followerId: { in: pageRows.map((u) => u.id) },
+              followingId: viewerId,
+            },
+            select: { followerId: true },
+          })
+        : []
+    const followerSet = new Set(reverseFollows.map((f) => f.followerId))
+
+    const items = pageRows.map((u) => ({
+      id: u.id,
+      numericId: u.numericId,
+      name: u.name,
+      avatarUrl: sanitizePublicMediaUrl(u.avatarUrl),
+      gender: u.gender,
+      level: u.level,
+      officialTier: u.officialTier ?? 'NONE',
+      subscriptionTier: u.subscriptionTier,
+      bio: u.bio,
+      online: isUserOnline(u.id),
+      isSelf: false,
+      isFollowing: false,
+      followsYou: followerSet.has(u.id),
+    }))
+
+    const last = pageRows[pageRows.length - 1]
+    const nextCursor = hasMore && last ? encodeSocialCursor(last.createdAt, last.id) : null
+    return reply.send({ items, nextCursor })
+  })
 }

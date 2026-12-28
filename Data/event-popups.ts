@@ -32,17 +32,6 @@ export type EventPopupItem = {
  */
 export const EVENT_POPUPS: EventPopupItem[] = [
   {
-    id: 'christmas-2026',
-    title: 'Merry Christmas',
-    subtitle: 'May this Christmas bring happiness, peace and new joys to you and your loved ones.',
-    imageUrl: '/images/events/christmas-event.jpg',
-    ctaLabel: 'Celebrate Now',
-    ctaHref: '/dashboard/rooms',
-    layout: 'poster',
-    frequency: 'every-visit',
-    enabled: true,
-  },
-  {
     id: 'new-year-2027',
     title: 'Happy New Year 2027',
     subtitle: 'Ring in 2027 live with friends, music, and party rooms on OChat!',

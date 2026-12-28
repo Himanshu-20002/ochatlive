@@ -40,7 +40,7 @@ import {
   RoomSeatEmojiSheet,
   RoomUnmuteRequestModal,
 } from '../shared/room-action-sheets'
-import { RoomChatComposer } from '../shared/room-chat-composer'
+import { RoomControlDock } from '../shared/room-control-dock'
 import { RoomChatFeed } from '../shared/room-chat-feed'
 import { RoomExitModal } from '../shared/room-exit-modal'
 import { useRoomSocketEvents } from '../shared/use-room-socket-events'
@@ -245,15 +245,15 @@ export function GamePartyRoom() {
         seatNumber: s.seatNumber,
         occupant: s.occupant
           ? {
-              userId: s.occupant.userId,
-              name: s.occupant.name,
-              avatar: s.occupant.avatar,
-              gender: s.occupant.gender,
-              officialTier: s.occupant.officialTier,
-              isMuted: s.occupant.isMuted,
-              isSpeaking: false,
-              isCurrentUser: s.occupant.userId === currentUserId,
-            }
+            userId: s.occupant.userId,
+            name: s.occupant.name,
+            avatar: s.occupant.avatar,
+            gender: s.occupant.gender,
+            officialTier: s.occupant.officialTier,
+            isMuted: s.occupant.isMuted,
+            isSpeaking: false,
+            isCurrentUser: s.occupant.userId === currentUserId,
+          }
           : undefined,
       })),
     )
@@ -534,8 +534,8 @@ export function GamePartyRoom() {
           </button>
         </div>
       )}
-      {viewers.length > 0 && (
-        <div className="relative z-20 flex justify-end px-3.5 pb-1">
+      <div className="relative z-20 flex h-8 shrink-0 items-center justify-end px-3.5">
+        {viewers.length > 0 ? (
           <button
             type="button"
             onClick={() => setActiveSheet((prev) => (prev === 'viewers' ? 'none' : 'viewers'))}
@@ -576,11 +576,20 @@ export function GamePartyRoom() {
               </span>
             )}
           </button>
-        </div>
-      )}
+        ) : (
+          <button
+            type="button"
+            onClick={() => setActiveSheet((prev) => (prev === 'viewers' ? 'none' : 'viewers'))}
+            aria-label="0 viewers in audience"
+            className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-white/55 transition-colors hover:text-white/80"
+          >
+            Audience · 0
+          </button>
+        )}
+      </div>
 
       {/* 20-Seat Royal Throne Grid (Always 20 Royal Thrones, + button when empty) */}
-      <section aria-label="20 party seats" className="relative z-10 px-2 pt-1">
+      <section aria-label="20 party seats" className="relative z-10 px-2 pt-1 [contain:layout_style]">
         <div className="grid grid-cols-5 gap-x-1 gap-y-1.5">
           {partySeats.map((seat) => (
             <ThroneSeat
@@ -618,110 +627,70 @@ export function GamePartyRoom() {
 
       {/* Compact Translucent Glass Room Chat */}
       <section aria-label="Room chat" className="relative z-10 mt-2 flex min-h-0 flex-1 flex-col px-3.5 pb-2">
-        <RoomChatFeed
-          messages={partyFeedMessages}
-          onPruneExpired={handlePruneExpiredMessages}
-          listRef={chatListRef}
-          variant="party"
-        />
-
-        {/* Floating Reaction Hearts on right */}
-        <div aria-hidden="true" className="pointer-events-none absolute right-5 bottom-2 z-30">
-          {reactionBursts.map((id) => (
-            <Heart
-              key={id}
-              className="animate-heart-launch absolute right-0 bottom-0 size-6 fill-rose-500 text-rose-400 drop-shadow-sm"
-            />
-          ))}
-        </div>
-      </section>
-
-      {/* Streamlined Bottom Control Dock */}
-      <footer className="relative z-20 border-t border-white/10 bg-night-deep/90 px-3 pt-2.5 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
-        <div className="flex items-center gap-2">
-          <RoomChatComposer
-            onSend={handleSendChatText}
-            placeholder="Say something..."
-            wrapperClassName="gap-1.5 py-1.5 pr-1.5 pl-3.5"
-            sendButtonClassName="size-7 bg-lavender text-surface"
-          />
-
-          <button
-            type="button"
-            onClick={handleToggleMic}
-            aria-label={isMicOn ? 'Mute microphone' : 'Unmute microphone'}
-            aria-pressed={isMicOn}
-            className={cn(
-              'grid size-10 shrink-0 place-items-center rounded-full border transition-all active:scale-90',
-              isMicOn
-                ? 'border-emerald-300/60 bg-emerald-500/30 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.45)]'
-                : 'border-white/15 bg-white/10 text-surface/80',
-            )}
-          >
-            {isMicOn ? <Mic className="size-4.5" /> : <MicOff className="size-4.5" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenEmojiPicker}
-            aria-label="Send seat emoji"
-            aria-expanded={showEmojiPicker}
-            className={cn(
-              'grid size-10 shrink-0 place-items-center rounded-full border transition-all active:scale-90',
-              showEmojiPicker
-                ? 'border-amber-300/60 bg-amber-400/25 text-amber-200'
-                : 'border-white/15 bg-white/10 text-surface/80',
-            )}
-          >
-            <Smile className="size-4.5" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const next = !isSpeakerOn
-              setIsSpeakerOn(next)
-              showToast(next ? 'Room speaker on' : 'Room speaker muted')
-            }}
-            aria-label={isSpeakerOn ? 'Mute room speaker' : 'Unmute room speaker'}
-            aria-pressed={isSpeakerOn}
-            className={cn(
-              'grid size-10 shrink-0 place-items-center rounded-full border transition-all active:scale-90',
-              isSpeakerOn
-                ? 'border-white/15 bg-white/10 text-surface/85'
-                : 'border-rose-400/50 bg-rose-500/25 text-rose-200',
-            )}
-          >
-            {isSpeakerOn ? <Volume2 className="size-4.5" /> : <VolumeX className="size-4.5" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveSheet((prev) => (prev === 'games' ? 'none' : 'games'))}
-            aria-label="Open party games"
-            className="grid size-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 text-amber-200 transition-transform active:scale-90"
-          >
-            <Gamepad2 className="size-4.5" aria-hidden="true" />
-          </button>
+        {/* Right-Bottom Floating Widgets & Reaction Bursts (consistent with Official Chat Room) */}
+        <div className="pointer-events-none absolute right-3 bottom-3 z-30 flex flex-col items-center gap-2">
+          <div aria-hidden="true" className="relative h-16 w-9">
+            {reactionBursts.map((id) => (
+              <Heart
+                key={id}
+                className="animate-heart-launch absolute right-1 bottom-0 size-6 fill-rose-500 text-rose-400 drop-shadow-sm"
+              />
+            ))}
+          </div>
 
           <button
             type="button"
             onClick={() => setActiveSheet((prev) => (prev === 'gifts' ? 'none' : 'gifts'))}
             aria-label="Send a room gift"
-            className="btn-gem-gift grid size-10 shrink-0 place-items-center rounded-[14px] text-surface transition-transform active:scale-90"
+            className="pointer-events-auto grid size-9 place-items-center rounded-full border border-amber-300/45 bg-gradient-to-b from-amber-300 to-amber-500 text-[#261844] shadow-lg transition-transform hover:scale-105 active:scale-95"
           >
-            <Gift className="size-4.5 stroke-[2.3]" aria-hidden="true" />
+            <Gift className="size-4" aria-hidden="true" />
           </button>
 
           <button
             type="button"
             onClick={handleReactionBurst}
             aria-label="Send heart reaction"
-            className="btn-gem-heart grid size-10 shrink-0 place-items-center rounded-[14px] text-surface transition-transform active:scale-90"
+            className="pointer-events-auto grid size-9 place-items-center rounded-full border border-rose-300/35 bg-night-deep/80 text-rose-300 shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
           >
-            <Heart className="size-4.5 fill-surface" aria-hidden="true" />
+            <Heart className="size-4 fill-rose-400 text-rose-300" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSheet((prev) => (prev === 'games' ? 'none' : 'games'))}
+            aria-label="Open party games"
+            className="pointer-events-auto grid size-9 place-items-center rounded-full border border-purple-300/40 bg-night-deep/80 text-amber-200 shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
+          >
+            <Gamepad2 className="size-4 text-amber-300" aria-hidden="true" />
           </button>
         </div>
+
+        <RoomChatFeed
+          messages={partyFeedMessages}
+          onPruneExpired={handlePruneExpiredMessages}
+          listRef={chatListRef}
+          variant="party"
+          className="pr-14"
+        />
+      </section>
+
+      {/* Streamlined Right-Handed Bottom Control Dock */}
+      <footer className="relative z-20 border-t border-white/10 bg-night-deep/90 px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+        <RoomControlDock
+          onSendChat={handleSendChatText}
+          composerPlaceholder="Say something..."
+          isMicOn={isMicOn}
+          onToggleMic={handleToggleMic}
+          isAudioOn={isSpeakerOn}
+          onToggleAudio={() => {
+            const next = !isSpeakerOn
+            setIsSpeakerOn(next)
+            showToast(next ? 'Room speaker on' : 'Room speaker muted')
+          }}
+          showEmojiPicker={showEmojiPicker}
+          onToggleEmojiPicker={handleOpenEmojiPicker}
+        />
       </footer>
 
       {/* Bottom Sheet: Mini Games Picker */}

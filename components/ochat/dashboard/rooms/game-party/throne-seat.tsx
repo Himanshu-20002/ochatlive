@@ -1,6 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Plus } from 'lucide-react'
-import Image from 'next/image'
 import { memo } from 'react'
 
 import { OfficialAvatarFrame } from '@/components/ochat/official-avatar-frame'
@@ -30,21 +29,19 @@ export const ThroneSeat = memo(function ThroneSeat({
         aria-label={`Take seat ${seat.seatNumber}`}
         className="group flex flex-col items-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
       >
-        <div className="relative flex h-[80px] w-[68px] items-center justify-center sm:h-[86px] sm:w-[74px]">
+        <div className="relative flex h-[84px] w-[72px] items-center justify-center sm:h-[90px] sm:w-[78px]">
           {/* Always-visible Royal Throne chair for open seats */}
-          <Image
+          <img
             src={THRONE_IMAGES.boy}
             alt=""
-            fill
-            loading="eager"
+            draggable={false}
             decoding="async"
-            sizes="74px"
-            className="pointer-events-none object-contain opacity-80 transition-transform duration-150 group-hover:scale-105 group-hover:opacity-100"
+            className="pointer-events-none absolute inset-0 h-full w-full object-contain opacity-80 transition-transform duration-150 group-hover:scale-105 group-hover:opacity-100"
           />
 
           {/* Plus button nestled right on the empty chair backrest */}
-          <span className="relative z-10 -mt-2.5 grid size-7 place-items-center rounded-full border border-amber-200/60 bg-night-deep/80 text-amber-200 shadow-sm transition-transform duration-150 group-hover:scale-110 group-hover:border-amber-300 group-hover:bg-amber-400/25 group-active:scale-95 sm:size-7.5">
-            <Plus className="size-3.5 stroke-[2.8]" aria-hidden="true" />
+          <span className="relative z-10 -mt-2 grid size-9 place-items-center rounded-full border border-amber-200/60 bg-night-deep/80 text-amber-200 shadow-sm transition-transform duration-150 group-hover:scale-110 group-hover:border-amber-300 group-hover:bg-amber-400/25 group-active:scale-95 sm:size-10">
+            <Plus className="size-4 stroke-[2.8]" aria-hidden="true" />
           </span>
         </div>
 
@@ -64,39 +61,39 @@ export const ThroneSeat = memo(function ThroneSeat({
       aria-label={`${occupant.name} on ${isGirl ? 'pink' : 'purple'} throne`}
       className="group flex flex-col items-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
     >
-      <div className="relative flex h-[80px] w-[68px] items-center justify-center sm:h-[86px] sm:w-[74px]">
-        {/* Subtle spotlight / speaking glow behind throne */}
+      <div className="relative flex h-[84px] w-[72px] items-center justify-center sm:h-[90px] sm:w-[78px]">
+        {/* Zero-blur radial spotlight behind throne */}
         <span
           aria-hidden="true"
           className={cn(
-            'pointer-events-none absolute inset-1 rounded-full blur-sm transition-opacity',
-            isGirl ? 'bg-pink-400/40' : 'bg-purple-400/45',
-            occupant.isSpeaking ? 'animate-pulse opacity-100' : 'opacity-35',
+            'pointer-events-none absolute inset-1 rounded-full transition-opacity',
+            isGirl
+              ? 'bg-[radial-gradient(circle,rgba(244,114,182,0.38)_0%,transparent_70%)]'
+              : 'bg-[radial-gradient(circle,rgba(192,132,252,0.4)_0%,transparent_70%)]',
+            occupant.isSpeaking ? 'animate-pulse opacity-100' : 'opacity-45',
           )}
         />
 
         {/* Custom Purple (Boys) or Pink (Girls) Royal Throne */}
-        <Image
+        <img
           src={throneSrc}
           alt=""
-          fill
-          loading="eager"
+          draggable={false}
           decoding="async"
-          sizes="74px"
-          className="pointer-events-none object-contain transition-transform duration-150 group-hover:scale-105"
+          className="pointer-events-none absolute inset-0 h-full w-full object-contain transition-transform duration-150 group-hover:scale-105"
         />
 
-        {/* Player portrait nestled cleanly inside the throne backrest */}
-        <span className="relative z-10 -mt-2.5 block size-7 sm:size-7.5">
+        {/* Larger player portrait nestled cleanly inside the throne backrest */}
+        <span className="relative z-10 -mt-2 block size-10 sm:size-11">
           {isSpeaking && <SeatSpeakingWave tone={isGirl ? 'pink' : 'emerald'} />}
           <OfficialAvatarFrame
             tier={occupant.officialTier}
             className="size-full"
-            frameClassName="h-[155%] w-[155%]"
+            frameClassName="h-[148%] w-[148%]"
           >
             <span
               className={cn(
-                'relative block size-full overflow-hidden rounded-full ring-[1.5px] shadow-card transition-transform duration-200 group-hover:scale-105',
+                'relative block size-full overflow-hidden rounded-full ring-2 shadow-card transition-transform duration-200 group-hover:scale-105',
                 isSpeaking
                   ? isGirl
                     ? 'ring-pink-300 shadow-[0_0_12px_rgba(244,114,182,0.95)]'
@@ -107,6 +104,7 @@ export const ThroneSeat = memo(function ThroneSeat({
               <img
                 src={occupant.avatar}
                 alt={occupant.name}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={(e) => {
                   if (e.currentTarget.src !== window.location.origin + PRESET_AVATARS[0].src) {
@@ -135,7 +133,7 @@ export const ThroneSeat = memo(function ThroneSeat({
       </div>
 
       {/* Crisp single-line name */}
-      <span className="inline-flex max-w-[60px] items-center gap-0.5 truncate text-[10px] font-bold text-surface">
+      <span className="inline-flex max-w-[68px] items-center gap-0.5 truncate text-[10.5px] font-bold text-surface">
         <span className="truncate">{occupant.name}</span>
       </span>
     </button>

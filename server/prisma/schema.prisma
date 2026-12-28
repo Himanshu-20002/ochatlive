@@ -119,9 +119,10 @@ model User {
   xp                Int              @default(0)
   checkInStreak     Int              @default(0)
   lastCheckInIstDay String?
-  followingCount   Int              @default(0)
-  followersCount   Int              @default(0)
-  visitorsCount    Int              @default(0)
+  followingCount     Int              @default(0)
+  followersCount     Int              @default(0)
+  visitorsCount      Int              @default(0)
+  lastVisitorsSeenAt DateTime?
   subscriptionTier SubscriptionTier @default(FREE)
   officialTier     OfficialTier     @default(NONE)
   isHost           Boolean          @default(false)
@@ -176,6 +177,24 @@ model CoinTransaction {
   createdAt   DateTime @default(now())
 
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model CoinOrder {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId            String    @db.ObjectId
+  packageId         Int
+  coins             Int
+  amountInr         Int
+  provider          String    // SANDBOX | RAZORPAY
+  providerOrderId   String    @unique
+  providerPaymentId String?
+  status            String    @default("PENDING") // PENDING | PAID | FAILED
+  createdAt         DateTime  @default(now())
+  paidAt            DateTime?
+
+  @@index([userId, createdAt(sort: Desc)])
 }
 
 model RelationshipTag {
@@ -383,8 +402,19 @@ model UserFollow {
   createdAt   DateTime @default(now())
 
   @@unique([followerId, followingId])
-  @@index([followerId])
-  @@index([followingId])
+  @@index([followerId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([followingId, createdAt(sort: Desc), id(sort: Desc)])
+}
+
+model ProfileVisitor {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  profileUserId String   @db.ObjectId
+  visitorId     String   @db.ObjectId
+  visitedAt     DateTime @default(now())
+  visitCount    Int      @default(1)
+
+  @@unique([profileUserId, visitorId])
+  @@index([profileUserId, visitedAt(sort: Desc), id(sort: Desc)])
 }
 
 model GiftRecord {
@@ -633,4 +663,17 @@ model MomentMediaAsset {
   @@index([momentId, status])
   @@index([status, expiresAt])
   @@index([status, deleteAfter])
+}
+
+model DynoScore {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @unique @db.ObjectId
+  bestScore   Int      @default(0)
+  bestCoins   Int      @default(0)
+  totalCoins  Int      @default(0)
+  gamesPlayed Int      @default(0)
+  achievedAt  DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([bestScore(sort: Desc), achievedAt(sort: Asc), id(sort: Asc)])
 }

@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { type ChangeEvent, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, memo, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import {
@@ -34,7 +34,11 @@ type ProfileMomentsCardProps = {
   onPhotosChange: (photos: OChatUserPhoto[]) => void
 }
 
-export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: ProfileMomentsCardProps) {
+export const ProfileMomentsCard = memo(function ProfileMomentsCard({
+  photos,
+  isOwner = true,
+  onPhotosChange,
+}: ProfileMomentsCardProps) {
   const [uploading, setUploading] = useState(false)
   const [busyPhotoId, setBusyPhotoId] = useState<string | null>(null)
   const [liking, setLiking] = useState(false)
@@ -179,20 +183,21 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
           </p>
         )}
 
-        {/* Asymmetric 3-Photo Bento Collage */}
-        <div className="relative mt-3 grid h-[232px] grid-cols-[1.52fr_1fr] grid-rows-[minmax(0,1fr)] gap-2.5">
+        {/* Asymmetric 3-Photo Bento Collage (portrait-friendly height, full-scene object-contain, zero GPU blur cost) */}
+        <div className="relative mt-3 grid h-[276px] grid-cols-[1.25fr_1fr] grid-rows-[minmax(0,1fr)] gap-2.5 sm:h-[304px]">
           {/* Left Hero Slot */}
           {heroPhoto ? (
             <button
               type="button"
               onClick={() => setLightboxIndex(0)}
               aria-label="View main photo"
-              className="group relative h-full min-h-0 w-full overflow-hidden rounded-[20px] bg-canvas text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
+              className="group relative h-full min-h-0 w-full overflow-hidden rounded-[20px] bg-gradient-to-br from-[#23163b] via-[#170f29] to-[#0f0a1c] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
             >
               <img
                 src={heroPhoto.url}
                 alt="Main Moment"
-                className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                decoding="async"
+                className="relative z-10 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
               />
             </button>
           ) : (
@@ -224,15 +229,17 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
                     type="button"
                     onClick={() => setLightboxIndex(idx)}
                     aria-label={`View moment ${idx + 1}`}
-                    className="group relative h-full min-h-0 w-full overflow-hidden rounded-[18px] bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
+                    className="group relative h-full min-h-0 w-full overflow-hidden rounded-[18px] bg-gradient-to-br from-[#23163b] via-[#170f29] to-[#0f0a1c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
                   >
                     <img
                       src={photo.url}
                       alt={`Moment ${idx + 1}`}
-                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                      loading="lazy"
+                      decoding="async"
+                      className="relative z-10 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
                     />
                     {idx === 2 && extraCount > 0 && (
-                      <span className="absolute inset-0 grid place-items-center bg-night-deep/45 text-sm font-black text-white backdrop-blur-[1px]">
+                      <span className="absolute inset-0 z-20 grid place-items-center bg-night-deep/45 text-sm font-black text-white backdrop-blur-[1px]">
                         +{extraCount}
                       </span>
                     )}
@@ -477,4 +484,4 @@ export function ProfileMomentsCard({ photos, isOwner = true, onPhotosChange }: P
         )}
     </>
   )
-}
+})
