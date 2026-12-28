@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
@@ -52,6 +53,16 @@ const TIER_RANK: Record<string, number> = {
 
 const vipUpgradeSchema = z.object({
   tier: z.enum(['BASIC', 'PREMIUM', 'VIP_PRO']),
+})
+
+const createCoinOrderSchema = z.object({
+  packageId: z.number().int().min(1).max(GOLD_COIN_PACKAGES.length),
+})
+
+const verifyCoinOrderSchema = z.object({
+  orderId: z.string().trim().min(1).max(64),
+  providerPaymentId: z.string().trim().max(128).optional(),
+  signature: z.string().trim().max(256).optional(),
 })
 
 export async function economyRoutes(app: FastifyInstance) {
@@ -137,6 +148,198 @@ export async function economyRoutes(app: FastifyInstance) {
       ok: true,
       subscriptionTier: updatedUser.subscriptionTier,
       wallet: updatedWallet,
+    })
+  })
+
+  // Create a Coin Purchase Order (server-authoritative pricing)
+  app.post('/api/v1/economy/coins/order', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const parsed = createCoinOrderSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Invalid coin package selected.' })
+    }
+
+    const pkg = GOLD_COIN_PACKAGES.find((p) => p.id === parsed.data.packageId)
+    if (!pkg) {
+      return reply.code(404).send({ error: 'Coin package not found.' })
+    }
+
+    const userId = decoded.sub
+    const razorpayKeyId = process.env.RAZORPAY_KEY_ID?.trim()
+    const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET?.trim()
+
+    if (!razorpayKeyId || !razorpayKeySecret) {
+      return reply.code(503).send({ error: 'Coin purchases are coming soon.' })
+    }
+
+    let provider: 'SANDBOX' | 'RAZORPAY' = 'SANDBOX'
+    let providerOrderId = `sbx_${crypto.randomUUID()}`
+
+    if (razorpayKeyId && razorpayKeySecret) {
+      const auth = Buffer.from(`${razorpayKeyId}:${razorpayKeySecret}`).toString('base64')
+      const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: pkg.priceInr * 100,
+          currency: 'INR',
+          receipt: `ochat_${userId.slice(-8)}_${Date.now()}`,
+          notes: { userId, packageId: String(pkg.id), coins: String(pkg.coins) },
+        }),
+      })
+      if (rzpRes.ok) {
+        const rzpData = (await rzpRes.json()) as { id?: string }
+        if (rzpData.id) {
+          provider = 'RAZORPAY'
+          providerOrderId = rzpData.id
+        }
+      }
+    }
+
+    const order = await prisma.coinOrder.create({
+      data: {
+        userId,
+        packageId: pkg.id,
+        coins: pkg.coins,
+        amountInr: pkg.priceInr,
+        provider,
+        providerOrderId,
+        status: 'PENDING',
+      },
+    })
+
+    return reply.send({
+      orderId: order.id,
+      providerOrderId: order.providerOrderId,
+      mode: provider === 'RAZORPAY' ? 'razorpay' : 'sandbox',
+      razorpayKeyId: provider === 'RAZORPAY' ? razorpayKeyId : undefined,
+      package: pkg,
+    })
+  })
+
+  // Verify & Credit Coin Order (idempotent atomic credit)
+  app.post('/api/v1/economy/coins/verify', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const parsed = verifyCoinOrderSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Invalid verification payload.' })
+    }
+
+    const userId = decoded.sub
+    const order = await prisma.coinOrder.findUnique({
+      where: { id: parsed.data.orderId },
+    })
+
+    if (!order || order.userId !== userId) {
+      return reply.code(404).send({ error: 'Order not found.' })
+    }
+
+    if (order.status === 'PAID') {
+      const wallet = await prisma.wallet.findUnique({ where: { userId } })
+      return reply.send({ ok: true, coinsAdded: order.coins, wallet })
+    }
+
+    if (order.provider === 'RAZORPAY') {
+      const secret = process.env.RAZORPAY_KEY_SECRET?.trim()
+      if (!secret || !parsed.data.providerPaymentId || !parsed.data.signature) {
+        return reply.code(400).send({ error: 'Missing payment verification signature.' })
+      }
+      const expected = crypto
+        .createHmac('sha256', secret)
+        .update(`${order.providerOrderId}|${parsed.data.providerPaymentId}`)
+        .digest('hex')
+      if (expected !== parsed.data.signature) {
+        await prisma.coinOrder.update({
+          where: { id: order.id },
+          data: { status: 'FAILED' },
+        })
+        return reply.code(400).send({ error: 'Payment signature verification failed.' })
+      }
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.coinOrder.updateMany({
+        where: { id: order.id, userId, status: 'PENDING' },
+        data: {
+          status: 'PAID',
+          providerPaymentId: parsed.data.providerPaymentId ?? `sbx_pay_${Date.now()}`,
+          paidAt: new Date(),
+        },
+      })
+
+      if (claimed.count === 0) {
+        const wallet = await tx.wallet.findUnique({ where: { userId } })
+        return { wallet }
+      }
+
+      const wallet = await tx.wallet.upsert({
+        where: { userId },
+        create: { userId, purchasedGoldCoins: 50 + order.coins },
+        update: { purchasedGoldCoins: { increment: order.coins } },
+      })
+
+      await tx.coinTransaction.create({
+        data: {
+          userId,
+          kind: 'RECHARGE',
+          amount: order.coins,
+          balanceType: 'PURCHASED',
+          referenceId: order.id,
+        },
+      })
+
+      return { wallet }
+    })
+
+    return reply.send({
+      ok: true,
+      coinsAdded: order.coins,
+      wallet: result.wallet,
+    })
+  })
+
+  // Recent Coin Transactions History
+  app.get('/api/v1/economy/coins/history', async (request, reply) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' })
+    }
+
+    const items = await prisma.coinTransaction.findMany({
+      where: { userId: decoded.sub },
+      orderBy: { createdAt: 'desc' },
+      take: 25,
+      select: {
+        id: true,
+        kind: true,
+        amount: true,
+        balanceType: true,
+        createdAt: true,
+      },
+    })
+
+    return reply.send({
+      items: items.map((item) => ({
+        ...item,
+        createdAt: item.createdAt.toISOString(),
+      })),
     })
   })
 }

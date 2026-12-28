@@ -1,7 +1,7 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowDownToLine, Mic, MicOff, ShieldAlert, User, UserX, X } from 'lucide-react'
+import { ArrowDownToLine, Mic, MicOff, User, UserX, X } from 'lucide-react'
 import { memo } from 'react'
 
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
@@ -64,13 +64,7 @@ export const RoomModerationSheet = memo(function RoomModerationSheet({
                   className="size-11 shrink-0 rounded-full border border-amber-300/40 object-cover"
                 />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="truncate text-sm font-black text-white">{target.name}</p>
-                    <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300/30 bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
-                      <ShieldAlert className="size-2.5" aria-hidden="true" />
-                      Admin
-                    </span>
-                  </div>
+                  <p className="truncate text-sm font-black text-white">{target.name}</p>
                   <p className="text-[11px] font-semibold text-white/60">
                     {isSeated ? `Seated at #${target.seatNumber}` : 'In Audience'}
                   </p>

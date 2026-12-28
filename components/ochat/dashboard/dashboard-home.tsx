@@ -56,7 +56,7 @@ export function DashboardHome() {
       </div>
 
       {/* Persistent Home-only Floating Create Post (+) Button */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-30 mx-auto flex max-w-md justify-end px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-30 mx-auto flex max-w-md justify-end pr-2 pl-4">
         <button
           type="button"
           onClick={openCreateComposer}

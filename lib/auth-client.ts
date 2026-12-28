@@ -40,6 +40,7 @@ export type OChatUserProfile = {
   followingCount?: number
   followersCount?: number
   visitorsCount?: number
+  lastVisitorsSeenAt?: string | null
   createdAt?: string
   isNewUser?: boolean
 }

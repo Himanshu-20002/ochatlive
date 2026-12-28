@@ -196,12 +196,6 @@ export async function photosRoutes(app: FastifyInstance) {
       return reply.code(404).send({ error: 'Photo not found.' })
     }
 
-    if (current.length <= 1) {
-      return reply.code(400).send({
-        error: 'At least one profile photo is required. Upload another photo before deleting this one.',
-      })
-    }
-
     await prisma.userPhoto.delete({ where: { id: target.id } })
     await deleteStoredPhoto(target.publicId)
 

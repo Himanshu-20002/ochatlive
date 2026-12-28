@@ -17,7 +17,7 @@ type DashboardTab = {
 const dashboardTabs: DashboardTab[] = [
   { href: '/dashboard', label: 'Home', icon: House },
   { href: '/dashboard/rooms', label: 'Room', icon: Radio },
-  { href: '/dashboard/reels', label: 'Reels', icon: Clapperboard, elevated: true },
+  { href: '/dashboard/reels', label: 'Live', icon: Clapperboard, elevated: true },
   { href: '/dashboard/chat', label: 'Chat', icon: MessageCircle },
   { href: '/dashboard/profile', label: 'Me', icon: CircleUserRound },
 ]

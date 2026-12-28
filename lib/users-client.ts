@@ -399,3 +399,84 @@ export async function upgradeVipTier(
   }
   return data as { ok: boolean; subscriptionTier: VipTierId; wallet: OChatWallet }
 }
+
+export type SocialUserItem = {
+  id: string
+  numericId: number
+  name: string
+  avatarUrl: string | null
+  gender: string
+  level: number
+  officialTier: OfficialTier
+  subscriptionTier: string
+  bio: string | null
+  online: boolean
+  isSelf: boolean
+  isFollowing: boolean
+  followsYou: boolean
+  visitedAt?: string
+  visitCount?: number
+}
+
+export type SocialUserPage = {
+  items: SocialUserItem[]
+  nextCursor: string | null
+}
+
+async function fetchSocialList(
+  path: string,
+  opts?: { limit?: number; cursor?: string | null; q?: string; signal?: AbortSignal },
+): Promise<SocialUserPage> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Please sign in to view this list')
+
+  const params = new URLSearchParams()
+  if (opts?.limit) params.set('limit', String(opts.limit))
+  if (opts?.cursor) params.set('cursor', opts.cursor)
+  if (opts?.q) params.set('q', opts.q)
+  const qs = params.toString()
+
+  const res = await fetch(`${API_BASE_URL}${path}${qs ? `?${qs}` : ''}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: opts?.signal,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.error ?? 'Could not load users')
+  }
+  return {
+    items: Array.isArray(data.items) ? (data.items as SocialUserItem[]) : [],
+    nextCursor: typeof data.nextCursor === 'string' ? data.nextCursor : null,
+  }
+}
+
+export function fetchUserFollowing(
+  userId: string,
+  opts?: { limit?: number; cursor?: string | null; signal?: AbortSignal },
+): Promise<SocialUserPage> {
+  return fetchSocialList(`/api/v1/users/${encodeURIComponent(userId)}/following`, opts)
+}
+
+export function fetchUserFollowers(
+  userId: string,
+  opts?: { limit?: number; cursor?: string | null; signal?: AbortSignal },
+): Promise<SocialUserPage> {
+  return fetchSocialList(`/api/v1/users/${encodeURIComponent(userId)}/followers`, opts)
+}
+
+export function fetchMyVisitors(opts?: {
+  limit?: number
+  cursor?: string | null
+  signal?: AbortSignal
+}): Promise<SocialUserPage> {
+  return fetchSocialList('/api/v1/users/me/visitors', opts)
+}
+
+export function fetchDiscoverUsers(opts?: {
+  limit?: number
+  cursor?: string | null
+  q?: string
+  signal?: AbortSignal
+}): Promise<SocialUserPage> {
+  return fetchSocialList('/api/v1/users/discover', opts)
+}

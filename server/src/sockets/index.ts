@@ -228,6 +228,10 @@ export function emitToUser(userId: string, event: string, payload: unknown): voi
   dmNamespaceRef?.to(`user:${userId}`).emit(event, payload)
 }
 
+export function emitToAll(event: string, payload: unknown): void {
+  dmNamespaceRef?.emit(event, payload)
+}
+
 export function attachSockets(
   httpServer: HttpServer,
   verifyToken?: (token: string) => Promise<{ sub: string } | null>,
@@ -380,14 +384,14 @@ export function attachSockets(
       seatNumber: idx + 1,
       occupant: occ
         ? {
-            userId: occ.userId,
-            socketId: occ.socketId,
-            name: occ.name,
-            avatar: occ.avatar,
-            gender: occ.gender,
-            officialTier: occ.officialTier ?? 'NONE',
-            isMuted: occ.isMuted,
-          }
+          userId: occ.userId,
+          socketId: occ.socketId,
+          name: occ.name,
+          avatar: occ.avatar,
+          gender: occ.gender,
+          officialTier: occ.officialTier ?? 'NONE',
+          isMuted: occ.isMuted,
+        }
         : null,
     }))
 
@@ -499,8 +503,8 @@ export function attachSockets(
     const authUserPromise: Promise<string | null> =
       rawRoomToken && verifyToken
         ? verifyToken(rawRoomToken)
-            .then((decoded) => decoded?.sub ?? null)
-            .catch(() => null)
+          .then((decoded) => decoded?.sub ?? null)
+          .catch(() => null)
         : Promise.resolve(null)
 
     socket.on(
@@ -601,8 +605,8 @@ export function attachSockets(
         if (cached && cached.expiresAt > Date.now()) {
           canSitOnHostThrone = Boolean(
             cached.isHost ||
-              cached.officialTier === 'INTERNAL' ||
-              cached.officialTier === 'EXTERNAL',
+            cached.officialTier === 'INTERNAL' ||
+            cached.officialTier === 'EXTERNAL',
           )
         } else {
           const verifiedId =
@@ -611,11 +615,11 @@ export function attachSockets(
               : await authUserPromise
           const dbUser = verifiedId
             ? await prisma.user
-                .findUnique({
-                  where: { id: verifiedId },
-                  select: { isHost: true, officialTier: true },
-                })
-                .catch(() => null)
+              .findUnique({
+                where: { id: verifiedId },
+                select: { isHost: true, officialTier: true },
+              })
+              .catch(() => null)
             : null
           if (dbUser) {
             socket.data.cachedRole = {
@@ -626,8 +630,8 @@ export function attachSockets(
           }
           canSitOnHostThrone = Boolean(
             dbUser?.isHost ||
-              dbUser?.officialTier === 'INTERNAL' ||
-              dbUser?.officialTier === 'EXTERNAL',
+            dbUser?.officialTier === 'INTERNAL' ||
+            dbUser?.officialTier === 'EXTERNAL',
           )
         }
         if (!canSitOnHostThrone) {
@@ -793,7 +797,7 @@ export function attachSockets(
 
       await prisma.room
         .updateMany({ where: { roomCode }, data: { theme } })
-        .catch(() => {})
+        .catch(() => { })
 
       broadcastRoomThemeUpdated(roomCode, theme, dbUser.name)
     })

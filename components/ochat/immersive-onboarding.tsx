@@ -136,10 +136,6 @@ export function ImmersiveOnboarding({ initialName, onComplete }: ImmersiveOnboar
   }
 
   const handleRemovePhoto = async (photoId: string) => {
-    if (photos.length <= 1) {
-      setErrorText('At least 1 photo is required. Upload another photo first to replace this one.')
-      return
-    }
     setDeletingPhotoId(photoId)
     setErrorText(null)
     try {
@@ -167,10 +163,6 @@ export function ImmersiveOnboarding({ initialName, onComplete }: ImmersiveOnboar
   }
 
   const handleNextFromStep2 = () => {
-    if (photos.length < 1) {
-      setErrorText('Please upload at least 1 photo to continue.')
-      return
-    }
     setErrorText(null)
     setStep(3)
   }
@@ -185,11 +177,6 @@ export function ImmersiveOnboarding({ initialName, onComplete }: ImmersiveOnboar
   }
 
   const handleFinish = async () => {
-    if (photos.length < 1) {
-      setErrorText('Please upload at least 1 photo to complete onboarding.')
-      setStep(2)
-      return
-    }
     setSaving(true)
     setErrorText(null)
     try {
@@ -402,12 +389,12 @@ export function ImmersiveOnboarding({ initialName, onComplete }: ImmersiveOnboar
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="font-serif text-xl font-medium text-ink">Add your Moments</h2>
-                <p className="text-xs text-ink-soft">Upload at least 1 photo (up to 6) for your profile.</p>
+                <p className="text-xs text-ink-soft">Optional: upload up to 6 photos for your profile.</p>
               </div>
               <span
                 className={cn(
                   'shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold',
-                  photos.length >= 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700',
+                  photos.length >= 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-canvas text-ink-soft',
                 )}
               >
                 {photos.length}/{MAX_PHOTOS}
@@ -423,7 +410,7 @@ export function ImmersiveOnboarding({ initialName, onComplete }: ImmersiveOnboar
                   <span className="absolute top-2 left-2 rounded-full bg-night-deep/75 px-2 py-0.5 text-[9px] font-extrabold text-white backdrop-blur-xs">
                     Main
                   </span>
-                  {photos.length > 1 && (
+                  {photos[0] && (
                     <button
                       type="button"
                       disabled={deletingPhotoId === photos[0].id}
@@ -567,10 +554,10 @@ export function ImmersiveOnboarding({ initialName, onComplete }: ImmersiveOnboar
                 onClick={handleNextFromStep2}
                 className={cn(
                   'bg-brand-primary flex flex-1 items-center justify-center gap-2 rounded-full py-2.5 text-sm font-bold text-white shadow-card transition-transform active:scale-[0.98]',
-                  (photos.length < 1 || uploadingPhoto) && 'opacity-65',
+                  uploadingPhoto && 'opacity-65',
                 )}
               >
-                Pick Your Interests
+                {photos.length > 0 ? 'Pick Your Interests' : 'Skip / Pick Interests'}
                 <ArrowRight className="size-4" aria-hidden="true" />
               </button>
             </div>
@@ -677,9 +664,13 @@ export function ImmersiveOnboarding({ initialName, onComplete }: ImmersiveOnboar
 
             <h2 className="mt-3 font-serif text-2xl font-medium text-ink">You&apos;re All Set, {name.trim()}!</h2>
             <p className="mt-1 text-xs text-ink-soft">
-              Your <strong className="text-ink">50 Free Gold Coins</strong>,{' '}
-              <strong className="text-ink">{photos.length} Moment{photos.length > 1 ? 's' : ''}</strong> &amp;{' '}
-              <strong className="text-ink">NEW</strong> badge are ready.
+              Your <strong className="text-ink">50 Free Gold Coins</strong>
+              {photos.length > 0 && (
+                <>
+                  , <strong className="text-ink">{photos.length} Moment{photos.length > 1 ? 's' : ''}</strong>
+                </>
+              )}{' '}
+              &amp; <strong className="text-ink">NEW</strong> badge are ready.
             </p>
 
             <div className="mt-3.5 flex flex-wrap justify-center gap-1.5">

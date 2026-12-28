@@ -123,8 +123,7 @@ export async function GET(request: NextRequest) {
     wallet: meData.wallet ?? null,
     needsOnboarding:
       Boolean(parsed.needsOnboarding) ||
-      !meData.user.isAdultVerified ||
-      (meData.user.photos?.length ?? 0) === 0,
+      !meData.user.isAdultVerified,
     accessToken: finalToken,
   })
   res.cookies.delete({ name: HANDOFF_COOKIE, path: '/api/auth/google/callback' })

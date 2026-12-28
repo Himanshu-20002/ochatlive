@@ -185,7 +185,7 @@ export function useRoomSocketEvents<TSeat, TViewer, TMsg>(
       socket.off('room:forced_mute', onForcedMute)
       socket.off('room:unmute_request', onUnmuteRequest)
       socket.off('room:forced_leave_seat', onForcedLeaveSeat)
-    socket.off('room:kicked', onKicked)
+      socket.off('room:kicked', onKicked)
       socket.off('room:host_seat_lock_updated', onHostSeatLockUpdated)
       socket.off('room:toast', onToast)
       socket.off('room:error', onError)
