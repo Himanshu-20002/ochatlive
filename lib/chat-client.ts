@@ -136,15 +136,58 @@ export async function fetchLivePresence(): Promise<LivePresenceSnapshot> {
   }
 }
 
+export type ChatInboxPage = {
+  conversations: ChatConversation[]
+  totalUnread: number
+  stories: ChatStory[]
+  nextCursor: string | null
+}
+
+export async function fetchChatInbox(params?: {
+  limit?: number
+  cursor?: string | null
+  signal?: AbortSignal
+  timeoutMs?: number
+}): Promise<ChatInboxPage> {
+  const url = new URL(`${API_BASE_URL}/api/v1/chat/inbox`)
+  if (params?.limit) url.searchParams.set('limit', String(params.limit))
+  if (params?.cursor) url.searchParams.set('cursor', params.cursor)
+
+  const controller = new AbortController()
+  const timeoutMs = params?.timeoutMs ?? 10_000
+  const timer = window.setTimeout(() => controller.abort(new Error('Request timed out')), timeoutMs)
+  const onExternalAbort = () => controller.abort(params?.signal?.reason)
+  params?.signal?.addEventListener('abort', onExternalAbort, { once: true })
+
+  try {
+    const res = await fetch(url.toString(), {
+      headers: authHeaders(),
+      signal: controller.signal,
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.message ?? data.error ?? 'Could not load chats')
+    return {
+      conversations: (data.conversations ?? []) as ChatConversation[],
+      totalUnread: Number(data.totalUnread ?? 0),
+      stories: (data.stories ?? []) as ChatStory[],
+      nextCursor: typeof data.nextCursor === 'string' ? data.nextCursor : null,
+    }
+  } finally {
+    window.clearTimeout(timer)
+    params?.signal?.removeEventListener('abort', onExternalAbort)
+  }
+}
+
 export async function fetchConversations(params?: {
   filter?: 'all' | 'unread' | 'friends' | 'matches'
   q?: string
+  signal?: AbortSignal
 }): Promise<{ conversations: ChatConversation[]; totalUnread: number }> {
   const url = new URL(`${API_BASE_URL}/api/v1/chat/conversations`)
   if (params?.filter) url.searchParams.set('filter', params.filter)
   if (params?.q?.trim()) url.searchParams.set('q', params.q.trim())
 
-  const res = await fetch(url.toString(), { headers: authHeaders() })
+  const res = await fetch(url.toString(), { headers: authHeaders(), signal: params?.signal })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.message ?? data.error ?? 'Could not load chats')
   return {
@@ -235,8 +278,8 @@ export async function uploadChatImage(file: File): Promise<string> {
   return String(data.mediaUrl)
 }
 
-export async function fetchChatStories(): Promise<ChatStory[]> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/chat/stories`, { headers: authHeaders() })
+export async function fetchChatStories(signal?: AbortSignal): Promise<ChatStory[]> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/chat/stories`, { headers: authHeaders(), signal })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.message ?? data.error ?? 'Could not load stories')
   return (data.stories ?? []) as ChatStory[]

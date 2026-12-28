@@ -517,10 +517,24 @@ export function attachSockets(
         const roomCode = payload?.roomCode?.trim() || '2001'
         let officialTier = 'NONE'
         if (verifiedUserId) {
-          const dbOfficial = await prisma.user
-            .findUnique({ where: { id: verifiedUserId }, select: { officialTier: true } })
-            .catch(() => null)
-          officialTier = dbOfficial?.officialTier ?? 'NONE'
+          const cached = socket.data.cachedRole as
+            | { isHost: boolean; officialTier: string; expiresAt: number }
+            | undefined
+          if (cached && cached.expiresAt > Date.now()) {
+            officialTier = cached.officialTier
+          } else {
+            const dbOfficial = await prisma.user
+              .findUnique({ where: { id: verifiedUserId }, select: { isHost: true, officialTier: true } })
+              .catch(() => null)
+            officialTier = dbOfficial?.officialTier ?? 'NONE'
+            if (dbOfficial) {
+              socket.data.cachedRole = {
+                isHost: Boolean(dbOfficial.isHost),
+                officialTier,
+                expiresAt: Date.now() + 30_000,
+              }
+            }
+          }
         }
         const member: LiveRoomMember = {
           userId: verifiedUserId || payload?.user?.id || socket.id,

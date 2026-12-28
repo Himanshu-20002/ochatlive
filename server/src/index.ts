@@ -34,7 +34,8 @@ import { attachSockets } from './sockets'
 
 async function bootstrap() {
   const app = Fastify({
-    logger: true,
+    logger: { level: 'warn' },
+    disableRequestLogging: true,
     ignoreTrailingSlash: true,
     trustProxy: true,
   })
@@ -78,11 +79,13 @@ async function bootstrap() {
     root: LOCAL_UPLOADS_DIR,
     prefix: '/uploads/photos/',
     decorateReply: false,
+    maxAge: 7 * 24 * 60 * 60 * 1000,
   })
   await app.register(fastifyStatic, {
     root: LOCAL_MUSIC_UPLOADS_DIR,
     prefix: '/uploads/music/',
     decorateReply: false,
+    maxAge: 7 * 24 * 60 * 60 * 1000,
   })
 
   app.setNotFoundHandler((request, reply) => {
