@@ -550,6 +550,8 @@ export async function roomsRoutes(app: FastifyInstance) {
         buffer,
         mimetype: file.mimetype,
         userId: `room-${room.roomCode}`,
+        folder: `ochat/rooms/${room.roomCode}`,
+        maxDimensionPx: 1024,
       })
 
       await prisma.room.update({

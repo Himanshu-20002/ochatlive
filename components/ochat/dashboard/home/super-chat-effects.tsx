@@ -528,7 +528,7 @@ export function SuperChatDesignerFrame({
           <img
             src={avatar || PRESET_AVATARS[0].src}
             alt=""
-            loading="lazy"
+            loading="eager"
             decoding="async"
             referrerPolicy="no-referrer"
             onError={(e) => {

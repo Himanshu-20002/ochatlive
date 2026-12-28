@@ -3,6 +3,10 @@ import sharp from 'sharp'
 import { z } from 'zod'
 
 import { BRAND } from '../../config/brand.js'
+import {
+  isCloudinaryImageUploadRequired,
+  uploadImageBufferToCloudinary,
+} from '../../config/cloudinary.js'
 import { prisma } from '../../db/prisma.js'
 import { emitToUser, isUserOnline } from '../../sockets/index.js'
 import { getMomentStorageProvider } from '../moments/moment-media-storage.js'
@@ -987,13 +991,23 @@ export async function chatRoutes(app: FastifyInstance) {
       .webp({ quality: 78 })
       .toBuffer()
 
-    const storage = getMomentStorageProvider('GRIDFS')
-    const stored = await storage.uploadBuffer(webpBuffer, {
-      filename: `chat-story-${decoded.sub}-${Date.now()}.webp`,
-      contentType: 'image/webp',
-      metadata: { userId: decoded.sub, kind: 'CHAT_STORY' },
-    })
-    const mediaUrl = `/api/v1/chat/stories/media/${stored.storageRef}`
+    let mediaUrl: string
+    if (isCloudinaryImageUploadRequired()) {
+      const uploaded = await uploadImageBufferToCloudinary({
+        buffer: webpBuffer,
+        folder: `ochat/stories/${decoded.sub}`,
+        deliveryType: 'upload',
+      })
+      mediaUrl = uploaded.optimizedUrl
+    } else {
+      const storage = getMomentStorageProvider('GRIDFS')
+      const stored = await storage.uploadBuffer(webpBuffer, {
+        filename: `chat-story-${decoded.sub}-${Date.now()}.webp`,
+        contentType: 'image/webp',
+        metadata: { userId: decoded.sub, kind: 'CHAT_STORY' },
+      })
+      mediaUrl = `/api/v1/chat/stories/media/${stored.storageRef}`
+    }
 
     const expiresAt = new Date(Date.now() + STORY_TTL_MS)
     const created = await prisma.userStory.create({
@@ -1073,7 +1087,7 @@ export async function chatRoutes(app: FastifyInstance) {
 
       reply.header('Content-Type', meta.contentType || 'image/webp')
       reply.header('Content-Length', String(meta.sizeBytes))
-      reply.header('Cache-Control', 'public, max-age=86400')
+      reply.header('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800')
       reply.header('X-Content-Type-Options', 'nosniff')
       return reply.send(storage.openDownloadStream(fileId))
     },

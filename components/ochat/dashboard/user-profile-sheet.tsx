@@ -548,7 +548,7 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
                           <img
                             src={photo.url}
                             alt=""
-                            loading="lazy"
+                            loading="eager"
                             decoding="async"
                             referrerPolicy="no-referrer"
                             onError={() =>

@@ -1,4 +1,10 @@
-import { MomentAssetStatus, MomentMediaKind, MomentVisibility, NotificationKind } from '@prisma/client'
+import {
+  MomentAssetStatus,
+  MomentMediaKind,
+  MomentStorageProvider,
+  MomentVisibility,
+  NotificationKind,
+} from '@prisma/client'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -7,6 +13,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
 
+import {
+  CloudinaryConfigError,
+  buildOptimizedCloudinaryUrl,
+  isCloudinaryConfigured,
+  isCloudinaryImageUploadRequired,
+  requireCloudinary,
+} from '../../config/cloudinary.js'
 import { env, sanitizePublicMediaUrl } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
 import {
@@ -250,6 +263,41 @@ type MomentRowWithAuthor = {
   }
 }
 
+function resolveMomentMediaUrlsForViewer(m: MomentRowWithAuthor['media'][number]): {
+  url: string
+  thumbnailUrl: string | null
+} {
+  const isCloudinaryMomentAsset =
+    Boolean(m.publicId && m.publicId.startsWith('ochat/moments/')) &&
+    isCloudinaryConfigured()
+
+  if (isCloudinaryMomentAsset && m.publicId) {
+    const resourceType = m.kind === MomentMediaKind.VIDEO ? 'video' : 'image'
+    const signedUrl = buildOptimizedCloudinaryUrl(m.publicId, {
+      resourceType,
+      deliveryType: 'authenticated',
+      signed: true,
+      ...(resourceType === 'image' ? { width: 1080, crop: 'limit' as const } : {}),
+    })
+    const signedThumb =
+      m.thumbnailUrl && resourceType === 'image'
+        ? buildOptimizedCloudinaryUrl(m.publicId, {
+            resourceType: 'image',
+            deliveryType: 'authenticated',
+            signed: true,
+            width: 480,
+            crop: 'limit',
+          })
+        : sanitizePublicMediaUrl(m.thumbnailUrl) ?? m.thumbnailUrl
+    return { url: signedUrl, thumbnailUrl: signedThumb }
+  }
+
+  return {
+    url: sanitizePublicMediaUrl(m.url) ?? m.url,
+    thumbnailUrl: sanitizePublicMediaUrl(m.thumbnailUrl) ?? m.thumbnailUrl,
+  }
+}
+
 function serializeMoment(row: MomentRowWithAuthor, likedSet: Set<string>) {
   return {
     id: row.id,
@@ -265,16 +313,19 @@ function serializeMoment(row: MomentRowWithAuthor, likedSet: Set<string>) {
     caption: row.caption ?? '',
     media: [...row.media]
       .sort((a, b) => a.position - b.position)
-      .map((m) => ({
-        mediaId: m.mediaId,
-        kind: m.kind,
-        url: sanitizePublicMediaUrl(m.url) ?? m.url,
-        thumbnailUrl: sanitizePublicMediaUrl(m.thumbnailUrl) ?? m.thumbnailUrl,
-        width: m.width,
-        height: m.height,
-        durationSec: m.durationSec,
-        position: m.position,
-      })),
+      .map((m) => {
+        const resolved = resolveMomentMediaUrlsForViewer(m)
+        return {
+          mediaId: m.mediaId,
+          kind: m.kind,
+          url: resolved.url,
+          thumbnailUrl: resolved.thumbnailUrl,
+          width: m.width,
+          height: m.height,
+          durationSec: m.durationSec,
+          position: m.position,
+        }
+      }),
     hashtags: row.hashtags,
     mentionedUserIds: row.mentionedUserIds,
     location: row.location,
@@ -546,7 +597,10 @@ export async function momentsRoutes(app: FastifyInstance) {
         return reply.code(401).send({ error: 'Unauthorized' })
       }
 
-      const storage = getMomentStorageProvider(env.MOMENTS_STORAGE_PROVIDER)
+      const imageStorage = getMomentStorageProvider(
+        isCloudinaryImageUploadRequired() ? 'cloudinary' : env.MOMENTS_STORAGE_PROVIDER,
+      )
+      const videoStorage = getMomentStorageProvider(env.MOMENTS_STORAGE_PROVIDER)
       const createdAssetIds: string[] = []
       const tempFilesToClean: string[] = []
 
@@ -636,6 +690,14 @@ export async function momentsRoutes(app: FastifyInstance) {
           return reply.code(400).send({ error: 'At least one image or video file is required.' })
         }
 
+        // Fail clearly before processing/uploading when Cloudinary is required for images
+        if (queued.some((q) => q.kind === 'IMAGE') && imageStorage.provider === MomentStorageProvider.CLOUDINARY) {
+          requireCloudinary()
+        }
+        if (queued.some((q) => q.kind === 'VIDEO') && videoStorage.provider === MomentStorageProvider.CLOUDINARY) {
+          requireCloudinary()
+        }
+
         const expiresAt = new Date(Date.now() + MOMENT_MEDIA_LIMITS.pendingMediaTtlMs)
         const results: Array<{
           mediaId: string
@@ -662,25 +724,26 @@ export async function momentsRoutes(app: FastifyInstance) {
 
               if (item.kind === 'IMAGE') {
                 const processed = await processMomentImage(item.buffer, item.mimeType)
-                const stored = await storage.uploadBuffer(processed.buffer, {
-                  filename: `moment-${user.id}-${idx}.webp`,
-                  contentType: processed.mimeType,
-                  metadata: { uploaderId: user.id, kind: 'IMAGE' },
-                })
+                const [stored, thumbStored] = await Promise.all([
+                  imageStorage.uploadBuffer(processed.buffer, {
+                    filename: `moment-${user.id}-${idx}.webp`,
+                    contentType: processed.mimeType,
+                    metadata: { uploaderId: user.id, kind: 'IMAGE' },
+                  }),
+                  processed.thumbnailBuffer
+                    ? imageStorage.uploadBuffer(processed.thumbnailBuffer, {
+                        filename: `moment-thumb-${user.id}-${idx}.webp`,
+                        contentType: 'image/webp',
+                        metadata: { uploaderId: user.id, kind: 'IMAGE_THUMB' },
+                      })
+                    : Promise.resolve(null),
+                ])
 
-                let thumbnailRef: string | null = null
-                if (processed.thumbnailBuffer) {
-                  const thumbStored = await storage.uploadBuffer(processed.thumbnailBuffer, {
-                    filename: `moment-thumb-${user.id}-${idx}.webp`,
-                    contentType: 'image/webp',
-                    metadata: { uploaderId: user.id, kind: 'IMAGE_THUMB' },
-                  })
-                  thumbnailRef = thumbStored.storageRef
-                }
+                const thumbnailRef: string | null = thumbStored?.storageRef ?? null
 
                 const asset = await prisma.momentMediaAsset.create({
                   data: {
-                    provider: storage.provider,
+                    provider: imageStorage.provider,
                     storageRef: stored.storageRef,
                     thumbnailRef,
                     uploaderId: user.id,
@@ -714,7 +777,7 @@ export async function momentsRoutes(app: FastifyInstance) {
                   item.mimeType,
                 )
                 try {
-                  const stored = await storage.uploadStream(
+                  const stored = await videoStorage.uploadStream(
                     fs.createReadStream(processed.tempVideoPath),
                     {
                       filename: `moment-vid-${user.id}-${idx}`,
@@ -725,7 +788,7 @@ export async function momentsRoutes(app: FastifyInstance) {
 
                   let thumbnailRef: string | null = null
                   if (processed.thumbnailBuffer) {
-                    const thumbStored = await storage.uploadBuffer(processed.thumbnailBuffer, {
+                    const thumbStored = await videoStorage.uploadBuffer(processed.thumbnailBuffer, {
                       filename: `moment-vthumb-${user.id}-${idx}.webp`,
                       contentType: 'image/webp',
                       metadata: { uploaderId: user.id, kind: 'VIDEO_THUMB' },
@@ -735,7 +798,7 @@ export async function momentsRoutes(app: FastifyInstance) {
 
                   const asset = await prisma.momentMediaAsset.create({
                     data: {
-                      provider: storage.provider,
+                      provider: videoStorage.provider,
                       storageRef: stored.storageRef,
                       thumbnailRef,
                       uploaderId: user.id,
@@ -777,6 +840,9 @@ export async function momentsRoutes(app: FastifyInstance) {
         for (const assetId of createdAssetIds) {
           await cleanupAssetImmediate(assetId).catch(() => {})
         }
+        if (err instanceof CloudinaryConfigError) {
+          return reply.code(err.statusCode).send({ error: err.message })
+        }
         const message = err instanceof Error ? err.message : 'Media upload failed.'
         return reply.code(400).send({ error: message })
       } finally {
@@ -811,6 +877,14 @@ export async function momentsRoutes(app: FastifyInstance) {
       }
 
       const storage = getMomentStorageProvider(asset.provider)
+      if (asset.provider === MomentStorageProvider.CLOUDINARY && storage.getSignedDeliveryUrl) {
+        const resourceType = asset.kind === MomentMediaKind.VIDEO ? 'video' : 'image'
+        const signedUrl = storage.getSignedDeliveryUrl(asset.storageRef, { resourceType })
+        reply.header('Cache-Control', 'private, no-store')
+        reply.header('Referrer-Policy', 'no-referrer')
+        return reply.code(302).redirect(signedUrl)
+      }
+
       const meta = await storage.getMetadata(asset.storageRef)
       if (!meta) {
         return reply.code(404).send({ error: 'Media file not found in storage.' })
@@ -873,6 +947,22 @@ export async function momentsRoutes(app: FastifyInstance) {
 
       const ref = asset.thumbnailRef ?? asset.storageRef
       const storage = getMomentStorageProvider(asset.provider)
+      if (asset.provider === MomentStorageProvider.CLOUDINARY && storage.getSignedDeliveryUrl) {
+        const resourceType = asset.thumbnailRef
+          ? 'image'
+          : asset.kind === MomentMediaKind.VIDEO
+            ? 'video'
+            : 'image'
+        const signedUrl = storage.getSignedDeliveryUrl(ref, {
+          resourceType,
+          width: asset.thumbnailRef ? 480 : undefined,
+          crop: asset.thumbnailRef ? 'limit' : undefined,
+        })
+        reply.header('Cache-Control', 'private, no-store')
+        reply.header('Referrer-Policy', 'no-referrer')
+        return reply.code(302).redirect(signedUrl)
+      }
+
       const meta = await storage.getMetadata(ref)
       if (!meta) {
         return reply.code(404).send({ error: 'Thumbnail not found in storage.' })

@@ -2,6 +2,12 @@ import type { FastifyInstance } from 'fastify'
 import sharp from 'sharp'
 import { z } from 'zod'
 
+import {
+  deleteFromCloudinary,
+  extractCloudinaryPublicId,
+  isCloudinaryImageUploadRequired,
+  uploadImageBufferToCloudinary,
+} from '../../config/cloudinary.js'
 import { sanitizePublicMediaUrl } from '../../config/env.js'
 import { prisma } from '../../db/prisma.js'
 import { emitToUser, isUserOnline } from '../../sockets/index.js'
@@ -925,14 +931,30 @@ export async function usersRoutes(app: FastifyInstance) {
         .webp({ quality: 84 })
         .toBuffer()
 
-      const storage = getMomentStorageProvider('GRIDFS')
-      const stored = await storage.uploadBuffer(webpBuffer, {
-        filename: `user-avatar-${existingUser.id}-${Date.now()}.webp`,
-        contentType: 'image/webp',
-        metadata: { userId: existingUser.id, kind: 'USER_AVATAR' },
-      })
+      let avatarUrl: string
+      let avatarStorageRef: string
+      let storedInCloudinary = false
+      const gridFsStorage = getMomentStorageProvider('GRIDFS')
 
-      const avatarUrl = `/api/v1/users/avatar/${stored.storageRef}`
+      if (isCloudinaryImageUploadRequired()) {
+        const uploaded = await uploadImageBufferToCloudinary({
+          buffer: webpBuffer,
+          folder: `ochat/avatars/${existingUser.id}`,
+          deliveryType: 'upload',
+        })
+        avatarUrl = uploaded.optimizedUrl
+        avatarStorageRef = uploaded.publicId
+        storedInCloudinary = true
+      } else {
+        const stored = await gridFsStorage.uploadBuffer(webpBuffer, {
+          filename: `user-avatar-${existingUser.id}-${Date.now()}.webp`,
+          contentType: 'image/webp',
+          metadata: { userId: existingUser.id, kind: 'USER_AVATAR' },
+        })
+        avatarUrl = `/api/v1/users/avatar/${stored.storageRef}`
+        avatarStorageRef = stored.storageRef
+      }
+
       const isFreeAvatarChange =
         Boolean(existingUser.isHost) ||
         existingUser.officialTier === 'INTERNAL' ||
@@ -959,7 +981,7 @@ export async function usersRoutes(app: FastifyInstance) {
                 kind: 'PROFILE_AVATAR',
                 amount: -AVATAR_CHANGE_COIN_COST,
                 balanceType: 'PURCHASED',
-                referenceId: stored.storageRef,
+                referenceId: avatarStorageRef,
               },
             })
           }
@@ -974,8 +996,16 @@ export async function usersRoutes(app: FastifyInstance) {
         const oldAvatarPrefix = '/api/v1/users/avatar/'
         if (existingUser.avatarUrl?.startsWith(oldAvatarPrefix)) {
           const oldFileId = existingUser.avatarUrl.slice(oldAvatarPrefix.length).trim()
-          if (OBJECT_ID_RE.test(oldFileId) && oldFileId !== stored.storageRef) {
-            void storage.delete(oldFileId).catch(() => {})
+          if (OBJECT_ID_RE.test(oldFileId) && oldFileId !== avatarStorageRef) {
+            void gridFsStorage.delete(oldFileId).catch(() => {})
+          }
+        } else {
+          const oldPublicId = extractCloudinaryPublicId(
+            existingUser.avatarUrl,
+            `ochat/avatars/${existingUser.id}/`,
+          )
+          if (oldPublicId && oldPublicId !== avatarStorageRef) {
+            void deleteFromCloudinary(oldPublicId, { resourceType: 'image', deliveryType: 'upload' })
           }
         }
 
@@ -986,7 +1016,11 @@ export async function usersRoutes(app: FastifyInstance) {
           chargedCoins: isFreeAvatarChange ? 0 : AVATAR_CHANGE_COIN_COST,
         })
       } catch (err) {
-        void storage.delete(stored.storageRef).catch(() => {})
+        if (storedInCloudinary) {
+          void deleteFromCloudinary(avatarStorageRef, { resourceType: 'image', deliveryType: 'upload' })
+        } else {
+          void gridFsStorage.delete(avatarStorageRef).catch(() => {})
+        }
         if (err instanceof Error && err.message === 'INSUFFICIENT_AVATAR_COINS') {
           return reply.code(400).send({
             error: `You need ${AVATAR_CHANGE_COIN_COST} Gold Coins to upload and change your profile picture.`,
@@ -1014,7 +1048,7 @@ export async function usersRoutes(app: FastifyInstance) {
 
       reply.header('Content-Type', meta.contentType || 'image/webp')
       reply.header('Content-Length', String(meta.sizeBytes))
-      reply.header('Cache-Control', 'public, max-age=86400')
+      reply.header('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800')
       reply.header('X-Content-Type-Options', 'nosniff')
       return reply.send(storage.openDownloadStream(fileId))
     },

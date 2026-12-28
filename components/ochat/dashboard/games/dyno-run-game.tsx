@@ -765,7 +765,7 @@ const DynoLeaderboardCard = memo(function DynoLeaderboardCard({
                           <img
                             src={avatar}
                             alt={entry.name}
-                            loading="lazy"
+                            loading="eager"
                             decoding="async"
                             referrerPolicy="no-referrer"
                             onError={(e) => {

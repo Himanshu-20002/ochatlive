@@ -3,9 +3,7 @@ import helmet from '@fastify/helmet'
 import jwt from '@fastify/jwt'
 import multipart from '@fastify/multipart'
 import rateLimit from '@fastify/rate-limit'
-import fastifyStatic from '@fastify/static'
 import Fastify from 'fastify'
-import fs from 'node:fs/promises'
 
 import { env, isAllowedCorsOrigin } from './config/env'
 import { prisma } from './db/prisma'
@@ -24,9 +22,7 @@ import { closeMomentMediaClient } from './modules/moments/moment-media-storage'
 import { momentsInteractionsRoutes } from './modules/moments/moments-interactions.routes'
 import { momentsRoutes } from './modules/moments/moments.routes'
 import { notificationsRoutes } from './modules/notifications/notifications.routes'
-import { LOCAL_MUSIC_UPLOADS_DIR } from './modules/music/music-storage'
 import { MAX_AUDIO_BYTES, musicRoutes } from './modules/music/music.routes'
-import { LOCAL_UPLOADS_DIR } from './modules/photos/photo-storage'
 import { photosRoutes } from './modules/photos/photos.routes'
 import { roomsRoutes } from './modules/rooms/rooms.routes'
 import { usersRoutes } from './modules/users/users.routes'
@@ -73,23 +69,7 @@ async function bootstrap() {
     },
   })
 
-  await fs.mkdir(LOCAL_UPLOADS_DIR, { recursive: true })
-  await fs.mkdir(LOCAL_MUSIC_UPLOADS_DIR, { recursive: true })
-  await app.register(fastifyStatic, {
-    root: LOCAL_UPLOADS_DIR,
-    prefix: '/uploads/photos/',
-    decorateReply: false,
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  })
-  await app.register(fastifyStatic, {
-    root: LOCAL_MUSIC_UPLOADS_DIR,
-    prefix: '/uploads/music/',
-    decorateReply: false,
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  })
-
   app.setNotFoundHandler((request, reply) => {
-    request.log.warn({ method: request.method, url: request.url }, '[server] route not found')
     return reply.code(404).send({
       error: 'Not Found',
       message: `Route ${request.method} ${request.url} not found`,

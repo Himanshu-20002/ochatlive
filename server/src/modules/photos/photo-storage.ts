@@ -1,78 +1,64 @@
-import { v2 as cloudinary } from 'cloudinary'
-import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import sharp from 'sharp'
 
-import { env } from '../../config/env.js'
-
-const MIME_TO_EXT: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/avif': 'avif',
-}
+import {
+  deleteFromCloudinary,
+  isCloudinaryImageUploadRequired,
+  uploadImageBufferToCloudinary,
+} from '../../config/cloudinary.js'
 
 export const LOCAL_UPLOADS_DIR = path.resolve(process.cwd(), 'uploads', 'photos')
 
-function isCloudinaryConfigured(): boolean {
-  return Boolean(
-    env.CLOUDINARY_CLOUD_NAME.trim() &&
-      env.CLOUDINARY_API_KEY.trim() &&
-      env.CLOUDINARY_API_SECRET.trim(),
-  )
-}
-
-let cloudinaryInitialized = false
-
-function ensureCloudinary() {
-  if (!cloudinaryInitialized) {
-    cloudinary.config({
-      cloud_name: env.CLOUDINARY_CLOUD_NAME.trim(),
-      api_key: env.CLOUDINARY_API_KEY.trim(),
-      api_secret: env.CLOUDINARY_API_SECRET.trim(),
-      secure: true,
-    })
-    cloudinaryInitialized = true
-  }
-}
+const MAX_OPTIMIZED_DIMENSION_PX = 1600
 
 export async function uploadPhotoToStorage(params: {
   buffer: Buffer
   mimetype: string
   userId: string
+  folder?: string
+  maxDimensionPx?: number
+  quality?: number
   fallbackOrigin?: string
 }): Promise<{ url: string; publicId: string }> {
-  const { buffer, mimetype, userId, fallbackOrigin } = params
+  const {
+    buffer,
+    mimetype,
+    userId,
+    folder,
+    maxDimensionPx = MAX_OPTIMIZED_DIMENSION_PX,
+    quality = 82,
+  } = params
 
-  if (isCloudinaryConfigured()) {
-    ensureCloudinary()
-    return new Promise((resolve, reject) => {
-      const stream = cloudinary.uploader.upload_stream(
-        {
-          folder: `ochat/users/${userId}`,
-          resource_type: 'image',
-          transformation: [{ quality: 'auto', fetch_format: 'auto' }],
-        },
-        (error, result) => {
-          if (error || !result) {
-            reject(error ?? new Error('Cloudinary upload failed'))
-            return
-          }
-          resolve({
-            url: result.secure_url,
-            publicId: result.public_id,
-          })
-        },
-      )
-      stream.end(buffer)
+  const optimizedBuffer = await sharp(buffer, { limitInputPixels: 40_000_000, failOn: 'error' })
+    .rotate()
+    .resize({
+      width: maxDimensionPx,
+      height: maxDimensionPx,
+      fit: 'inside',
+      withoutEnlargement: true,
     })
+    .webp({ quality })
+    .toBuffer()
+
+  const targetFolder = folder ?? `ochat/users/${userId}`
+
+  if (isCloudinaryImageUploadRequired()) {
+    const uploaded = await uploadImageBufferToCloudinary({
+      buffer: optimizedBuffer,
+      folder: targetFolder,
+      deliveryType: 'upload',
+    })
+    return {
+      url: uploaded.optimizedUrl,
+      publicId: uploaded.publicId,
+    }
   }
 
-  // Persistent MongoDB-safe inline data URL fallback when Cloudinary is not configured.
-  // Works seamlessly across localhost, Vercel, and ephemeral cloud hosts (Render/Railway).
-  const base64 = buffer.toString('base64')
+  // Non-Cloudinary explicit override fallback (only when IMAGES_STORAGE_PROVIDER != 'cloudinary')
+  const base64 = optimizedBuffer.toString('base64')
   return {
-    url: `data:${mimetype};base64,${base64}`,
+    url: `data:image/webp;base64,${base64}`,
     publicId: 'inline',
   }
 }
@@ -91,8 +77,5 @@ export async function deleteStoredPhoto(publicId: string | null | undefined): Pr
     return
   }
 
-  if (isCloudinaryConfigured()) {
-    ensureCloudinary()
-    await cloudinary.uploader.destroy(publicId).catch(() => {})
-  }
+  await deleteFromCloudinary(publicId, { resourceType: 'image', deliveryType: 'upload' })
 }
