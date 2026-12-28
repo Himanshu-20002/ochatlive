@@ -234,7 +234,7 @@ export const ProfileMomentsCard = memo(function ProfileMomentsCard({
                     <img
                       src={photo.url}
                       alt={`Moment ${idx + 1}`}
-                      loading="lazy"
+                      loading="eager"
                       decoding="async"
                       className="relative z-10 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
                     />

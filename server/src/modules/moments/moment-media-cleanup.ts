@@ -1,4 +1,4 @@
-import { MomentAssetStatus } from '@prisma/client'
+import { MomentAssetStatus, MomentMediaKind } from '@prisma/client'
 
 import { prisma } from '../../db/prisma.js'
 import { MOMENT_MEDIA_LIMITS } from './moment-media-config.js'
@@ -31,10 +31,11 @@ export async function cleanupAssetImmediate(assetId: string): Promise<void> {
   if (!asset || asset.status === MomentAssetStatus.ATTACHED) return
 
   const provider = getMomentStorageProvider(asset.provider)
+  const resourceType = asset.kind === MomentMediaKind.VIDEO ? 'video' : 'image'
   try {
-    await provider.delete(asset.storageRef)
+    await provider.delete(asset.storageRef, { resourceType })
     if (asset.thumbnailRef) {
-      await provider.delete(asset.thumbnailRef)
+      await provider.delete(asset.thumbnailRef, { resourceType: 'image' })
     }
     await prisma.momentMediaAsset.delete({ where: { id: asset.id } }).catch(() => {})
   } catch (err) {
@@ -94,10 +95,11 @@ export async function runMomentMediaCleanupBatch(limit = 25): Promise<number> {
     }
 
     const provider = getMomentStorageProvider(asset.provider)
+    const resourceType = asset.kind === MomentMediaKind.VIDEO ? 'video' : 'image'
     try {
-      await provider.delete(asset.storageRef)
+      await provider.delete(asset.storageRef, { resourceType })
       if (asset.thumbnailRef) {
-        await provider.delete(asset.thumbnailRef)
+        await provider.delete(asset.thumbnailRef, { resourceType: 'image' })
       }
       await prisma.momentMediaAsset.delete({ where: { id: asset.id } }).catch(() => {})
       cleanedCount++

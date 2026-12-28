@@ -19,6 +19,7 @@ import {
   type SavedProfileEntry,
 } from '@/lib/auth-client'
 import { BRAND } from '@/lib/brand'
+import { resolveApiMediaUrl } from '@/lib/moments-client'
 import { cn } from '@/lib/utils'
 import { ImmersiveOnboarding } from './immersive-onboarding'
 
@@ -44,7 +45,7 @@ let gsiInitializedForClientId: string | null = null
 let activeGoogleCredentialHandler: ((response: { credential?: string }) => void) | null = null
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? ''
-const FALLBACK_AVATAR = '/images/avatars/avatar-1.png'
+const FALLBACK_AVATAR = '/images/avatars/boy-1.webp'
 
 const FLOATING_HEARTS = [
   { id: 'h1', left: '10%', size: 16, delay: 0, duration: 11 },
@@ -480,10 +481,14 @@ export function GoogleAuthPanel({
                   />
                   <div className="relative size-28 overflow-hidden rounded-full ring-2 ring-white/50 shadow-[0_12px_40px_rgba(244,63,94,0.38)]">
                     <img
-                      src={selectedProfile.avatarUrl || FALLBACK_AVATAR}
+                      src={resolveApiMediaUrl(selectedProfile.avatarUrl) || FALLBACK_AVATAR}
                       alt={selectedProfile.name}
+                      loading="eager"
+                      decoding="sync"
                       referrerPolicy="no-referrer"
                       onError={(e) => {
+                        if (e.currentTarget.dataset.fallbackApplied) return
+                        e.currentTarget.dataset.fallbackApplied = '1'
                         e.currentTarget.src = FALLBACK_AVATAR
                       }}
                       className="size-full object-cover"
@@ -567,10 +572,13 @@ export function GoogleAuthPanel({
                             )}
                           >
                             <img
-                              src={profile.avatarUrl || FALLBACK_AVATAR}
+                              src={resolveApiMediaUrl(profile.avatarUrl) || FALLBACK_AVATAR}
                               alt=""
+                              loading="eager"
                               referrerPolicy="no-referrer"
                               onError={(e) => {
+                                if (e.currentTarget.dataset.fallbackApplied) return
+                                e.currentTarget.dataset.fallbackApplied = '1'
                                 e.currentTarget.src = FALLBACK_AVATAR
                               }}
                               className="size-6 rounded-full object-cover"

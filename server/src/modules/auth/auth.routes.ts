@@ -213,7 +213,6 @@ export async function authRoutes(app: FastifyInstance) {
         },
         include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
       })
-      console.log(`[mongodb] created Google user numericId=${user.numericId} email=${email ?? 'none'}`)
     } else if (!user.googleId) {
       user = await prisma.user.update({
         where: { id: user.id },
@@ -222,9 +221,6 @@ export async function authRoutes(app: FastifyInstance) {
         },
         include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
       })
-      console.log(`[mongodb] linked Google account to existing user numericId=${user.numericId}`)
-    } else {
-      console.log(`[mongodb] signed in existing Google user numericId=${user.numericId}`)
     }
 
     const accessToken = app.jwt.sign({ sub: user.id, role: 'USER' }, { expiresIn: '365d' })
@@ -375,7 +371,6 @@ export async function authRoutes(app: FastifyInstance) {
       include: { wallet: true, photos: { orderBy: { position: 'asc' } } },
     })
 
-    console.log(`[mongodb] updated profile numericId=${updated.numericId}`)
     return reply.send({ user: serializeUser(updated), wallet: updated.wallet })
   })
 
@@ -416,7 +411,6 @@ export async function authRoutes(app: FastifyInstance) {
     })
     await prisma.user.delete({ where: { id: userId } })
 
-    console.log(`[mongodb] permanently deleted user numericId=${existing.numericId}`)
     return reply.send({ ok: true, message: `Your ${BRAND.name} account has been permanently deleted.` })
   })
 

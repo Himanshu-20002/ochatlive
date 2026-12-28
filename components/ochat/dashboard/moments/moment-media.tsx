@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { MomentOrientation } from '@/lib/moments-client'
 import { resolveAuthorizedMediaUrl } from '@/lib/moments-client'
+import { isDirectImageUrl } from '@/lib/cloudinary-url'
 
 /**
  * Computes CSS aspectRatio from MomentOrientation + natural dimensions,
@@ -52,19 +53,30 @@ export function MomentMediaImage({
   src,
   alt,
   fit = 'contain',
+  priority = false,
   className = '',
 }: {
   src: string
   alt: string
   fit?: 'contain' | 'cover'
+  priority?: boolean
   className?: string
 }) {
-  const [resolvedSrc, setResolvedSrc] = useState<string>('')
-  const [loading, setLoading] = useState(true)
+  const direct = isDirectImageUrl(src)
+  const [resolvedSrc, setResolvedSrc] = useState<string>(() => (direct ? src : ''))
+  const [loading, setLoading] = useState(() => !direct)
   const [failed, setFailed] = useState(false)
   const retriedRef = useRef(false)
 
   useEffect(() => {
+    if (isDirectImageUrl(src)) {
+      retriedRef.current = false
+      setResolvedSrc(src)
+      setLoading(false)
+      setFailed(false)
+      return
+    }
+
     let cancelled = false
     retriedRef.current = false
     setLoading(true)
@@ -86,7 +98,7 @@ export function MomentMediaImage({
   }, [src])
 
   const handleError = async () => {
-    if (!retriedRef.current) {
+    if (!isDirectImageUrl(src) && !retriedRef.current) {
       retriedRef.current = true
       const refreshed = await resolveAuthorizedMediaUrl(src, true)
       if (refreshed && refreshed !== resolvedSrc) {
@@ -115,11 +127,12 @@ export function MomentMediaImage({
         <img
           src={resolvedSrc}
           alt={alt}
-          loading="lazy"
-          decoding="async"
+          loading="eager"
+          decoding={priority ? 'sync' : 'async'}
+          fetchPriority={priority ? 'high' : 'auto'}
           onLoad={() => setLoading(false)}
           onError={() => void handleError()}
-          className={`h-full w-full ${fit === 'cover' ? 'object-cover' : 'object-contain'} transition-opacity duration-200 ${
+          className={`h-full w-full ${fit === 'cover' ? 'object-cover' : 'object-contain'} ${
             loading ? 'opacity-0' : 'opacity-100'
           }`}
         />

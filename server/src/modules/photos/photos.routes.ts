@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
+import { optimizeCloudinaryImageUrl } from '../../config/cloudinary.js'
 import { prisma } from '../../db/prisma.js'
 import { deleteStoredPhoto, uploadPhotoToStorage } from './photo-storage.js'
 
@@ -25,7 +26,7 @@ export function serializePhoto(
 ) {
   return {
     id: photo.id,
-    url: photo.url,
+    url: optimizeCloudinaryImageUrl(photo.url) ?? photo.url,
     position: photo.position,
     likesCount: photo.likesCount,
     likedByMe: viewerUserId ? photo.likedByIds.includes(viewerUserId) : false,

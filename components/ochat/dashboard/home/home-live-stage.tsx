@@ -174,7 +174,7 @@ export function HomeLiveStage() {
                 <img
                   src={stageUser.avatarUrl || PRESET_AVATARS[0].src}
                   alt={stageUser.name}
-                  loading="lazy"
+                  loading="eager"
                   decoding="async"
                   referrerPolicy="no-referrer"
                   onError={(e) => {
@@ -283,7 +283,7 @@ export function HomeLiveStage() {
                         <img
                           src={msg.avatar || PRESET_AVATARS[0].src}
                           alt=""
-                          loading="lazy"
+                          loading="eager"
                           decoding="async"
                           referrerPolicy="no-referrer"
                           onError={(e) => {

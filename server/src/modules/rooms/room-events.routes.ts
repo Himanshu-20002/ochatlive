@@ -3,6 +3,12 @@ import type { FastifyInstance } from 'fastify'
 import sharp from 'sharp'
 import { z } from 'zod'
 
+import {
+  deleteFromCloudinary,
+  extractCloudinaryPublicId,
+  isCloudinaryImageUploadRequired,
+  uploadImageBufferToCloudinary,
+} from '../../config/cloudinary.js'
 import { prisma } from '../../db/prisma.js'
 import { getMomentStorageProvider } from '../moments/moment-media-storage.js'
 import { buildRoomHref, notifyRoomEventFollowers } from '../notifications/notification.service.js'
@@ -199,6 +205,15 @@ export async function roomEventsRoutes(app: FastifyInstance) {
         .webp({ quality: 82 })
         .toBuffer()
 
+      if (isCloudinaryImageUploadRequired()) {
+        const uploaded = await uploadImageBufferToCloudinary({
+          buffer: webpBuffer,
+          folder: `ochat/events/${room.roomCode}`,
+          deliveryType: 'upload',
+        })
+        return reply.code(201).send({ imageUrl: uploaded.optimizedUrl })
+      }
+
       const storage = getMomentStorageProvider('GRIDFS')
       const stored = await storage.uploadBuffer(webpBuffer, {
         filename: `room-event-${room.roomCode}-${Date.now()}.webp`,
@@ -227,7 +242,7 @@ export async function roomEventsRoutes(app: FastifyInstance) {
 
       reply.header('Content-Type', meta.contentType || 'image/webp')
       reply.header('Content-Length', String(meta.sizeBytes))
-      reply.header('Cache-Control', 'public, max-age=86400')
+      reply.header('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800')
       reply.header('X-Content-Type-Options', 'nosniff')
       return reply.send(storage.openDownloadStream(fileId))
     },
@@ -370,6 +385,11 @@ export async function roomEventsRoutes(app: FastifyInstance) {
       if (fileId) {
         const storage = getMomentStorageProvider('GRIDFS')
         void storage.delete(fileId).catch(() => {})
+      } else {
+        const publicId = extractCloudinaryPublicId(existing.imageUrl, 'ochat/events/')
+        if (publicId) {
+          void deleteFromCloudinary(publicId, { resourceType: 'image', deliveryType: 'upload' })
+        }
       }
 
       return reply.send({ deleted: true, eventId })

@@ -491,7 +491,7 @@ const SocialUserRow = memo(function SocialUserRow({
             <img
               src={avatar}
               alt={item.name}
-              loading="lazy"
+              loading="eager"
               decoding="async"
               referrerPolicy="no-referrer"
               onError={(e) => {

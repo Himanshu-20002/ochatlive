@@ -128,7 +128,7 @@ export const RoomEventFeedCard = memo(function RoomEventFeedCard({
             <img
               src={thumbUrl}
               alt={event.title}
-              loading="lazy"
+              loading="eager"
               className="h-full w-full object-cover"
             />
             <span

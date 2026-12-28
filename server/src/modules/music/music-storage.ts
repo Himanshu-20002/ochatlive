@@ -1,47 +1,9 @@
-import { v2 as cloudinary } from 'cloudinary'
 import crypto from 'node:crypto'
-import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { env } from '../../config/env.js'
-
-const MIME_TO_EXT: Record<string, string> = {
-  'audio/mpeg': 'mp3',
-  'audio/mp3': 'mp3',
-  'audio/mp4': 'm4a',
-  'audio/x-m4a': 'm4a',
-  'audio/m4a': 'm4a',
-  'audio/aac': 'aac',
-  'audio/wav': 'wav',
-  'audio/x-wav': 'wav',
-  'audio/wave': 'wav',
-  'audio/ogg': 'ogg',
-  'audio/webm': 'webm',
-}
+import { ensureCloudinary, isCloudinaryConfigured } from '../../config/cloudinary.js'
 
 export const LOCAL_MUSIC_UPLOADS_DIR = path.resolve(process.cwd(), 'uploads', 'music')
-
-function isCloudinaryConfigured(): boolean {
-  return Boolean(
-    env.CLOUDINARY_CLOUD_NAME.trim() &&
-      env.CLOUDINARY_API_KEY.trim() &&
-      env.CLOUDINARY_API_SECRET.trim(),
-  )
-}
-
-let cloudinaryReady = false
-
-function ensureCloudinary() {
-  if (!cloudinaryReady) {
-    cloudinary.config({
-      cloud_name: env.CLOUDINARY_CLOUD_NAME.trim(),
-      api_key: env.CLOUDINARY_API_KEY.trim(),
-      api_secret: env.CLOUDINARY_API_SECRET.trim(),
-      secure: true,
-    })
-    cloudinaryReady = true
-  }
-}
 
 const MAX_INLINE_AUDIO_BYTES = 2.5 * 1024 * 1024 // 2.5 MB (~3.3 MB base64, safe for MongoDB document)
 
@@ -54,7 +16,7 @@ export async function uploadAudioToStorage(params: {
   const { buffer, mimetype, userId } = params
 
   if (isCloudinaryConfigured()) {
-    ensureCloudinary()
+    const cloudinary = ensureCloudinary()
     return new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
         {

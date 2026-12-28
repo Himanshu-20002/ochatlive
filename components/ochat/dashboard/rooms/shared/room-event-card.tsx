@@ -72,7 +72,7 @@ export const RoomEventCard = memo(function RoomEventCard({
           <img
             src={resolveRoomEventImageUrl(evt.imageUrl) || ''}
             alt={evt.title}
-            loading="lazy"
+            loading="eager"
             decoding="async"
             className="size-13 shrink-0 rounded-xl border border-white/15 object-cover"
           />

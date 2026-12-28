@@ -10,6 +10,7 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(8).default('ochat-refresh-secret-dev-key-change-me'),
   GOOGLE_CLIENT_ID: z.string().default(''),
   PUBLIC_SERVER_URL: z.string().default(''),
+  IMAGES_STORAGE_PROVIDER: z.enum(['cloudinary', 'gridfs']).default('cloudinary'),
   MOMENTS_STORAGE_PROVIDER: z.enum(['gridfs', 'cloudinary']).default('gridfs'),
   CLOUDINARY_CLOUD_NAME: z.string().default(''),
   CLOUDINARY_API_KEY: z.string().default(''),
@@ -44,6 +45,14 @@ export function sanitizePublicMediaUrl(url?: string | null): string | null {
   if (!url) return null
   if (env.NODE_ENV === 'production' && LOCAL_NETWORK_URL_RE.test(url)) {
     return null
+  }
+  // Ensure unsigned public Cloudinary image URLs always serve with f_auto,q_auto:good optimization.
+  if (
+    url.startsWith('https://res.cloudinary.com/') &&
+    url.includes('/image/upload/') &&
+    !/\/image\/upload\/(?:[^/]*,)?(?:f_auto|q_auto)(?:,|\/|:)/.test(url)
+  ) {
+    return url.replace('/image/upload/', '/image/upload/f_auto,q_auto:good/')
   }
   return url
 }
