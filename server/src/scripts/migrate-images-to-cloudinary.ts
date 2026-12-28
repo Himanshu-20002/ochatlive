@@ -243,26 +243,16 @@ async function main() {
     for (const asset of assets) {
       const raw = await readGridFsFile(bucket, String(asset.storageRef))
       if (!raw) continue
-      const thumbRaw = asset.thumbnailRef
-        ? await readGridFsFile(bucket, String(asset.thumbnailRef))
-        : null
 
       if (APPLY) {
+        // Cloudinary generates 480px thumbnails dynamically via URL transforms,
+        // so we only upload the single main image (no duplicate IMAGE_THUMB asset).
         const uploaderFolder = `ochat/moments/${String(asset.uploaderId)}`
-        const [mainUploaded, thumbUploaded] = await Promise.all([
-          uploadImageBufferToCloudinary({
-            buffer: raw,
-            folder: uploaderFolder,
-            deliveryType: 'authenticated',
-          }),
-          thumbRaw
-            ? uploadImageBufferToCloudinary({
-                buffer: thumbRaw,
-                folder: uploaderFolder,
-                deliveryType: 'authenticated',
-              })
-            : Promise.resolve(null),
-        ])
+        const mainUploaded = await uploadImageBufferToCloudinary({
+          buffer: raw,
+          folder: uploaderFolder,
+          deliveryType: 'authenticated',
+        })
 
         await db.collection('MomentMediaAsset').updateOne(
           { _id: asset._id },
@@ -270,7 +260,7 @@ async function main() {
             $set: {
               provider: 'CLOUDINARY',
               storageRef: mainUploaded.publicId,
-              ...(thumbUploaded ? { thumbnailRef: thumbUploaded.publicId } : {}),
+              thumbnailRef: null,
             },
           },
         )
@@ -281,7 +271,7 @@ async function main() {
             { $set: { 'media.$.publicId': mainUploaded.publicId } },
           )
         }
-        summary.bytesUploadedToCloudinary += mainUploaded.bytes + (thumbUploaded?.bytes ?? 0)
+        summary.bytesUploadedToCloudinary += mainUploaded.bytes
       }
       summary.momentAssetsMigrated++
     }

@@ -280,7 +280,7 @@ function resolveMomentMediaUrlsForViewer(m: MomentRowWithAuthor['media'][number]
       ...(resourceType === 'image' ? { width: 1080, crop: 'limit' as const } : {}),
     })
     const signedThumb =
-      m.thumbnailUrl && resourceType === 'image'
+      resourceType === 'image'
         ? buildOptimizedCloudinaryUrl(m.publicId, {
             resourceType: 'image',
             deliveryType: 'authenticated',
@@ -724,13 +724,17 @@ export async function momentsRoutes(app: FastifyInstance) {
 
               if (item.kind === 'IMAGE') {
                 const processed = await processMomentImage(item.buffer, item.mimeType)
+                const shouldStoreSeparateThumb =
+                  imageStorage.provider !== MomentStorageProvider.CLOUDINARY &&
+                  Boolean(processed.thumbnailBuffer)
+
                 const [stored, thumbStored] = await Promise.all([
                   imageStorage.uploadBuffer(processed.buffer, {
                     filename: `moment-${user.id}-${idx}.webp`,
                     contentType: processed.mimeType,
                     metadata: { uploaderId: user.id, kind: 'IMAGE' },
                   }),
-                  processed.thumbnailBuffer
+                  shouldStoreSeparateThumb && processed.thumbnailBuffer
                     ? imageStorage.uploadBuffer(processed.thumbnailBuffer, {
                         filename: `moment-thumb-${user.id}-${idx}.webp`,
                         contentType: 'image/webp',
