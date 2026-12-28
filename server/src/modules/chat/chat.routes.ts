@@ -1,9 +1,11 @@
 import type { FastifyInstance } from 'fastify'
+import sharp from 'sharp'
 import { z } from 'zod'
 
 import { BRAND } from '../../config/brand.js'
 import { prisma } from '../../db/prisma.js'
 import { emitToUser, isUserOnline } from '../../sockets/index.js'
+import { getMomentStorageProvider } from '../moments/moment-media-storage.js'
 import { uploadPhotoToStorage } from '../photos/photo-storage.js'
 
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
@@ -36,6 +38,92 @@ function parseUnreadMap(raw: unknown): Record<string, number> {
 }
 
 const officialThreadLocks = new Map<string, Promise<void>>()
+const verifiedOfficialThreadUsers = new Set<string>()
+const OBJECT_ID_RE = /^[a-f0-9]{24}$/i
+const STORIES_CACHE_TTL_MS = 15_000
+
+type CachedStoryRow = {
+  id: string
+  userId: string
+  mediaUrl: string
+  caption: string | null
+  viewedBy: string[]
+  createdAt: Date
+  expiresAt: Date
+  user: {
+    id: string
+    name: string
+    avatarUrl: string | null
+    subscriptionTier: string
+  }
+}
+
+let storiesCache: { expiresAt: number; rows: CachedStoryRow[] } | null = null
+
+async function getActiveStoriesForViewer(viewerId: string) {
+  const now = new Date()
+  let rows: CachedStoryRow[]
+  if (storiesCache && storiesCache.expiresAt > now.getTime()) {
+    rows = storiesCache.rows
+  } else {
+    rows = await prisma.userStory.findMany({
+      where: { expiresAt: { gt: now } },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            avatarUrl: true,
+            subscriptionTier: true,
+          },
+        },
+      },
+    })
+    storiesCache = { expiresAt: now.getTime() + STORIES_CACHE_TTL_MS, rows }
+  }
+
+  const seenUsers = new Set<string>()
+  const grouped = []
+  for (const s of rows) {
+    if (seenUsers.has(s.userId)) continue
+    seenUsers.add(s.userId)
+    grouped.push({
+      id: s.id,
+      userId: s.userId,
+      userName: s.user.name,
+      userAvatar: s.user.avatarUrl ?? '/images/avatars/boy-1.webp',
+      mediaUrl: s.mediaUrl,
+      caption: s.caption,
+      viewedByMe: s.viewedBy.includes(viewerId),
+      online: isUserOnline(s.userId),
+      createdAt: s.createdAt.toISOString(),
+      expiresAt: s.expiresAt.toISOString(),
+    })
+  }
+  return grouped
+}
+
+function encodeChatCursor(ts: Date, id: string): string {
+  return Buffer.from(JSON.stringify({ ts: ts.toISOString(), id })).toString('base64url')
+}
+
+function decodeChatCursor(raw?: string): { ts: Date; id: string } | null {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as {
+      ts?: string
+      id?: string
+    }
+    if (!parsed.ts || !parsed.id || !OBJECT_ID_RE.test(parsed.id)) return null
+    const ts = new Date(parsed.ts)
+    if (Number.isNaN(ts.getTime())) return null
+    return { ts, id: parsed.id }
+  } catch {
+    return null
+  }
+}
 
 async function ensureOfficialThread(userId: string): Promise<void> {
   const inflight = officialThreadLocks.get(userId)
@@ -99,6 +187,176 @@ async function ensureOfficialThread(userId: string): Promise<void> {
 }
 
 export async function chatRoutes(app: FastifyInstance) {
+  // 0. Fast Combined Inbox Endpoint (conversations + stories in 1 round-trip with cursor pagination)
+  app.get<{ Querystring: { limit?: string; cursor?: string } }>(
+    '/api/v1/chat/inbox',
+    async (request, reply) => {
+      let decoded: { sub: string }
+      try {
+        decoded = await request.jwtVerify<{ sub: string }>()
+      } catch {
+        return reply.code(401).send({ error: 'Unauthorized' })
+      }
+
+      const userId = decoded.sub
+      const parsedLimit = Number(request.query.limit)
+      const limit =
+        Number.isFinite(parsedLimit) && parsedLimit > 0
+          ? Math.min(50, Math.floor(parsedLimit))
+          : 25
+      const cursor = decodeChatCursor(request.query.cursor)
+
+      let [conversations, stories] = await Promise.all([
+        prisma.conversation.findMany({
+          where: {
+            participantIds: { has: userId },
+            ...(cursor
+              ? {
+                  OR: [
+                    { lastMessageAt: { lt: cursor.ts } },
+                    { lastMessageAt: cursor.ts, id: { lt: cursor.id } },
+                  ],
+                }
+              : {}),
+          },
+          orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }],
+          take: limit + 1,
+        }),
+        cursor ? Promise.resolve([]) : getActiveStoriesForViewer(userId),
+      ])
+
+      if (!cursor && !verifiedOfficialThreadUsers.has(userId)) {
+        const hasOfficial = conversations.some((c) => c.isOfficial)
+        if (!hasOfficial) {
+          await ensureOfficialThread(userId)
+          conversations = await prisma.conversation.findMany({
+            where: { participantIds: { has: userId } },
+            orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }],
+            take: limit + 1,
+          })
+        }
+        verifiedOfficialThreadUsers.add(userId)
+      }
+
+      const hasMore = conversations.length > limit
+      const pageRows = hasMore ? conversations.slice(0, limit) : conversations
+
+      const peerIds = Array.from(
+        new Set(
+          pageRows
+            .filter((c) => !c.isOfficial)
+            .map((c) => c.participantIds.find((id) => id !== userId))
+            .filter((id): id is string => Boolean(id)),
+        ),
+      )
+
+      const [peers, relationships] = await Promise.all([
+        peerIds.length > 0
+          ? prisma.user.findMany({
+              where: { id: { in: peerIds } },
+              select: {
+                id: true,
+                numericId: true,
+                name: true,
+                avatarUrl: true,
+                subscriptionTier: true,
+                officialTier: true,
+                isHost: true,
+                zone: true,
+              },
+            })
+          : [],
+        peerIds.length > 0
+          ? prisma.relationshipTag.findMany({
+              where: {
+                accepted: true,
+                OR: [
+                  { senderId: userId, receiverId: { in: peerIds } },
+                  { receiverId: userId, senderId: { in: peerIds } },
+                ],
+              },
+            })
+          : [],
+      ])
+
+      const peerMap = new Map(peers.map((p) => [p.id, p]))
+      const relMap = new Map<string, string>()
+      for (const rel of relationships) {
+        const other = rel.senderId === userId ? rel.receiverId : rel.senderId
+        relMap.set(other, rel.kind)
+      }
+
+      let totalUnread = 0
+      const hydrated = pageRows.map((c) => {
+        const unreadMap = parseUnreadMap(c.unreadCounts)
+        const unreadCount = unreadMap[userId] ?? 0
+        totalUnread += unreadCount
+
+        if (c.isOfficial) {
+          return {
+            id: c.id,
+            isOfficial: true,
+            category: 'OFFICIAL' as const,
+            peer: {
+              id: 'ochat-team',
+              numericId: 100000,
+              name: BRAND.officialTeamName,
+              avatarUrl: '/images/ochat-logo.png',
+              subscriptionTier: 'OFFICIAL',
+              isVerified: true,
+              online: true,
+              zone: 'Official',
+            },
+            lastMessageText: c.lastMessageText ?? '',
+            lastMessageKind: c.lastMessageKind,
+            lastMessageAt: c.lastMessageAt.toISOString(),
+            unreadCount,
+          }
+        }
+
+        const peerId = c.participantIds.find((id) => id !== userId) ?? ''
+        const peer = peerMap.get(peerId)
+        const relKind = relMap.get(peerId)
+        const computedCategory =
+          relKind === 'LOVER' || c.category === 'MATCH'
+            ? 'MATCH'
+            : relKind === 'FRIEND' || relKind === 'BRO_SIS' || c.category === 'FRIEND'
+              ? 'FRIEND'
+              : 'GENERAL'
+
+        return {
+          id: c.id,
+          isOfficial: false,
+          category: computedCategory,
+          peer: {
+            id: peer?.id ?? peerId,
+            numericId: peer?.numericId ?? 0,
+            name: peer?.name ?? `${BRAND.name} User`,
+            avatarUrl: peer?.avatarUrl ?? '/images/avatars/boy-1.webp',
+            subscriptionTier: peer?.subscriptionTier ?? 'FREE',
+            isVerified: Boolean(peer && (peer.officialTier !== 'NONE' || peer.isHost)),
+            online: isUserOnline(peerId),
+            zone: peer?.zone ?? 'Love Zone',
+          },
+          lastMessageText: c.lastMessageText ?? '',
+          lastMessageKind: c.lastMessageKind,
+          lastMessageAt: c.lastMessageAt.toISOString(),
+          unreadCount,
+        }
+      })
+
+      const last = pageRows[pageRows.length - 1]
+      const nextCursor = hasMore && last ? encodeChatCursor(last.lastMessageAt, last.id) : null
+
+      return reply.send({
+        conversations: hydrated,
+        totalUnread,
+        stories,
+        nextCursor,
+      })
+    },
+  )
+
   // 1. List Conversations for current user (with filter + search + live online status)
   app.get('/api/v1/chat/conversations', async (request, reply) => {
     let decoded: { sub: string }
@@ -109,18 +367,31 @@ export async function chatRoutes(app: FastifyInstance) {
     }
 
     const userId = decoded.sub
-    await ensureOfficialThread(userId)
-
     const { filter = 'all', q = '' } = (request.query ?? {}) as { filter?: string; q?: string }
     const search = q.trim().toLowerCase()
 
-    const conversations = await prisma.conversation.findMany({
+    let conversations = await prisma.conversation.findMany({
       where: {
         participantIds: { has: userId },
       },
       orderBy: { lastMessageAt: 'desc' },
       take: 60,
     })
+
+    if (!verifiedOfficialThreadUsers.has(userId)) {
+      const hasOfficial = conversations.some((c) => c.isOfficial)
+      if (!hasOfficial) {
+        await ensureOfficialThread(userId)
+        conversations = await prisma.conversation.findMany({
+          where: {
+            participantIds: { has: userId },
+          },
+          orderBy: { lastMessageAt: 'desc' },
+          take: 60,
+        })
+      }
+      verifiedOfficialThreadUsers.add(userId)
+    }
 
     // Collect all peer user IDs to hydrate in one query
     const peerIds = Array.from(
@@ -673,43 +944,7 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.code(401).send({ error: 'Unauthorized' })
     }
 
-    const now = new Date()
-    const stories = await prisma.userStory.findMany({
-      where: { expiresAt: { gt: now } },
-      orderBy: { createdAt: 'desc' },
-      take: 40,
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatarUrl: true,
-            subscriptionTier: true,
-          },
-        },
-      },
-    })
-
-    // Group latest story per user
-    const seenUsers = new Set<string>()
-    const grouped = []
-    for (const s of stories) {
-      if (seenUsers.has(s.userId)) continue
-      seenUsers.add(s.userId)
-      grouped.push({
-        id: s.id,
-        userId: s.userId,
-        userName: s.user.name,
-        userAvatar: s.user.avatarUrl ?? '/images/avatars/boy-1.webp',
-        mediaUrl: s.mediaUrl,
-        caption: s.caption,
-        viewedByMe: s.viewedBy.includes(decoded.sub),
-        online: isUserOnline(s.userId),
-        createdAt: s.createdAt.toISOString(),
-        expiresAt: s.expiresAt.toISOString(),
-      })
-    }
-
+    const grouped = await getActiveStoriesForViewer(decoded.sub)
     return reply.send({ stories: grouped })
   })
 
@@ -746,21 +981,25 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: 'Story image must be 5 MB or smaller.' })
     }
 
-    const host = request.headers.host
-    const fallbackOrigin = host ? `${request.protocol}://${host}` : undefined
+    const webpBuffer = await sharp(fileBuffer)
+      .rotate()
+      .resize({ width: 1080, height: 1920, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 78 })
+      .toBuffer()
 
-    const stored = await uploadPhotoToStorage({
-      buffer: fileBuffer,
-      mimetype: fileMime,
-      userId: decoded.sub,
-      fallbackOrigin,
+    const storage = getMomentStorageProvider('GRIDFS')
+    const stored = await storage.uploadBuffer(webpBuffer, {
+      filename: `chat-story-${decoded.sub}-${Date.now()}.webp`,
+      contentType: 'image/webp',
+      metadata: { userId: decoded.sub, kind: 'CHAT_STORY' },
     })
+    const mediaUrl = `/api/v1/chat/stories/media/${stored.storageRef}`
 
     const expiresAt = new Date(Date.now() + STORY_TTL_MS)
     const created = await prisma.userStory.create({
       data: {
         userId: decoded.sub,
-        mediaUrl: stored.url,
+        mediaUrl,
         caption: caption || null,
         expiresAt,
       },
@@ -774,6 +1013,7 @@ export async function chatRoutes(app: FastifyInstance) {
         },
       },
     })
+    storiesCache = null
 
     return reply.code(201).send({
       story: {
@@ -815,4 +1055,27 @@ export async function chatRoutes(app: FastifyInstance) {
 
     return reply.send({ ok: true })
   })
+
+  // 11. Stream compressed Story WebP from MongoDB GridFS
+  app.get<{ Params: { fileId: string } }>(
+    '/api/v1/chat/stories/media/:fileId',
+    async (request, reply) => {
+      const fileId = request.params.fileId.trim()
+      if (!OBJECT_ID_RE.test(fileId)) {
+        return reply.code(400).send({ error: 'Invalid story media ID.' })
+      }
+
+      const storage = getMomentStorageProvider('GRIDFS')
+      const meta = await storage.getMetadata(fileId)
+      if (!meta || !meta.filename.startsWith('chat-story-')) {
+        return reply.code(404).send({ error: 'Story media not found.' })
+      }
+
+      reply.header('Content-Type', meta.contentType || 'image/webp')
+      reply.header('Content-Length', String(meta.sizeBytes))
+      reply.header('Cache-Control', 'public, max-age=86400')
+      reply.header('X-Content-Type-Options', 'nosniff')
+      return reply.send(storage.openDownloadStream(fileId))
+    },
+  )
 }

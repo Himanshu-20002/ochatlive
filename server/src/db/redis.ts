@@ -7,8 +7,14 @@ export const redis = new Redis(env.REDIS_URL, {
   maxRetriesPerRequest: 2,
 })
 
+let lastRedisWarnAt = 0
+
 redis.on('error', (err) => {
   if (env.NODE_ENV !== 'test') {
-    console.warn('[redis] connection warning:', err.message)
+    const now = Date.now()
+    if (now - lastRedisWarnAt >= 60_000) {
+      lastRedisWarnAt = now
+      console.warn('[redis] connection warning:', err.message)
+    }
   }
 })

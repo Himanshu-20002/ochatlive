@@ -22,8 +22,7 @@ import {
   type ChatConversation,
   type ChatMessage,
   type ChatStory,
-  fetchChatStories,
-  fetchConversations,
+  fetchChatInbox,
   formatChatTimestamp,
   getDmSocket,
   markStoryViewed,
@@ -37,18 +36,58 @@ import { NewChatDrawer } from './new-chat-drawer'
 
 type ChatFilter = 'all' | 'unread' | 'friends' | 'matches'
 
+const CHAT_INBOX_STORAGE_KEY = 'ochat_chat_inbox_cache_v1'
+
+type ChatInboxCache = {
+  userId?: string
+  conversations: ChatConversation[]
+  totalUnread: number
+  stories: ChatStory[]
+  nextCursor: string | null
+}
+
+let inboxCache: ChatInboxCache | null = null
+
+function readInitialInboxCache(): ChatInboxCache | null {
+  if (inboxCache) return inboxCache
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.sessionStorage.getItem(CHAT_INBOX_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as ChatInboxCache
+    if (Array.isArray(parsed?.conversations)) {
+      inboxCache = parsed
+      return parsed
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null
+}
+
 export function DashboardChat() {
   const { user, setUnreadChatCount } = useDashboardSession()
+
+  const initialCache = useMemo(() => {
+    const c = readInitialInboxCache()
+    if (!c) return null
+    if (user?.id && c.userId && c.userId !== user.id) return null
+    return c
+  }, [user?.id])
 
   const [filter, setFilter] = useState<ChatFilter>('all')
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [conversations, setConversations] = useState<ChatConversation[]>([])
-  const [totalUnread, setTotalUnread] = useState(0)
-  const [loading, setLoading] = useState(true)
+  const [conversations, setConversations] = useState<ChatConversation[]>(
+    () => initialCache?.conversations ?? [],
+  )
+  const [totalUnread, setTotalUnread] = useState(() => initialCache?.totalUnread ?? 0)
+  const [nextCursor, setNextCursor] = useState<string | null>(() => initialCache?.nextCursor ?? null)
+  const [loading, setLoading] = useState(() => !initialCache)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
-  const [stories, setStories] = useState<ChatStory[]>([])
+  const [stories, setStories] = useState<ChatStory[]>(() => initialCache?.stories ?? [])
   const [uploadingStory, setUploadingStory] = useState(false)
   const [activeStory, setActiveStory] = useState<ChatStory | null>(null)
 
@@ -58,27 +97,78 @@ export function DashboardChat() {
   const [mounted, setMounted] = useState(false)
 
   const storyInputRef = useRef<HTMLInputElement | null>(null)
+  const inboxAbortRef = useRef<AbortController | null>(null)
+  const userIdRef = useRef<string | undefined>(user?.id)
+  userIdRef.current = user?.id
 
   useEffect(() => {
     setMounted(true)
   }, [])
 
-  const loadInbox = useCallback(async () => {
+  const loadInbox = useCallback(async (cursor?: string | null) => {
+    const isLoadMore = Boolean(cursor)
+    if (!isLoadMore) {
+      inboxAbortRef.current?.abort()
+    }
+    const controller = new AbortController()
+    if (!isLoadMore) {
+      inboxAbortRef.current = controller
+    } else {
+      setLoadingMore(true)
+    }
+
     try {
-      const [convRes, storyList] = await Promise.all([
-        fetchConversations({ filter, q: searchQuery }),
-        fetchChatStories(),
-      ])
-      setConversations(convRes.conversations)
-      setTotalUnread(convRes.totalUnread)
-      setStories(storyList)
+      const page = await fetchChatInbox({
+        limit: 25,
+        cursor,
+        signal: controller.signal,
+        timeoutMs: 10_000,
+      })
+
+      if (controller.signal.aborted) return
+
+      setConversations((prev) => {
+        const nextConvs = isLoadMore
+          ? [...prev, ...page.conversations.filter((n) => !prev.some((p) => p.id === n.id))]
+          : page.conversations
+        const nextUnread = isLoadMore
+          ? nextConvs.reduce((sum, c) => sum + c.unreadCount, 0)
+          : page.totalUnread
+
+        setTotalUnread(nextUnread)
+        setNextCursor(page.nextCursor)
+        if (!isLoadMore) {
+          setStories(page.stories)
+        }
+
+        const snapshot: ChatInboxCache = {
+          userId: userIdRef.current,
+          conversations: nextConvs,
+          totalUnread: nextUnread,
+          stories: isLoadMore ? stories : page.stories,
+          nextCursor: page.nextCursor,
+        }
+        inboxCache = snapshot
+        try {
+          window.sessionStorage.setItem(CHAT_INBOX_STORAGE_KEY, JSON.stringify(snapshot))
+        } catch {
+          // Ignore storage quota errors
+        }
+        return nextConvs
+      })
       setErrorText(null)
     } catch (err) {
+      if (controller.signal.aborted && !(err instanceof Error && err.message === 'Request timed out')) {
+        return
+      }
       setErrorText(err instanceof Error ? err.message : 'Could not load chats')
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) {
+        setLoading(false)
+        setLoadingMore(false)
+      }
     }
-  }, [filter, searchQuery])
+  }, [])
 
   useEffect(() => {
     setUnreadChatCount(totalUnread)
@@ -86,6 +176,9 @@ export function DashboardChat() {
 
   useEffect(() => {
     void loadInbox()
+    return () => {
+      inboxAbortRef.current?.abort()
+    }
   }, [loadInbox])
 
   // Real-time Socket.IO updates for inbox list, online presence & typing preview
@@ -209,6 +302,20 @@ export function DashboardChat() {
       // Ignore if unable to open
     }
   }
+
+  const filteredConversations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return conversations.filter((item) => {
+      if (filter === 'unread' && item.unreadCount <= 0) return false
+      if (filter === 'friends' && item.category !== 'FRIEND') return false
+      if (filter === 'matches' && item.category !== 'MATCH') return false
+      if (q) {
+        const hay = `${item.peer.name} ${item.peer.numericId} ${item.lastMessageText}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [conversations, filter, searchQuery])
 
   const myStory = useMemo(() => stories.find((s) => s.userId === user?.id) ?? null, [stories, user?.id])
   const otherStories = useMemo(() => stories.filter((s) => s.userId !== user?.id), [stories, user?.id])
@@ -495,9 +602,22 @@ export function DashboardChat() {
       {/* Conversation Cards List */}
       <section aria-label="Conversations" className="relative z-10 -mt-1 flex-1 px-3.5 pb-6">
         {errorText && (
-          <p role="alert" className="mb-3 rounded-2xl bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700">
-            {errorText}
-          </p>
+          <div
+            role="alert"
+            className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700"
+          >
+            <span>{errorText}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true)
+                void loadInbox()
+              }}
+              className="shrink-0 rounded-full bg-rose-600 px-3 py-1 text-[11px] font-bold text-white"
+            >
+              Retry
+            </button>
+          </div>
         )}
 
         {loading ? (
@@ -515,7 +635,7 @@ export function DashboardChat() {
               </div>
             ))}
           </div>
-        ) : conversations.length === 0 ? (
+        ) : filteredConversations.length === 0 ? (
           <div className="mt-4 flex flex-col items-center rounded-[24px] border border-line bg-surface px-6 py-10 text-center shadow-xs">
             <span className="grid size-13 place-items-center rounded-full bg-lavender/15 text-lavender">
               <UserPlus className="size-6" />
@@ -536,8 +656,8 @@ export function DashboardChat() {
             </button>
           </div>
         ) : (
-          <ul className="flex flex-col gap-2.5">
-            {conversations.map((conv) => {
+          <ul className="flex flex-col gap-2.5 [contain:layout_style]">
+            {filteredConversations.map((conv) => {
               const isTyping = Boolean(typingConvIds[conv.id])
               const isVip =
                 !conv.isOfficial &&
@@ -632,6 +752,20 @@ export function DashboardChat() {
                 </li>
               )
             })}
+
+            {nextCursor && (
+              <li className="pt-1 text-center">
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => void loadInbox(nextCursor)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-bold text-ink shadow-xs transition-colors hover:bg-surface-soft disabled:opacity-60"
+                >
+                  {loadingMore && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+                  <span>{loadingMore ? 'Loading...' : 'Load older chats'}</span>
+                </button>
+              </li>
+            )}
           </ul>
         )}
       </section>
@@ -708,7 +842,7 @@ export function DashboardChat() {
 
                   <div className="relative aspect-[9/14] w-full overflow-hidden rounded-3xl bg-black/50 shadow-2xl">
                     <img
-                      src={activeStory.mediaUrl}
+                      src={resolveAvatarUrl(activeStory.mediaUrl) || activeStory.mediaUrl}
                       alt={`${activeStory.userName}'s story`}
                       className="h-full w-full object-cover"
                     />

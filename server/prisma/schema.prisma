@@ -345,7 +345,7 @@ model Conversation {
 
   messages        DirectMessage[]
 
-  @@index([participantIds])
+  @@index([participantIds, lastMessageAt(sort: Desc), id(sort: Desc)])
   @@index([lastMessageAt])
 }
 
@@ -379,7 +379,7 @@ model UserStory {
 
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([expiresAt])
+  @@index([expiresAt, createdAt(sort: Desc)])
   @@index([userId, createdAt])
 }
 
