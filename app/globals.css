@@ -170,12 +170,15 @@
     transform: translate3d(0, 0, 0) scale(0.95);
     opacity: 0;
   }
+
   8% {
     opacity: 1;
   }
+
   92% {
     opacity: 1;
   }
+
   100% {
     transform: translate3d(0, -520px, 0) scale(1);
     opacity: 0;
@@ -187,9 +190,11 @@
     transform: translate3d(0, 12px, 0) scale(0.75);
     opacity: 0;
   }
+
   20% {
     opacity: 0.95;
   }
+
   100% {
     transform: translate3d(-8px, -110px, 0) scale(1.1);
     opacity: 0;
@@ -212,11 +217,13 @@
     opacity: 0;
     box-shadow: 0 0 0 0 rgb(245 158 11 / 0.7);
   }
+
   55% {
     transform: scale(1.12);
     opacity: 1;
     box-shadow: 0 0 0 8px rgb(244 63 94 / 0);
   }
+
   100% {
     transform: scale(1);
     opacity: 1;
@@ -233,14 +240,17 @@
     transform: translate3d(0, 0, 0) scale(0.3) rotate(0deg);
     opacity: 0;
   }
+
   12% {
     transform: translate3d(calc(var(--hx-mid, 0px) * 0.4), -24px, 0) scale(var(--h-scale, 1.15)) rotate(calc(var(--h-rot, 0deg) * 0.5));
     opacity: 1;
   }
+
   55% {
     transform: translate3d(var(--hx-mid, 12px), calc(var(--hy-end, -180px) * 0.55), 0) scale(var(--h-scale, 1)) rotate(var(--h-rot, 10deg));
     opacity: 0.95;
   }
+
   100% {
     transform: translate3d(var(--hx-end, -10px), var(--hy-end, -190px), 0) scale(calc(var(--h-scale, 1) * 0.65)) rotate(calc(var(--h-rot, 10deg) * -0.6));
     opacity: 0;
@@ -252,6 +262,7 @@
     transform: scale(0.9);
     opacity: 0.75;
   }
+
   100% {
     transform: scale(2.1);
     opacity: 0;
@@ -263,10 +274,12 @@
     transform: translateY(6px) scale(0.7);
     opacity: 0;
   }
+
   55% {
     transform: translateY(-2px) scale(1.14);
     opacity: 1;
   }
+
   100% {
     transform: translateY(0) scale(1);
     opacity: 1;
@@ -299,11 +312,13 @@
 }
 
 @keyframes stage-fever-pulse {
+
   0%,
   100% {
     transform: scale(1);
     filter: saturate(1.1);
   }
+
   50% {
     transform: scale(1.06);
     filter: saturate(1.35);
@@ -318,6 +333,7 @@
   0% {
     transform: translateX(-140%) skewX(-22deg);
   }
+
   40%,
   100% {
     transform: translateX(260%) skewX(-22deg);
@@ -325,20 +341,24 @@
 }
 
 @keyframes eq-bar {
+
   0%,
   100% {
     transform: scaleY(0.35);
   }
+
   50% {
     transform: scaleY(1);
   }
 }
 
 @keyframes float-badge {
+
   0%,
   100% {
     transform: translateY(0px) rotate(-4deg);
   }
+
   50% {
     transform: translateY(-4px) rotate(4deg);
   }
@@ -417,9 +437,11 @@
   0% {
     transform: scale(1.02) translate3d(0, 0, 0);
   }
+
   50% {
     transform: scale(1.09) translate3d(-1.5%, -1.5%, 0);
   }
+
   100% {
     transform: scale(1.02) translate3d(0, 0, 0);
   }
@@ -430,11 +452,13 @@
 }
 
 @keyframes td-glow {
+
   0%,
   100% {
     transform: scale(1);
     filter: brightness(1);
   }
+
   50% {
     transform: scale(1.07);
     filter: brightness(1.18);
@@ -442,11 +466,13 @@
 }
 
 @keyframes slash-flash {
+
   0%,
   100% {
     opacity: 0.75;
     filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.7));
   }
+
   50% {
     opacity: 1;
     filter: drop-shadow(0 0 10px rgba(253, 224, 71, 0.95));
@@ -466,20 +492,24 @@
 }
 
 @keyframes footer-confetti-float {
+
   0%,
   100% {
     transform: translate3d(0, 0, 0) rotate(var(--tilt, -18deg));
   }
+
   50% {
     transform: translate3d(0, -6px, 0) rotate(calc(var(--tilt, -18deg) + 8deg));
   }
 }
 
 @keyframes footer-bubble-drift {
+
   0%,
   100% {
     transform: translate3d(0, 0, 0) scale(1);
   }
+
   50% {
     transform: translate3d(0, -5px, 0) scale(1.06);
   }
@@ -490,10 +520,12 @@
     transform: scale(0.72) rotate(-12deg);
     opacity: 0.7;
   }
+
   65% {
     transform: scale(1.07) rotate(4deg);
     opacity: 1;
   }
+
   100% {
     transform: scale(1) rotate(0deg);
     opacity: 1;
@@ -517,6 +549,7 @@
     opacity: 0;
     transform: translate3d(0, 0, 0) scale(1.04);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -528,6 +561,7 @@
     opacity: 0;
     transform: translate3d(0, 22px, 0);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
@@ -539,6 +573,7 @@
     opacity: 0;
     transform: translate3d(0, -12px, 0);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
@@ -550,6 +585,7 @@
     opacity: 0;
     transform: translate3d(var(--wing-x, -20px), 0, 0) scaleX(var(--wing-sx, 1));
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scaleX(var(--wing-sx, 1));
@@ -561,6 +597,7 @@
     opacity: 0;
     transform: translate3d(0, 16px, 0) scale(0.9);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -592,10 +629,12 @@
     opacity: 0;
     transform: translate3d(0, 36px, 0) scale(0.95);
   }
+
   20%,
   75% {
     opacity: 0.42;
   }
+
   100% {
     opacity: 0;
     transform: translate3d(0, -38px, 0) scale(1.05);
@@ -611,10 +650,12 @@
     opacity: 0;
     transform: translate3d(-22px, 0, 0) scale(0.96);
   }
+
   20%,
   80% {
     opacity: 0.34;
   }
+
   100% {
     opacity: 0;
     transform: translate3d(26px, -4px, 0) scale(1.03);
@@ -622,11 +663,13 @@
 }
 
 @keyframes palace-star-twinkle {
+
   0%,
   100% {
     opacity: 0.25;
     transform: translate3d(0, 0, 0) scale(0.8);
   }
+
   50% {
     opacity: 1;
     transform: translate3d(6px, -5px, 0) scale(1.25);
@@ -643,15 +686,18 @@
 
 /* Lightweight GPU-composited Super Chat Pin Effects (transform & opacity only) */
 @keyframes fx-flame-flicker {
+
   0%,
   100% {
     transform: translate3d(0, 0, 0) scaleY(1) scaleX(1) rotate(-2deg);
     opacity: 0.92;
   }
+
   33% {
     transform: translate3d(0, -1.5px, 0) scaleY(1.12) scaleX(0.94) rotate(2deg);
     opacity: 1;
   }
+
   66% {
     transform: translate3d(0, -0.5px, 0) scaleY(0.95) scaleX(1.05) rotate(-1deg);
     opacity: 0.88;
@@ -663,9 +709,11 @@
     transform: translate3d(0, 4px, 0) scale(0.5);
     opacity: 0;
   }
+
   25% {
     opacity: 0.95;
   }
+
   100% {
     transform: translate3d(var(--ember-x, 4px), -20px, 0) scale(0.2);
     opacity: 0;
@@ -677,6 +725,7 @@
     transform: scale(0.86);
     opacity: 0.72;
   }
+
   100% {
     transform: scale(1.36);
     opacity: 0;
@@ -688,9 +737,11 @@
     transform: translate3d(-140%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
+
   15% {
     opacity: 0.85;
   }
+
   45%,
   100% {
     transform: translate3d(260%, 0, 0) skewX(-22deg);
@@ -699,23 +750,28 @@
 }
 
 @keyframes fx-electric-arc {
+
   0%,
   100% {
     opacity: 0.45;
     transform: scale(0.97) rotate(0deg);
   }
+
   20% {
     opacity: 1;
     transform: scale(1.06) rotate(4deg);
   }
+
   35% {
     opacity: 0.55;
     transform: scale(0.99) rotate(-3deg);
   }
+
   55% {
     opacity: 1;
     transform: scale(1.05) rotate(2deg);
   }
+
   70% {
     opacity: 0.6;
     transform: scale(1) rotate(0deg);
@@ -723,11 +779,13 @@
 }
 
 @keyframes fx-star-glint {
+
   0%,
   100% {
     transform: scale(0.45) rotate(0deg);
     opacity: 0.25;
   }
+
   50% {
     transform: scale(1.15) rotate(45deg);
     opacity: 1;
@@ -765,6 +823,7 @@
   0% {
     transform: rotate(0deg);
   }
+
   100% {
     transform: rotate(360deg);
   }
@@ -775,9 +834,11 @@
     transform: translate3d(-140%, 0, 0) skewX(-24deg);
     opacity: 0;
   }
+
   20% {
     opacity: 0.95;
   }
+
   100% {
     transform: translate3d(260%, 0, 0) skewX(-24deg);
     opacity: 0;
@@ -821,6 +882,7 @@ body::-webkit-scrollbar {
   * {
     @apply border-border outline-ring/50;
   }
+
   body {
     @apply bg-background text-foreground;
   }
@@ -831,6 +893,7 @@ body::-webkit-scrollbar {
     transform: scale(0.96);
     opacity: 0.78;
   }
+
   100% {
     transform: scale(1.38);
     opacity: 0;
@@ -838,10 +901,12 @@ body::-webkit-scrollbar {
 }
 
 @keyframes ochat-wave-bar {
+
   0%,
   100% {
     transform: scaleY(0.35);
   }
+
   50% {
     transform: scaleY(1);
   }
@@ -851,6 +916,7 @@ body::-webkit-scrollbar {
   0% {
     transform: scaleX(1);
   }
+
   100% {
     transform: scaleX(0);
   }

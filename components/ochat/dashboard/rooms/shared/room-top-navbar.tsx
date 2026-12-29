@@ -15,6 +15,8 @@ type RoomTopNavbarProps = {
   canManageRoom?: boolean
   showHostSeatToggle?: boolean
   hostSeatsUnlocked?: boolean
+  allSeatsLocked?: boolean
+  onToggleLockAllSeats?: () => void
   isFollowed: boolean | null
   onProfileClick?: () => void
   onToggleFollow: () => void
@@ -36,6 +38,8 @@ export const RoomTopNavbar = memo(function RoomTopNavbar({
   canManageRoom = false,
   showHostSeatToggle = false,
   hostSeatsUnlocked = false,
+  allSeatsLocked = false,
+  onToggleLockAllSeats,
   isFollowed,
   onProfileClick,
   onToggleFollow,
@@ -201,6 +205,24 @@ export const RoomTopNavbar = memo(function RoomTopNavbar({
                       <Unlock className="size-3.5 text-emerald-300" aria-hidden="true" />
                     )}
                     <span>{hostSeatsUnlocked ? 'Lock Host Seat' : 'Unlock Host Seat'}</span>
+                  </button>
+                )}
+                {onToggleLockAllSeats && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onToggleLockAllSeats()
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-amber-200 transition-colors hover:bg-amber-500/15 active:bg-amber-500/25"
+                  >
+                    {allSeatsLocked ? (
+                      <Unlock className="size-3.5 text-emerald-300" aria-hidden="true" />
+                    ) : (
+                      <Lock className="size-3.5 text-amber-300" aria-hidden="true" />
+                    )}
+                    <span>{allSeatsLocked ? 'Unlock All Seats' : 'Lock All Seats'}</span>
                   </button>
                 )}
                 <button

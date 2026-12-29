@@ -15,10 +15,30 @@ type UseRoomSocketEventsOptions<TSeat, TViewer, TMsg> = {
   onState: (payload: {
     liveCount: number
     seats: TSeat[]
+    lockedSeats?: number[]
+    seatRequests?: Array<{
+      userId: string
+      name: string
+      avatar: string
+      gender: 'boy' | 'girl'
+      seatNumber?: number
+      requestedAt: number
+    }>
     viewers?: TViewer[]
     messages: TMsg[]
   }) => void
   onSeatsUpdated: (payload: { seats: TSeat[]; viewers?: TViewer[] }) => void
+  onSeatLocksUpdated?: (lockedSeats: number[]) => void
+  onSeatRequestReceived?: (req: {
+    userId: string
+    name: string
+    avatar: string
+    gender: 'boy' | 'girl'
+    seatNumber?: number
+    requestedAt: number
+  }) => void
+  onSeatRequestResolved?: (userId: string, approved: boolean) => void
+  onSeatRequestSent?: () => void
   onPresence: (payload: { liveCount: number; viewers?: TViewer[] }) => void
   onChatMessage: (msg: TMsg) => void
   onChatCleared: () => void
@@ -53,10 +73,50 @@ export function useRoomSocketEvents<TSeat, TViewer, TMsg>(
     const onState = (payload: {
       liveCount: number
       seats: TSeat[]
+      lockedSeats?: number[]
+      seatRequests?: Array<{
+        userId: string
+        name: string
+        avatar: string
+        gender: 'boy' | 'girl'
+        seatNumber?: number
+        requestedAt: number
+      }>
       viewers?: TViewer[]
       messages: TMsg[]
     }) => {
       optsRef.current.onState(payload)
+    }
+
+    const onSeatLocksUpdated = (payload: { lockedSeats?: number[] }) => {
+      if (Array.isArray(payload?.lockedSeats)) {
+        optsRef.current.onSeatLocksUpdated?.(payload.lockedSeats)
+      }
+    }
+
+    const onSeatRequestReceived = (payload: {
+      request?: {
+        userId: string
+        name: string
+        avatar: string
+        gender: 'boy' | 'girl'
+        seatNumber?: number
+        requestedAt: number
+      }
+    }) => {
+      if (payload?.request?.userId) {
+        optsRef.current.onSeatRequestReceived?.(payload.request)
+      }
+    }
+
+    const onSeatRequestResolved = (payload: { userId?: string; approved?: boolean }) => {
+      if (payload?.userId) {
+        optsRef.current.onSeatRequestResolved?.(payload.userId, Boolean(payload.approved))
+      }
+    }
+
+    const onSeatRequestSent = () => {
+      optsRef.current.onSeatRequestSent?.()
     }
 
     const onSeatsUpdated = (payload: { seats: TSeat[]; viewers?: TViewer[] }) => {
@@ -170,6 +230,10 @@ export function useRoomSocketEvents<TSeat, TViewer, TMsg>(
     socket.on('room:forced_leave_seat', onForcedLeaveSeat)
     socket.on('room:kicked', onKicked)
     socket.on('room:host_seat_lock_updated', onHostSeatLockUpdated)
+    socket.on('room:seat_locks_updated', onSeatLocksUpdated)
+    socket.on('seat:request_received', onSeatRequestReceived)
+    socket.on('seat:request_resolved', onSeatRequestResolved)
+    socket.on('seat:request_sent', onSeatRequestSent)
     socket.on('room:toast', onToast)
     socket.on('room:error', onError)
 
@@ -187,6 +251,10 @@ export function useRoomSocketEvents<TSeat, TViewer, TMsg>(
       socket.off('room:forced_leave_seat', onForcedLeaveSeat)
       socket.off('room:kicked', onKicked)
       socket.off('room:host_seat_lock_updated', onHostSeatLockUpdated)
+      socket.off('room:seat_locks_updated', onSeatLocksUpdated)
+      socket.off('seat:request_received', onSeatRequestReceived)
+      socket.off('seat:request_resolved', onSeatRequestResolved)
+      socket.off('seat:request_sent', onSeatRequestSent)
       socket.off('room:toast', onToast)
       socket.off('room:error', onError)
     }

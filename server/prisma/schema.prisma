@@ -236,7 +236,22 @@ model Room {
 
   seats          RoomSeat[]
   follows        RoomFollow[]
+  admins         RoomAdmin[]
   events         RoomEvent[]
+}
+
+model RoomAdmin {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  roomId       String   @db.ObjectId
+  userId       String   @db.ObjectId
+  assignedById String   @db.ObjectId
+  createdAt    DateTime @default(now())
+
+  room         Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([roomId])
+  @@index([userId])
 }
 
 model RoomFollow {

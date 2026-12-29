@@ -247,7 +247,9 @@ export function attachSockets(
 
   // Global Chat & 30s/60s Super Chat Namespace (zero DB writes: 25-msg ring buffer + JWT sender auth)
   const GLOBAL_CHAT_COOLDOWN_MS = 1200
+  const GLOBAL_HEART_COOLDOWN_MS = 150
   const globalChatCooldowns = new Map<string, number>()
+  const globalHeartCooldowns = new Map<string, number>()
 
   const globalNs = io.of('/global-chat')
   globalNamespaceRef = globalNs
@@ -308,6 +310,47 @@ export function attachSockets(
 
       globalNs.emit('chat:message', msg)
     })
+
+    socket.on('heart:send', (payload: { combo?: number; count?: number; chargeScale?: number }) => {
+      if (!senderProfile) return
+      const now = Date.now()
+      const lastHeart = globalHeartCooldowns.get(senderProfile.userId) ?? 0
+      if (now - lastHeart < GLOBAL_HEART_COOLDOWN_MS) return
+      if (globalHeartCooldowns.size > 3000) globalHeartCooldowns.clear()
+      globalHeartCooldowns.set(senderProfile.userId, now)
+
+      const combo = Math.min(99, Math.max(1, Math.round(Number(payload?.combo) || 1)))
+      const chargeScale =
+        typeof payload?.chargeScale === 'number' && Number.isFinite(payload.chargeScale)
+          ? Math.min(5.6, Math.max(1, Number(payload.chargeScale.toFixed(2))))
+          : undefined
+      const count = chargeScale ? 1 : Math.min(4, Math.max(1, Math.round(Number(payload?.count) || 1)))
+      const tier: 1 | 2 | 3 | 4 =
+        chargeScale && chargeScale >= 2.2
+          ? 4
+          : chargeScale && chargeScale >= 1.6
+            ? 3
+            : combo >= 15
+              ? 4
+              : combo >= 9
+                ? 3
+                : combo >= 4
+                  ? 2
+                  : 1
+
+      // Broadcast to everyone else on /global-chat (sender already renders an instant local burst)
+      socket.broadcast.emit('heart:burst', {
+        id: `hb-${now}-${Math.random().toString(36).slice(2, 7)}`,
+        userId: senderProfile.userId,
+        name: senderProfile.name,
+        avatar: senderProfile.avatar,
+        combo,
+        tier,
+        count,
+        ...(chargeScale ? { chargeScale } : {}),
+        ts: now,
+      })
+    })
   })
 
   // 20-Seat Game Party & Live Rooms Namespace (real-time in-memory seats, presence & chat)
@@ -335,15 +378,78 @@ export function attachSockets(
     isSystem?: boolean
     createdAt: string
   }
+  type SeatRequestRecord = {
+    userId: string
+    name: string
+    avatar: string
+    gender: 'boy' | 'girl'
+    seatNumber?: number
+    requestedAt: number
+  }
   type LiveRoomState = {
     members: Map<string, LiveRoomMember>
     seats: (LiveSeatOccupant | null)[]
+    lockedSeats: Set<number>
+    seatRequests: Map<string, SeatRequestRecord>
     recentMessages: LiveRoomMessage[]
     kickedUsers: Map<string, number>
     hostSeatsUnlocked: boolean
   }
 
   const liveRooms = new Map<string, LiveRoomState>()
+
+  const isUserRoomAdmin = async (
+    roomCode: string,
+    userId: string | undefined,
+    sock?: { data: Record<string, unknown> },
+  ): Promise<{ isAdmin: boolean; name: string }> => {
+    if (!userId) return { isAdmin: false, name: 'Admin' }
+
+    const cached = sock?.data.cachedRoomAdmin as
+      | { roomCode: string; isAdmin: boolean; name: string; expiresAt: number }
+      | undefined
+    if (cached && cached.roomCode === roomCode && cached.expiresAt > Date.now()) {
+      return { isAdmin: cached.isAdmin, name: cached.name }
+    }
+
+    const dbUser = await prisma.user
+      .findUnique({
+        where: { id: userId },
+        select: { id: true, name: true, isHost: true, officialTier: true, isBanned: true },
+      })
+      .catch(() => null)
+    if (!dbUser || dbUser.isBanned) return { isAdmin: false, name: 'Admin' }
+
+    let isAdmin =
+      dbUser.officialTier === 'INTERNAL' ||
+      dbUser.officialTier === 'EXTERNAL' ||
+      Boolean(dbUser.isHost)
+
+    if (!isAdmin) {
+      const room = await prisma.room
+        .findUnique({ where: { roomCode }, select: { id: true } })
+        .catch(() => null)
+      if (room) {
+        const adminRow = await prisma.roomAdmin
+          .findUnique({
+            where: { roomId_userId: { roomId: room.id, userId } },
+            select: { id: true },
+          })
+          .catch(() => null)
+        isAdmin = Boolean(adminRow)
+      }
+    }
+
+    if (sock) {
+      sock.data.cachedRoomAdmin = {
+        roomCode,
+        isAdmin,
+        name: dbUser.name,
+        expiresAt: Date.now() + 15_000,
+      }
+    }
+    return { isAdmin, name: dbUser.name }
+  }
 
   liveRoomsSnapshotProvider = () => {
     const summary: Record<string, { liveCount: number; avatars: string[]; users: ActiveUserSummary[] }> = {}
@@ -370,6 +476,8 @@ export function attachSockets(
       state = {
         members: new Map(),
         seats: Array.from({ length: 20 }, () => null),
+        lockedSeats: new Set(),
+        seatRequests: new Map(),
         recentMessages: [],
         kickedUsers: new Map(),
         hostSeatsUnlocked: false,
@@ -462,6 +570,15 @@ export function attachSockets(
 
     const member = state.members.get(socket.id)
     state.members.delete(socket.id)
+
+    // Clear any pending mic request if this user left or disconnected
+    if (member && state.seatRequests.delete(member.userId)) {
+      roomNs.to(`room:${roomCode}`).emit('seat:request_resolved', {
+        roomCode,
+        userId: member.userId,
+        approved: false,
+      })
+    }
 
     let seatChanged = false
     for (let i = 0; i < state.seats.length; i++) {
@@ -571,12 +688,18 @@ export function attachSockets(
         socket.join(`room:${roomCode}`)
         state.members.set(socket.id, member)
 
-        // Send full snapshot to the joiner
+        // Send full snapshot to the joiner (include pending seatRequests for admins only)
         pruneRecentMessages(state)
+        const joinerAdmin =
+          state.seatRequests.size > 0 && verifiedUserId
+            ? (await isUserRoomAdmin(roomCode, verifiedUserId, socket)).isAdmin
+            : false
         socket.emit('room:state', {
           roomCode,
           liveCount: state.members.size,
           seats: serializeSeats(state.seats),
+          lockedSeats: Array.from(state.lockedSeats),
+          ...(joinerAdmin ? { seatRequests: Array.from(state.seatRequests.values()) } : {}),
           viewers: serializeViewers(state),
           messages: state.recentMessages,
           hostSeatsUnlocked: state.hostSeatsUnlocked,
@@ -609,6 +732,30 @@ export function attachSockets(
       if (!roomCode || !member || !Number.isInteger(seatNumber) || seatNumber < 1 || seatNumber > 20) return
 
       const state = getOrCreateRoom(roomCode)
+
+      // Per-seat lock check: only room admins can sit directly on locked seats
+      if (state.lockedSeats.has(seatNumber)) {
+        const verifiedId =
+          typeof socket.data.verifiedUserId === 'string'
+            ? socket.data.verifiedUserId
+            : await authUserPromise
+        const { isAdmin } = await isUserRoomAdmin(roomCode, verifiedId, socket)
+        if (!isAdmin) {
+          socket.emit('room:toast', {
+            message: 'Seat is locked. Tap Take Mic to request a seat.',
+          })
+          return
+        }
+      }
+
+      // Clear any pending mic request once user sits
+      if (state.seatRequests.delete(member.userId)) {
+        roomNs.to(`room:${roomCode}`).emit('seat:request_resolved', {
+          roomCode,
+          userId: member.userId,
+          approved: true,
+        })
+      }
 
       // Official Room (2000) seats 1 & 2 are reserved for Officials (INTERNAL/EXTERNAL) and Hosts unless unlocked
       if (roomCode === '2000' && seatNumber <= 2 && !state.hostSeatsUnlocked) {
@@ -1036,6 +1183,206 @@ export function attachSockets(
           isSystem: true,
           createdAt: new Date().toISOString(),
         })
+      },
+    )
+
+    socket.on(
+      'seat:lock_toggle',
+      async (payload: {
+        roomCode?: string
+        seatNumber?: number
+        locked?: boolean
+        all?: boolean
+      }) => {
+        const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+        const verifiedId =
+          typeof socket.data.verifiedUserId === 'string'
+            ? socket.data.verifiedUserId
+            : await authUserPromise
+        if (!roomCode || !verifiedId) return
+
+        const { isAdmin, name } = await isUserRoomAdmin(roomCode, verifiedId, socket)
+        if (!isAdmin) {
+          socket.emit('room:error', { message: 'Only room admins can lock or unlock seats.' })
+          return
+        }
+
+        const state = getOrCreateRoom(roomCode)
+        const locked = Boolean(payload?.locked)
+        if (payload?.all) {
+          const totalSeats = roomCode === '2000' ? 10 : 20
+          if (locked) {
+            for (let i = 1; i <= totalSeats; i++) state.lockedSeats.add(i)
+          } else {
+            state.lockedSeats.clear()
+          }
+          roomNs.to(`room:${roomCode}`).emit('room:seat_locks_updated', {
+            roomCode,
+            lockedSeats: Array.from(state.lockedSeats),
+            updatedBy: name,
+          })
+          pushRoomMessage(roomCode, state, {
+            id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            author: name,
+            text: locked
+              ? `🔒 All seats locked by ${name}`
+              : `🔓 All seats unlocked by ${name}`,
+            isSystem: true,
+            createdAt: new Date().toISOString(),
+          })
+          return
+        }
+
+        const seatNumber = Number(payload?.seatNumber)
+        if (!Number.isInteger(seatNumber) || seatNumber < 1 || seatNumber > 20) return
+        if (locked) state.lockedSeats.add(seatNumber)
+        else state.lockedSeats.delete(seatNumber)
+
+        roomNs.to(`room:${roomCode}`).emit('room:seat_locks_updated', {
+          roomCode,
+          lockedSeats: Array.from(state.lockedSeats),
+          updatedBy: name,
+        })
+      },
+    )
+
+    socket.on('seat:request_mic', (payload: { roomCode?: string; seatNumber?: number }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      const member = socket.data.member as LiveRoomMember | undefined
+      if (!roomCode || !member) return
+
+      const state = getOrCreateRoom(roomCode)
+      if (state.seats.some((s) => s?.userId === member.userId)) return
+
+      const existing = state.seatRequests.get(member.userId)
+      if (existing && Date.now() - existing.requestedAt < 5_000) return
+
+      const req: SeatRequestRecord = {
+        userId: member.userId,
+        name: member.name,
+        avatar: member.avatar,
+        gender: member.gender,
+        seatNumber:
+          Number.isInteger(Number(payload?.seatNumber)) ? Number(payload?.seatNumber) : undefined,
+        requestedAt: Date.now(),
+      }
+      state.seatRequests.set(member.userId, req)
+
+      socket.emit('seat:request_sent', { roomCode })
+      roomNs.to(`room:${roomCode}`).emit('seat:request_received', {
+        roomCode,
+        request: req,
+      })
+    })
+
+    socket.on('seat:request_cancel', (payload: { roomCode?: string }) => {
+      const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+      const member = socket.data.member as LiveRoomMember | undefined
+      if (!roomCode || !member) return
+      const state = liveRooms.get(roomCode)
+      if (state?.seatRequests.delete(member.userId)) {
+        roomNs.to(`room:${roomCode}`).emit('seat:request_resolved', {
+          roomCode,
+          userId: member.userId,
+          approved: false,
+        })
+      }
+    })
+
+    socket.on(
+      'seat:request_respond',
+      async (payload: { roomCode?: string; targetUserId?: string; approve?: boolean }) => {
+        const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+        const targetUserId = payload?.targetUserId
+        const verifiedId =
+          typeof socket.data.verifiedUserId === 'string'
+            ? socket.data.verifiedUserId
+            : await authUserPromise
+        if (!roomCode || !targetUserId || !verifiedId) return
+
+        const { isAdmin, name } = await isUserRoomAdmin(roomCode, verifiedId, socket)
+        if (!isAdmin) {
+          socket.emit('room:error', { message: 'Only room admins can respond to mic requests.' })
+          return
+        }
+
+        const state = getOrCreateRoom(roomCode)
+        const req = state.seatRequests.get(targetUserId)
+        if (!req) return
+
+        if (!payload?.approve) {
+          state.seatRequests.delete(targetUserId)
+          roomNs.to(`room:${roomCode}`).emit('seat:request_resolved', {
+            roomCode,
+            userId: targetUserId,
+            approved: false,
+          })
+          // Notify requester directly if connected
+          for (const [sid, m] of state.members.entries()) {
+            if (m.userId === targetUserId) {
+              roomNs.to(sid).emit('room:toast', {
+                message: `Mic request declined by ${name}`,
+              })
+            }
+          }
+          return
+        }
+
+        const totalSeats = roomCode === '2000' ? 10 : 20
+        let targetIdx =
+          req.seatNumber &&
+          req.seatNumber >= 1 &&
+          req.seatNumber <= totalSeats &&
+          !state.seats[req.seatNumber - 1]
+            ? req.seatNumber - 1
+            : -1
+        if (targetIdx === -1) {
+          targetIdx = state.seats.slice(0, totalSeats).findIndex((s) => s === null)
+        }
+        if (targetIdx === -1) {
+          socket.emit('room:toast', { message: 'All seats are currently occupied.' })
+          return
+        }
+
+        // Remove requester from any previous seat
+        for (let i = 0; i < state.seats.length; i++) {
+          if (state.seats[i]?.userId === targetUserId) state.seats[i] = null
+        }
+
+        // Find requester's live socketId
+        let targetSocketId = ''
+        for (const [sid, m] of state.members.entries()) {
+          if (m.userId === targetUserId) {
+            targetSocketId = sid
+            break
+          }
+        }
+
+        state.seats[targetIdx] = {
+          userId: req.userId,
+          socketId: targetSocketId,
+          name: req.name,
+          avatar: req.avatar,
+          gender: req.gender,
+          isMuted: true, // Always muted initially on approval
+        }
+        state.seatRequests.delete(targetUserId)
+
+        roomNs.to(`room:${roomCode}`).emit('room:seats_updated', {
+          roomCode,
+          seats: serializeSeats(state.seats),
+          viewers: serializeViewers(state),
+        })
+        roomNs.to(`room:${roomCode}`).emit('seat:request_resolved', {
+          roomCode,
+          userId: targetUserId,
+          approved: true,
+        })
+        if (targetSocketId) {
+          roomNs.to(targetSocketId).emit('room:toast', {
+            message: `Seat ${targetIdx + 1} approved by ${name}!`,
+          })
+        }
       },
     )
 

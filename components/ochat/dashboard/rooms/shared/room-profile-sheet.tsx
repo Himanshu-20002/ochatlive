@@ -13,6 +13,7 @@ import {
   Languages,
   Loader2,
   Megaphone,
+  MoreVertical,
   Pencil,
   Plus,
   Radio,
@@ -20,6 +21,7 @@ import {
   ShieldCheck,
   Sparkles,
   Upload,
+  UserMinus,
   Users,
   X,
 } from 'lucide-react'
@@ -28,8 +30,11 @@ import { createPortal } from 'react-dom'
 
 import { VerifiedTick } from '@/components/ochat/verified-tick'
 import {
+  assignRoomAdmin,
   deleteRoomEvent,
   fetchRoomFollowers,
+  removeRoomAdmin,
+  removeRoomFollower,
   type RoomEventSummary,
   type RoomFollowerItem,
   type RoomProfileDetail,
@@ -141,6 +146,80 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
   const [followersCursor, setFollowersCursor] = useState<string | null>(null)
   const [followersLoading, setFollowersLoading] = useState(false)
   const [followersError, setFollowersError] = useState<string | null>(null)
+  const [pendingFollowerId, setPendingFollowerId] = useState<string | null>(null)
+  const [openFollowerMenuId, setOpenFollowerMenuId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open || activeTab !== 'followers') {
+      setOpenFollowerMenuId(null)
+    }
+  }, [open, activeTab])
+
+  useEffect(() => {
+    if (!openFollowerMenuId) return
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (!target?.closest('[data-follower-menu]')) {
+        setOpenFollowerMenuId(null)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenFollowerMenuId(null)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [openFollowerMenuId])
+
+  const handleToggleFollowerAdmin = useCallback(
+    async (follower: RoomFollowerItem) => {
+      if (!room || !room.canManageAdmins || pendingFollowerId) return
+      setOpenFollowerMenuId(null)
+      setPendingFollowerId(follower.id)
+      try {
+        const result = follower.isRoomAdmin
+          ? await removeRoomAdmin(room.roomCode, follower.id)
+          : await assignRoomAdmin(room.roomCode, follower.id)
+        setFollowers((prev) =>
+          prev.map((item) =>
+            item.id === follower.id ? { ...item, isRoomAdmin: result.isRoomAdmin } : item,
+          ),
+        )
+        onNotify?.(
+          result.isRoomAdmin
+            ? `${follower.name} is now an admin of this room`
+            : `Removed admin role from ${follower.name}`,
+        )
+      } catch (err) {
+        onNotify?.(err instanceof Error ? err.message : 'Failed to update admin role.')
+      } finally {
+        setPendingFollowerId(null)
+      }
+    },
+    [room, pendingFollowerId, onNotify],
+  )
+
+  const handleRemoveFollower = useCallback(
+    async (follower: RoomFollowerItem) => {
+      if (!room || !room.canManageAdmins || pendingFollowerId) return
+      setOpenFollowerMenuId(null)
+      setPendingFollowerId(follower.id)
+      try {
+        const result = await removeRoomFollower(room.roomCode, follower.id)
+        setFollowers((prev) => prev.filter((item) => item.id !== follower.id))
+        onRoomUpdated?.({ ...room, followersCount: result.followersCount })
+        onNotify?.(`Removed ${follower.name} from followers`)
+      } catch (err) {
+        onNotify?.(err instanceof Error ? err.message : 'Failed to remove follower.')
+      } finally {
+        setPendingFollowerId(null)
+      }
+    },
+    [room, pendingFollowerId, onNotify, onRoomUpdated],
+  )
 
   // Official-only edit mode & DP Lightbox state
   const [isEditing, setIsEditing] = useState(false)
@@ -933,43 +1012,119 @@ export const RoomProfileSheet = memo(function RoomProfileSheet({
                   ) : (
                     <>
                       <ul className="space-y-2">
-                        {followers.map((follower) => (
-                          <li key={follower.id}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose()
-                                openUserProfile(follower.id, {
-                                  name: follower.name,
-                                  avatarUrl: follower.avatarUrl ?? undefined,
-                                })
-                              }}
-                              className="flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-2.5 text-left transition hover:bg-white/10 active:scale-[0.99]"
+                        {followers.map((follower) => {
+                          const canManageRow =
+                            Boolean(room.canManageAdmins) && follower.officialTier !== 'INTERNAL'
+                          const isBusy = pendingFollowerId === follower.id
+                          const isMenuOpen = openFollowerMenuId === follower.id
+                          return (
+                            <li
+                              key={follower.id}
+                              className="relative flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-2.5 transition hover:bg-white/[0.08]"
                             >
-                              <img
-                                src={follower.avatarUrl || '/images/ochat-logo.png'}
-                                alt={follower.name}
-                                className="size-10 shrink-0 rounded-full border border-white/15 object-cover"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1">
-                                  <span className="truncate text-sm font-bold text-surface">
-                                    {follower.name}
-                                  </span>
-                                  {follower.officialTier !== 'NONE' && (
-                                    <VerifiedTick className="size-3.5 shrink-0" label="Official" />
-                                  )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose()
+                                  openUserProfile(follower.id, {
+                                    name: follower.name,
+                                    avatarUrl: follower.avatarUrl ?? undefined,
+                                  })
+                                }}
+                                className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[0.99]"
+                              >
+                                <img
+                                  src={follower.avatarUrl || '/images/ochat-logo.png'}
+                                  alt={follower.name}
+                                  className="size-10 shrink-0 rounded-full border border-white/15 object-cover"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="truncate text-sm font-bold text-surface">
+                                      {follower.name}
+                                    </span>
+                                    {follower.officialTier !== 'NONE' && (
+                                      <VerifiedTick className="size-3.5 shrink-0" label="Official" />
+                                    )}
+                                    {follower.isRoomAdmin && (
+                                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-300/45 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-amber-200">
+                                        <ShieldCheck className="size-2.5" aria-hidden="true" />
+                                        ADMIN
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] font-medium text-surface/60 tabular-nums">
+                                    ID:{follower.numericId}
+                                  </p>
                                 </div>
-                                <p className="text-[11px] font-medium text-surface/60 tabular-nums">
-                                  ID:{follower.numericId}
-                                </p>
+                              </button>
+
+                              <div
+                                data-follower-menu
+                                className="relative flex shrink-0 items-center gap-1.5"
+                              >
+                                <span className="inline-flex min-w-[46px] items-center justify-center rounded-full border border-amber-300/30 bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-amber-200 tabular-nums">
+                                  LV.{follower.level}
+                                </span>
+                                {canManageRow ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() =>
+                                        setOpenFollowerMenuId((prev) =>
+                                          prev === follower.id ? null : follower.id,
+                                        )
+                                      }
+                                      aria-label={`Manage ${follower.name}`}
+                                      aria-haspopup="menu"
+                                      aria-expanded={isMenuOpen}
+                                      className="grid size-7 place-items-center rounded-full border border-white/10 bg-white/[0.06] text-surface/80 transition hover:bg-white/15 active:scale-95 disabled:opacity-60"
+                                    >
+                                      {isBusy ? (
+                                        <Loader2
+                                          className="size-3.5 animate-spin"
+                                          aria-hidden="true"
+                                        />
+                                      ) : (
+                                        <MoreVertical className="size-3.5" aria-hidden="true" />
+                                      )}
+                                    </button>
+                                    {isMenuOpen && (
+                                      <div
+                                        role="menu"
+                                        className="absolute top-9 right-0 z-30 min-w-[164px] overflow-hidden rounded-2xl border border-white/15 bg-[#241838] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
+                                      >
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={isBusy}
+                                          onClick={() => void handleToggleFollowerAdmin(follower)}
+                                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-amber-200 transition hover:bg-amber-400/15 disabled:opacity-60"
+                                        >
+                                          <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
+                                          {follower.isRoomAdmin ? 'Remove Admin' : 'Make Admin'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={isBusy}
+                                          onClick={() => void handleRemoveFollower(follower)}
+                                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-300 transition hover:bg-rose-500/15 disabled:opacity-60"
+                                        >
+                                          <UserMinus className="size-3.5 shrink-0" aria-hidden="true" />
+                                          Remove Follower
+                                        </button>
+                                      </div>
+                                    )}
+                                  </>
+                                ) : room.canManageAdmins ? (
+                                  <span aria-hidden="true" className="size-7 shrink-0" />
+                                ) : null}
                               </div>
-                              <span className="shrink-0 rounded-full border border-amber-300/30 bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-amber-200 tabular-nums">
-                                LV.{follower.level}
-                              </span>
-                            </button>
-                          </li>
-                        ))}
+                            </li>
+                          )
+                        })}
                       </ul>
 
                       {followersCursor && (

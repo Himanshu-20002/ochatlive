@@ -1,7 +1,7 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowDownToLine, Mic, MicOff, User, UserX, X } from 'lucide-react'
+import { ArrowDownToLine, Lock, Mic, MicOff, Unlock, User, UserX, X } from 'lucide-react'
 import { memo } from 'react'
 
 import { PRESET_AVATARS } from '@/Data/onboarding-data'
@@ -18,6 +18,8 @@ export type ModerationAction = 'mute' | 'unmute' | 'remove_seat' | 'kick'
 
 type RoomModerationSheetProps = {
   target: ModerationTarget | null
+  isSeatLocked?: boolean
+  onToggleSeatLock?: (seatNumber: number, nextLocked: boolean) => void
   onClose: () => void
   onViewProfile: (target: ModerationTarget) => void
   onModerate: (target: ModerationTarget, action: ModerationAction) => void
@@ -25,6 +27,8 @@ type RoomModerationSheetProps = {
 
 export const RoomModerationSheet = memo(function RoomModerationSheet({
   target,
+  isSeatLocked = false,
+  onToggleSeatLock,
   onClose,
   onViewProfile,
   onModerate,
@@ -119,6 +123,29 @@ export const RoomModerationSheet = memo(function RoomModerationSheet({
                     <ArrowDownToLine className="size-4 text-violet-300" aria-hidden="true" />
                     <span>Leave Seat (Move to Audience)</span>
                   </button>
+
+                  {onToggleSeatLock && target?.seatNumber && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleSeatLock(target.seatNumber!, !isSeatLocked)
+                        onClose()
+                      }}
+                      className="flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-3.5 py-3 text-left text-xs font-bold text-white transition-colors hover:bg-white/10 active:scale-[0.99]"
+                    >
+                      {isSeatLocked ? (
+                        <>
+                          <Unlock className="size-4 text-emerald-300" aria-hidden="true" />
+                          <span>Unlock Seat #{target.seatNumber}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="size-4 text-amber-300" aria-hidden="true" />
+                          <span>Lock Seat #{target.seatNumber}</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </>
               )}
 

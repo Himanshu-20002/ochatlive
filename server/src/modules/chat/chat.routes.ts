@@ -583,13 +583,15 @@ export async function chatRoutes(app: FastifyInstance) {
     }
 
     const userId = decoded.sub
-    const targetUserId = parsed.data.targetUserId
-    if (userId === targetUserId) {
-      return reply.code(400).send({ error: 'You cannot start a chat with yourself.' })
+    const rawTarget = parsed.data.targetUserId.trim()
+    const isNumericTarget = /^\d{1,10}$/.test(rawTarget)
+    const numericTarget = isNumericTarget ? Number(rawTarget) : NaN
+    if (isNumericTarget && (!Number.isSafeInteger(numericTarget) || numericTarget > 2_147_483_647)) {
+      return reply.code(400).send({ error: 'Invalid numeric user ID.' })
     }
 
     const target = await prisma.user.findUnique({
-      where: { id: targetUserId },
+      where: isNumericTarget ? { numericId: numericTarget } : { id: rawTarget },
       select: {
         id: true,
         numericId: true,
@@ -604,8 +606,11 @@ export async function chatRoutes(app: FastifyInstance) {
     if (!target) {
       return reply.code(404).send({ error: 'User not found.' })
     }
+    if (userId === target.id) {
+      return reply.code(400).send({ error: 'You cannot start a chat with yourself.' })
+    }
 
-    const sortedParticipants = [userId, targetUserId].sort()
+    const sortedParticipants = [userId, target.id].sort()
 
     let conv = await prisma.conversation.findFirst({
       where: {
@@ -623,7 +628,7 @@ export async function chatRoutes(app: FastifyInstance) {
           lastMessageText: 'Say hi to start the conversation! 👋',
           lastMessageKind: 'TEXT',
           lastMessageAt: new Date(),
-          unreadCounts: { [userId]: 0, [targetUserId]: 0 },
+          unreadCounts: { [userId]: 0, [target.id]: 0 },
         },
       })
     }

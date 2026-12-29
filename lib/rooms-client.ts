@@ -56,6 +56,7 @@ export type RoomProfileDetail = {
   isFollowed: boolean
   canEdit: boolean
   canEditDp: boolean
+  canManageAdmins?: boolean
   canManageEvents: boolean
   events: RoomEventSummary[]
 }
@@ -67,6 +68,7 @@ export type RoomFollowerItem = {
   avatarUrl: string | null
   level: number
   officialTier: 'NONE' | 'INTERNAL' | 'EXTERNAL'
+  isRoomAdmin?: boolean
   followedAt: string
 }
 
@@ -427,4 +429,76 @@ export async function fetchRoomNextEvents(): Promise<Record<string, NextRoomEven
     map[r.roomCode] = r.nextEvent ?? null
   }
   return map
+}
+
+export async function assignRoomAdmin(
+  roomCode: string,
+  userId: string,
+): Promise<{ userId: string; isRoomAdmin: boolean }> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}/admins`,
+    {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify({ userId }),
+    },
+  )
+  const data = (await res.json().catch(() => ({}))) as {
+    userId?: string
+    isRoomAdmin?: boolean
+    error?: string
+  }
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not assign room admin.')
+  }
+  return { userId: data.userId ?? userId, isRoomAdmin: Boolean(data.isRoomAdmin ?? true) }
+}
+
+export async function removeRoomAdmin(
+  roomCode: string,
+  userId: string,
+): Promise<{ userId: string; isRoomAdmin: boolean }> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}/admins/${encodeURIComponent(userId)}`,
+    {
+      method: 'DELETE',
+      headers: buildHeaders(false),
+    },
+  )
+  const data = (await res.json().catch(() => ({}))) as {
+    userId?: string
+    isRoomAdmin?: boolean
+    error?: string
+  }
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not remove room admin.')
+  }
+  return { userId: data.userId ?? userId, isRoomAdmin: Boolean(data.isRoomAdmin ?? false) }
+}
+
+export async function removeRoomFollower(
+  roomCode: string,
+  userId: string,
+): Promise<{ userId: string; removed: boolean; followersCount: number }> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}/followers/${encodeURIComponent(userId)}`,
+    {
+      method: 'DELETE',
+      headers: buildHeaders(false),
+    },
+  )
+  const data = (await res.json().catch(() => ({}))) as {
+    userId?: string
+    removed?: boolean
+    followersCount?: number
+    error?: string
+  }
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not remove follower.')
+  }
+  return {
+    userId: data.userId ?? userId,
+    removed: Boolean(data.removed ?? true),
+    followersCount: Math.max(0, data.followersCount ?? 0),
+  }
 }

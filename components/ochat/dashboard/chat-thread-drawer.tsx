@@ -55,12 +55,14 @@ function formatDateDivider(iso: string): string {
 
 type ChatThreadDrawerProps = {
   conversation: ChatConversation | null
+  initialDraft?: string
   onClose: () => void
   onConversationUpdated: (conversationId: string, preview: string, kind: ChatMessage['kind'], createdAt: string) => void
 }
 
 export function ChatThreadDrawer({
   conversation,
+  initialDraft,
   onClose,
   onConversationUpdated,
 }: ChatThreadDrawerProps) {
@@ -83,6 +85,12 @@ export function ChatThreadDrawer({
   useEffect(() => {
     setMounted(true)
   }, [])
+
+  useEffect(() => {
+    if (conversation && initialDraft) {
+      setDraft(initialDraft)
+    }
+  }, [conversation?.id, initialDraft])
 
   useEffect(() => {
     if (!conversation) return
