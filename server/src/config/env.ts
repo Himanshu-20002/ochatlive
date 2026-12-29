@@ -31,7 +31,7 @@ export function isAllowedCorsOrigin(origin?: string): boolean {
   const normalized = origin.trim().replace(/\/+$/, '')
   if (corsOrigins.includes('*') || corsOrigins.includes(normalized)) return true
   if (/^https:\/\/[a-z0-9-]+(?:-[a-z0-9-]+)*\.vercel\.app$/i.test(normalized)) return true
-  if (/^https:\/\/(?:www\.)?ochatlive\.com$/i.test(normalized)) return true
+  if (/^https:\/\/(?:www\.)?ochatlive\.(?:com|in)$/i.test(normalized)) return true
   return false
 }
 
