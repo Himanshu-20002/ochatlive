@@ -34,6 +34,7 @@ import { useDashboardSession } from '../../dashboard-session-provider'
 import { useUserProfileSheet } from '../../user-profile-sheet'
 import { useActiveRoom, useActiveRoomSpeakers } from '../shared/active-room-provider'
 import {
+  AdminEmptySeatSheet,
   RoomClearChatModal,
   RoomKickCooldownOverlay,
   RoomSeatEmojiSheet,
@@ -52,6 +53,12 @@ import { RoomProfileSheet } from '../shared/room-profile-sheet'
 import { RoomThemeSheet } from '../shared/room-theme-sheet'
 import { RoomTopNavbar } from '../shared/room-top-navbar'
 import { RoomEventTopBadge } from '../shared/room-event-top-badge'
+import { QUICK_CHAT_CHIPS, RoomHubGridIcon } from '../shared/room-hub-grid-icon'
+import {
+  SeatRequestPopup,
+  TakeMicButton,
+  type SeatRequestItem,
+} from '../shared/seat-request-popup'
 import { useRoomControls } from '../shared/use-room-controls'
 import { PalaceSeat } from './palace-seat'
 
@@ -107,8 +114,6 @@ const SKY_CLOUDS = [
   { pos: 'top-[18%] right-[14%] w-16', delay: '-10s', duration: '20s', mode: 'side' },
 ] as const
 
-const QUICK_CHAT_CHIPS = ['👋 Hi!', '🔥 Vibe', '👑 Royal', '👏 Clap'] as const
-
 const LOUNGE_ACTIVITIES = [
   { id: 'act-td', title: 'Truth or Dare', emoji: '⚡', desc: 'Royal stage challenge' },
   { id: 'act-spin', title: 'Lucky Wheel', emoji: '🎡', desc: 'Win bonus coins' },
@@ -140,6 +145,10 @@ export function OfficialChatRoom() {
   const [showExitModal, setShowExitModal] = useState(false)
   const [unmuteRequestBy, setUnmuteRequestBy] = useState<string | null>(null)
   const [hostSeatsUnlocked, setHostSeatsUnlocked] = useState(false)
+  const [lockedSeats, setLockedSeats] = useState<number[]>([])
+  const [seatRequests, setSeatRequests] = useState<SeatRequestItem[]>([])
+  const [hasRequestedMic, setHasRequestedMic] = useState(false)
+  const [emptySeatAction, setEmptySeatAction] = useState<number | null>(null)
   const [kickCooldownSec, setKickCooldownSec] = useState(() =>
     getRoomKickRemainingSeconds(officialChatRoomMeta.roomId),
   )
@@ -290,6 +299,8 @@ export function OfficialChatRoom() {
     onState: (payload) => {
       setLiveCount(Math.max(1, payload.liveCount))
       applyServerSeats(payload.seats)
+      if (Array.isArray(payload.lockedSeats)) setLockedSeats(payload.lockedSeats)
+      if (Array.isArray(payload.seatRequests)) setSeatRequests(payload.seatRequests)
       if (payload.viewers) setViewers(payload.viewers)
       if (typeof (payload as { hostSeatsUnlocked?: boolean }).hostSeatsUnlocked === 'boolean') {
         setHostSeatsUnlocked(Boolean((payload as { hostSeatsUnlocked?: boolean }).hostSeatsUnlocked))
@@ -315,6 +326,18 @@ export function OfficialChatRoom() {
     onSeatsUpdated: (payload) => {
       applyServerSeats(payload.seats)
       if (payload.viewers) setViewers(payload.viewers)
+    },
+    onSeatLocksUpdated: setLockedSeats,
+    onSeatRequestReceived: (req) => {
+      setSeatRequests((prev) => [req, ...prev.filter((r) => r.userId !== req.userId)])
+    },
+    onSeatRequestResolved: (userId) => {
+      setSeatRequests((prev) => prev.filter((r) => r.userId !== userId))
+      if (userId === currentUserId) setHasRequestedMic(false)
+    },
+    onSeatRequestSent: () => {
+      setHasRequestedMic(true)
+      showToast('Mic request sent to room admins!')
     },
     onPresence: (payload) => {
       setLiveCount(Math.max(1, payload.liveCount))
@@ -432,6 +455,59 @@ export function OfficialChatRoom() {
 
   const canTakeHostSeatRef = useRef(canTakeHostSeat)
   canTakeHostSeatRef.current = canTakeHostSeat
+  const lockedSeatSet = useMemo(() => new Set(lockedSeats), [lockedSeats])
+  const allSeatsLocked = useMemo(
+    () =>
+      seats.every(
+        (s) =>
+          Boolean(s.occupant) ||
+          lockedSeatSet.has(s.seatNumber) ||
+          (s.tier === 'vip' && !hostSeatsUnlocked),
+      ),
+    [seats, lockedSeatSet, hostSeatsUnlocked],
+  )
+  const handleToggleLockAllSeats = useCallback(() => {
+    socketRef.current?.emit('seat:lock_toggle', {
+      roomCode: officialChatRoomMeta.roomId,
+      all: true,
+      locked: !allSeatsLocked,
+    })
+  }, [allSeatsLocked])
+  const handleToggleSingleSeatLock = useCallback((seatNumber: number, nextLocked: boolean) => {
+    socketRef.current?.emit('seat:lock_toggle', {
+      roomCode: officialChatRoomMeta.roomId,
+      seatNumber,
+      locked: nextLocked,
+    })
+    setEmptySeatAction(null)
+    showToast(nextLocked ? `Seat #${seatNumber} locked` : `Seat #${seatNumber} unlocked`)
+  }, [showToast])
+  const handleAdminSitOnSeat = useCallback((seatNumber: number) => {
+    setEmptySeatAction(null)
+    socketRef.current?.emit('seat:take', {
+      roomCode: officialChatRoomMeta.roomId,
+      seatNumber,
+      isMuted: !isMicOnRef.current,
+    })
+    showToast(`Seated on Seat ${seatNumber}!`)
+  }, [showToast])
+  const handleTakeMicClick = useCallback(() => {
+    if (hasRequestedMic) {
+      socketRef.current?.emit('seat:request_cancel', { roomCode: officialChatRoomMeta.roomId })
+      setHasRequestedMic(false)
+      showToast('Mic request cancelled')
+      return
+    }
+    socketRef.current?.emit('seat:request_mic', { roomCode: officialChatRoomMeta.roomId })
+  }, [hasRequestedMic, showToast])
+  const handleRespondSeatRequest = useCallback((userId: string, approve: boolean) => {
+    socketRef.current?.emit('seat:request_respond', {
+      roomCode: officialChatRoomMeta.roomId,
+      targetUserId: userId,
+      approve,
+    })
+  }, [])
+
   const hostSeatsUnlockedRef = useRef(hostSeatsUnlocked)
   hostSeatsUnlockedRef.current = hostSeatsUnlocked
   const isMicOnRef = useRef(isMicOn)
@@ -469,6 +545,11 @@ export function OfficialChatRoom() {
 
       if (seat.tier === 'vip' && !canTakeHostSeatRef.current && !hostSeatsUnlockedRef.current) {
         showToast('🔒 Only Officials & Hosts can sit on the Host throne')
+        return
+      }
+
+      if (isRoomAdminRef.current) {
+        setEmptySeatAction(seat.seatNumber)
         return
       }
 
@@ -656,6 +737,8 @@ export function OfficialChatRoom() {
         canManageRoom={isRoomAdmin}
         showHostSeatToggle
         hostSeatsUnlocked={hostSeatsUnlocked}
+        allSeatsLocked={allSeatsLocked}
+        onToggleLockAllSeats={canTakeHostSeat ? handleToggleLockAllSeats : undefined}
         onToggleHostSeats={handleToggleHostSeats}
         isFollowed={isRoomFollowed}
         onProfileClick={handleOpenRoomProfile}
@@ -798,7 +881,7 @@ export function OfficialChatRoom() {
               <PalaceSeat
                 key={seat.id}
                 seat={seat}
-                locked={!hostSeatsUnlocked}
+                locked={!hostSeatsUnlocked || lockedSeatSet.has(seat.seatNumber)}
                 onClick={handleSeatClick}
                 entranceDelay={`${200 + idx * 60}ms`}
                 activeEmoji={seat.occupant?.userId ? seatEmojis[seat.occupant.userId] : null}
@@ -821,6 +904,7 @@ export function OfficialChatRoom() {
               <PalaceSeat
                 key={seat.id}
                 seat={seat}
+                locked={lockedSeatSet.has(seat.seatNumber)}
                 onClick={handleSeatClick}
                 entranceDelay={`${260 + idx * 35}ms`}
                 activeEmoji={seat.occupant?.userId ? seatEmojis[seat.occupant.userId] : null}
@@ -859,6 +943,13 @@ export function OfficialChatRoom() {
         style={{ animationDelay: '370ms' }}
         className="animate-palace-rise relative z-10 flex min-h-0 flex-1 flex-col justify-end overflow-hidden px-3.5 pb-1.5"
       >
+        {/* Admin-only Mic Request Approval Popup */}
+        {canTakeHostSeat && seatRequests.length > 0 && (
+          <div className="mb-1.5 z-30">
+            <SeatRequestPopup requests={seatRequests} onRespond={handleRespondSeatRequest} />
+          </div>
+        )}
+
         {/* Right-Bottom Floating Widgets & Reaction Bursts */}
         <div className="pointer-events-none absolute right-2.5 bottom-3 z-20 flex flex-col items-center gap-2">
           {/* Floating Heart Bursts */}
@@ -873,9 +964,13 @@ export function OfficialChatRoom() {
             ))}
           </div>
 
+          {!mySeat && !canTakeHostSeat && allSeatsLocked && (
+            <TakeMicButton requested={hasRequestedMic} onClick={handleTakeMicClick} />
+          )}
+
           <button
             type="button"
-            onClick={() => setActiveSheet('gifts')}
+            onClick={() => setActiveSheet((prev) => (prev === 'gifts' ? 'none' : 'gifts'))}
             aria-label="Open gifts"
             className="pointer-events-auto grid size-9 place-items-center rounded-full border border-amber-300/45 bg-gradient-to-b from-amber-300 to-amber-500 text-[#261844] shadow-lg transition-transform hover:scale-105 active:scale-95"
           >
@@ -884,11 +979,11 @@ export function OfficialChatRoom() {
 
           <button
             type="button"
-            onClick={() => setActiveSheet('games')}
+            onClick={() => setActiveSheet((prev) => (prev === 'games' ? 'none' : 'games'))}
             aria-label="Lounge activities"
-            className="pointer-events-auto grid size-9 place-items-center rounded-full border border-purple-300/40 bg-[#2b194b]/85 text-purple-100 shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
+            className="pointer-events-auto grid size-9 place-items-center rounded-full border border-amber-300/40 bg-night-deep/85 shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
           >
-            <Gamepad2 className="size-4 text-amber-300" aria-hidden="true" />
+            <RoomHubGridIcon className="size-5" />
           </button>
         </div>
 
@@ -1181,9 +1276,21 @@ export function OfficialChatRoom() {
 
       <RoomModerationSheet
         target={moderationTarget}
+        isSeatLocked={
+          moderationTarget?.seatNumber ? lockedSeatSet.has(moderationTarget.seatNumber) : false
+        }
+        onToggleSeatLock={isRoomAdmin ? handleToggleSingleSeatLock : undefined}
         onClose={handleCloseModeration}
         onViewProfile={handleViewModeratedProfile}
         onModerate={handleModerateTarget}
+      />
+
+      <AdminEmptySeatSheet
+        seatNumber={emptySeatAction}
+        isLocked={emptySeatAction !== null && lockedSeatSet.has(emptySeatAction)}
+        onClose={() => setEmptySeatAction(null)}
+        onSit={handleAdminSitOnSeat}
+        onToggleLock={handleToggleSingleSeatLock}
       />
 
       <RoomUnmuteRequestModal

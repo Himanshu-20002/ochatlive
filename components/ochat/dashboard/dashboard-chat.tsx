@@ -93,6 +93,7 @@ export function DashboardChat() {
 
   const [isNewChatOpen, setIsNewChatOpen] = useState(false)
   const [activeConversation, setActiveConversation] = useState<ChatConversation | null>(null)
+  const [initialDraft, setInitialDraft] = useState<string>('')
   const [typingConvIds, setTypingConvIds] = useState<Record<string, boolean>>({})
   const [mounted, setMounted] = useState(false)
 
@@ -334,10 +335,14 @@ export function DashboardChat() {
     if (openedFromQueryRef.current || conversations.length === 0 || typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
     const openId = params.get('open')
+    const prefill = params.get('prefill')
     if (!openId) return
     const match = conversations.find((c) => c.id === openId)
     if (match) {
       openedFromQueryRef.current = true
+      if (prefill?.trim()) {
+        setInitialDraft(prefill.trim().slice(0, 500))
+      }
       handleOpenConversation(match)
       window.history.replaceState({}, '', '/dashboard/chat')
     }
@@ -783,7 +788,11 @@ export function DashboardChat() {
       {/* Fullscreen 1-on-1 Chat Thread Drawer */}
       <ChatThreadDrawer
         conversation={activeConversation}
-        onClose={() => setActiveConversation(null)}
+        initialDraft={initialDraft}
+        onClose={() => {
+          setActiveConversation(null)
+          setInitialDraft('')
+        }}
         onConversationUpdated={(conversationId, preview, kind, createdAt) => {
           setConversations((prev) =>
             prev

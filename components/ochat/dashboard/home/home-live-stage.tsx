@@ -31,6 +31,17 @@ const FLOAT_LANES = [
   { left: '58%', size: 'size-10', duration: '11.2s', delay: '-5.5s' },
 ] as const
 
+type LiveHeartBurst = {
+  id: string
+  userId: string
+  name: string
+  avatar: string
+  combo: number
+  tier: 1 | 2 | 3 | 4
+  count: number
+  ts: number
+}
+
 const MAX_VISIBLE_MESSAGES = 20
 
 export function HomeLiveStage() {
@@ -42,7 +53,9 @@ export function HomeLiveStage() {
   const [messages, setMessages] = useState<LiveGlobalChatMessage[]>([])
   const [chatInput, setChatInput] = useState('')
   const [isTabHidden, setIsTabHidden] = useState(false)
+  const [liveHeartNotice, setLiveHeartNotice] = useState<LiveHeartBurst | null>(null)
   const chatScrollRef = useRef<HTMLDivElement>(null)
+  const heartNoticeTimerRef = useRef<number | null>(null)
 
   const handleSuperChatTrigger = useCallback(
     (item: LiveSuperChat) => {
@@ -96,15 +109,29 @@ export function HomeLiveStage() {
       })
     }
 
+    const onHeartBurst = (burst: LiveHeartBurst) => {
+      if (!active || !burst?.id) return
+      if (typeof document !== 'undefined' && document.hidden) return
+
+      setLiveHeartNotice(burst)
+      if (heartNoticeTimerRef.current) window.clearTimeout(heartNoticeTimerRef.current)
+      heartNoticeTimerRef.current = window.setTimeout(() => {
+        setLiveHeartNotice(null)
+      }, 2200)
+    }
+
     socket?.on('superchat:pinned', onPinned)
     socket?.on('chat:history', onHistory)
     socket?.on('chat:message', onGlobalMessage)
+    socket?.on('heart:burst', onHeartBurst)
 
     return () => {
       active = false
       socket?.off('superchat:pinned', onPinned)
       socket?.off('chat:history', onHistory)
       socket?.off('chat:message', onGlobalMessage)
+      socket?.off('heart:burst', onHeartBurst)
+      if (heartNoticeTimerRef.current) window.clearTimeout(heartNoticeTimerRef.current)
     }
   }, [])
 
@@ -204,6 +231,35 @@ export function HomeLiveStage() {
           />
         ))}
       </div>
+
+      {/* Auto-fading live heart broadcast pill (positioned cleanly to the left of the notification bell) */}
+      <AnimatePresence>
+        {liveHeartNotice && (
+          <motion.div
+            key={liveHeartNotice.userId}
+            initial={{ opacity: 0, y: -6, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.92 }}
+            transition={{ duration: 0.18 }}
+            aria-live="polite"
+            className="pointer-events-none absolute top-3 right-14 z-30 inline-flex max-w-[56%] items-center gap-1.5 rounded-full border border-rose-300/50 bg-white/92 py-1 pr-2.5 pl-1 text-[11px] font-bold text-ink shadow-card ring-1 ring-rose-200/40 backdrop-blur-md"
+          >
+            <img
+              src={liveHeartNotice.avatar || PRESET_AVATARS[0].src}
+              alt=""
+              className="size-5 shrink-0 rounded-full object-cover"
+              referrerPolicy="no-referrer"
+            />
+            <span className="truncate">{liveHeartNotice.name}</span>
+            <Heart className="size-3.5 shrink-0 fill-rose-500 text-rose-500" aria-hidden="true" />
+            {liveHeartNotice.combo >= 2 && (
+              <span className="shrink-0 text-[10px] font-black text-rose-600 tabular-nums">
+                x{liveHeartNotice.combo}
+              </span>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Aligned 2-row header + 30s real Pinned Super Chats + Gamified Super Chat CTA */}
       <HomeSuperChatDock

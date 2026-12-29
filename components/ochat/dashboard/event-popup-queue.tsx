@@ -1,12 +1,13 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Sparkles, X } from 'lucide-react'
+import { ArrowRight, Loader2, Send, Sparkles, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { EVENT_POPUPS, type EventPopupItem } from '@/Data/event-popups'
+import { startConversation } from '@/lib/chat-client'
 import { useDashboardSession } from './dashboard-session-provider'
 
 const SESSION_KEY_PREFIX = 'ochat_event_popup_session_'
@@ -164,12 +165,24 @@ function LiveCountdown({
   )
 }
 
+const CELEBRATION_SPARKLES = [
+  { id: 's1', top: '-8%', left: '8%', size: 12, color: 'text-amber-300', delay: '0s', duration: '2.6s' },
+  { id: 's2', top: '6%', right: '-9%', size: 16, color: 'text-rose-300', delay: '0.4s', duration: '3.1s' },
+  { id: 's3', top: '28%', left: '-10%', size: 10, color: 'text-pink-300', delay: '0.9s', duration: '2.8s' },
+  { id: 's4', top: '52%', right: '-10%', size: 14, color: 'text-amber-200', delay: '1.2s', duration: '3.3s' },
+  { id: 's5', bottom: '18%', left: '-9%', size: 14, color: 'text-amber-300', delay: '0.2s', duration: '2.9s' },
+  { id: 's6', bottom: '-7%', left: '22%', size: 12, color: 'text-rose-300', delay: '1.5s', duration: '3.0s' },
+  { id: 's7', bottom: '-8%', right: '18%', size: 16, color: 'text-amber-200', delay: '0.7s', duration: '2.7s' },
+  { id: 's8', top: '-7%', right: '24%', size: 11, color: 'text-pink-200', delay: '1.1s', duration: '3.2s' },
+] as const
+
 export function EventPopupQueue() {
   const router = useRouter()
   const { user, isGuest } = useDashboardSession()
   const [mounted, setMounted] = useState(false)
   const [queue, setQueue] = useState<EventPopupItem[]>([])
   const [currentIndex, setCurrentIndex] = useState(0)
+  const [ctaPending, setCtaPending] = useState(false)
 
   useEffect(() => {
     setMounted(true)
@@ -205,14 +218,39 @@ export function EventPopupQueue() {
     }
   }, [activePopup, currentIndex, queue.length, user?.id])
 
-  const handleCta = useCallback(() => {
-    if (!activePopup) return
+  const handleCta = useCallback(async () => {
+    if (!activePopup || ctaPending) return
+
+    if (activePopup.ctaDmNumericId) {
+      if (user?.numericId === activePopup.ctaDmNumericId) {
+        dismissCurrent()
+        router.push('/dashboard/chat')
+        return
+      }
+
+      setCtaPending(true)
+      const prefill = activePopup.ctaDmPrefill?.trim()
+      try {
+        const conv = await startConversation(String(activePopup.ctaDmNumericId))
+        dismissCurrent()
+        const params = new URLSearchParams({ open: conv.id })
+        if (prefill) params.set('prefill', prefill)
+        router.push(`/dashboard/chat?${params.toString()}`)
+      } catch {
+        dismissCurrent()
+        router.push('/dashboard/chat')
+      } finally {
+        setCtaPending(false)
+      }
+      return
+    }
+
     const targetHref = activePopup.ctaHref
     dismissCurrent()
     if (targetHref) {
       router.push(targetHref)
     }
-  }, [activePopup, dismissCurrent, router])
+  }, [activePopup, ctaPending, dismissCurrent, router, user?.numericId])
 
   // Escape key & body scroll lock while popup is visible
   useEffect(() => {
@@ -261,7 +299,69 @@ export function EventPopupQueue() {
             transition={{ type: 'spring', stiffness: 340, damping: 28 }}
             className="relative z-10 w-full max-w-[356px]"
           >
-            {activePopup.layout === 'poster' ? (
+            {activePopup.layout === 'celebration' ? (
+              <div className="relative">
+                {/* Lightweight floating sparkle dots around the frame */}
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 motion-reduce:hidden">
+                  {CELEBRATION_SPARKLES.map((sp) => (
+                    <span
+                      key={sp.id}
+                      style={{
+                        top: 'top' in sp ? sp.top : undefined,
+                        bottom: 'bottom' in sp ? sp.bottom : undefined,
+                        left: 'left' in sp ? sp.left : undefined,
+                        right: 'right' in sp ? sp.right : undefined,
+                        fontSize: sp.size,
+                        animationDelay: sp.delay,
+                        animationDuration: sp.duration,
+                      }}
+                      className={`animate-pulse absolute select-none leading-none drop-shadow-[0_0_8px_rgba(251,191,36,0.65)] ${sp.color}`}
+                    >
+                      ✦
+                    </span>
+                  ))}
+                </div>
+
+                {/* Uncropped artwork card */}
+                <div className="relative overflow-hidden rounded-[26px] bg-[#140a1a] shadow-[0_24px_70px_rgba(244,63,94,0.3)] ring-1 ring-amber-300/50">
+                  <img
+                    src={activePopup.imageUrl}
+                    alt={activePopup.title}
+                    loading="eager"
+                    decoding="sync"
+                    className="block h-auto w-full select-none object-cover"
+                    draggable={false}
+                  />
+                </div>
+
+                {/* Crisp corner close ("cross") button kept clear of artwork text & crown */}
+                <button
+                  type="button"
+                  onClick={dismissCurrent}
+                  aria-label="Close birthday popup"
+                  className="absolute -top-3 -right-3 z-20 grid size-9 place-items-center rounded-full border border-amber-300/80 bg-[#1a0d1f]/95 text-amber-200 shadow-[0_6px_18px_rgba(0,0,0,0.6)] backdrop-blur-md transition-transform hover:scale-110 hover:bg-rose-500 hover:text-white active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                >
+                  <X className="size-4 stroke-[2.6]" aria-hidden="true" />
+                </button>
+
+                {/* Festive DM Wish CTA button below the artwork (no overlap on photo or text) */}
+                {activePopup.ctaLabel && (
+                  <button
+                    type="button"
+                    disabled={ctaPending}
+                    onClick={() => void handleCta()}
+                    className="relative z-10 mt-3.5 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-rose-500 via-pink-500 to-amber-400 px-5 py-3 text-sm font-extrabold text-white shadow-[0_12px_30px_rgba(244,63,94,0.4)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-75"
+                  >
+                    {ctaPending ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Send className="size-4" aria-hidden="true" />
+                    )}
+                    <span>{activePopup.ctaLabel}</span>
+                  </button>
+                )}
+              </div>
+            ) : activePopup.layout === 'poster' ? (
               <div className="relative overflow-hidden rounded-[26px] shadow-[0_24px_70px_rgba(0,0,0,0.65)] ring-1 ring-amber-300/35">
                 <img
                   src={activePopup.imageUrl}

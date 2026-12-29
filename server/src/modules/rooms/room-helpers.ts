@@ -142,6 +142,10 @@ export async function getOptionalUserId(request: FastifyRequest): Promise<string
   }
 }
 
+export function isDefaultInternalAdminRoom(room: { type: RoomType }): boolean {
+  return room.type === RoomType.OFFICIAL || room.type === RoomType.GAME_PARTY
+}
+
 export function canManageRoomEvents(
   user: { id: string; isHost?: boolean; officialTier: string; isBanned?: boolean } | null,
   room: { hostId: string | null },

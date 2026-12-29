@@ -15,6 +15,7 @@ import { roomEventsRoutes } from './room-events.routes.js'
 import {
   ALLOWED_DP_MIME_TYPES,
   MAX_DP_BYTES,
+  OBJECT_ID_RE,
   OFFICIAL_ROOM_SEEDS,
   canManageRoomEvents,
   computeEventStatus,
@@ -22,6 +23,7 @@ import {
   ensureRoomByCode,
   getOptionalUserId,
   getSerializedRoomEvents,
+  isDefaultInternalAdminRoom,
   requireActiveUser,
   sanitizeRoomImageUrl,
 } from './room-helpers.js'
@@ -87,6 +89,7 @@ async function buildRoomProfileResponse(roomCode: string, viewerUserId: string |
   const canEditDp = Boolean(
     viewerUser && !viewerUser.isBanned && viewerUser.officialTier === 'INTERNAL',
   )
+  const canManageAdmins = canEditDp
   const canManageEvents = canManageRoomEvents(viewerUser, room)
   const events = await getSerializedRoomEvents(room.id, viewerUserId)
 
@@ -126,6 +129,7 @@ async function buildRoomProfileResponse(roomCode: string, viewerUserId: string |
     isFollowed: Boolean(followRecord),
     canEdit,
     canEditDp,
+    canManageAdmins,
     canManageEvents,
     events,
   }
@@ -244,20 +248,28 @@ export async function roomsRoutes(app: FastifyInstance) {
     const nextCursor = hasMore ? pageRows[pageRows.length - 1]?.id ?? null : null
 
     const userIds = pageRows.map((row) => row.userId)
-    const users = userIds.length
-      ? await prisma.user.findMany({
-          where: { id: { in: userIds } },
-          select: {
-            id: true,
-            numericId: true,
-            name: true,
-            avatarUrl: true,
-            level: true,
-            officialTier: true,
-          },
-        })
-      : []
+    const [users, adminRows] = userIds.length
+      ? await Promise.all([
+          prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: {
+              id: true,
+              numericId: true,
+              name: true,
+              avatarUrl: true,
+              level: true,
+              officialTier: true,
+            },
+          }),
+          prisma.roomAdmin.findMany({
+            where: { roomId: room.id, userId: { in: userIds } },
+            select: { userId: true },
+          }),
+        ])
+      : [[], []]
 
+    const defaultInternalAdmins = isDefaultInternalAdminRoom(room)
+    const adminUserIds = new Set(adminRows.map((a) => a.userId))
     const userById = new Map(users.map((u) => [u.id, u]))
     const followers = pageRows
       .map((row) => {
@@ -270,6 +282,8 @@ export async function roomsRoutes(app: FastifyInstance) {
           avatarUrl: u.avatarUrl ?? null,
           level: u.level,
           officialTier: u.officialTier,
+          isRoomAdmin:
+            adminUserIds.has(u.id) || (defaultInternalAdmins && u.officialTier === 'INTERNAL'),
           followedAt: row.createdAt.toISOString(),
         }
       })
@@ -281,6 +295,156 @@ export async function roomsRoutes(app: FastifyInstance) {
       nextCursor,
     }
   })
+
+  // Assign a user as admin for this specific room (INTERNAL official users only)
+  app.post<{ Params: { roomCode: string } }>(
+    '/api/v1/rooms/:roomCode/admins',
+    async (request, reply) => {
+      const caller = await requireActiveUser(request, reply)
+      if (!caller) return
+
+      if (caller.officialTier !== 'INTERNAL') {
+        return reply.code(403).send({ error: 'Only internal official users can assign room admins.' })
+      }
+
+      const room = await ensureRoomByCode(request.params.roomCode.trim())
+      if (!room) {
+        return reply.code(404).send({ error: 'Room not found' })
+      }
+
+      const parsed = z.object({ userId: z.string().trim().min(1) }).safeParse(request.body)
+      if (!parsed.success || !OBJECT_ID_RE.test(parsed.data.userId)) {
+        return reply.code(400).send({ error: 'Valid userId is required.' })
+      }
+
+      const targetUser = await prisma.user.findUnique({
+        where: { id: parsed.data.userId },
+        select: { id: true, isBanned: true },
+      })
+      if (!targetUser || targetUser.isBanned) {
+        return reply.code(404).send({ error: 'User not found.' })
+      }
+
+      await prisma.roomAdmin.upsert({
+        where: {
+          roomId_userId: {
+            roomId: room.id,
+            userId: targetUser.id,
+          },
+        },
+        create: {
+          roomId: room.id,
+          userId: targetUser.id,
+          assignedById: caller.id,
+        },
+        update: {
+          assignedById: caller.id,
+        },
+      })
+
+      return reply.send({ userId: targetUser.id, isRoomAdmin: true })
+    },
+  )
+
+  // Remove a user's admin role for this specific room (INTERNAL official users only)
+  app.delete<{ Params: { roomCode: string; userId: string } }>(
+    '/api/v1/rooms/:roomCode/admins/:userId',
+    async (request, reply) => {
+      const caller = await requireActiveUser(request, reply)
+      if (!caller) return
+
+      if (caller.officialTier !== 'INTERNAL') {
+        return reply.code(403).send({ error: 'Only internal official users can remove room admins.' })
+      }
+
+      const targetUserId = request.params.userId.trim()
+      if (!OBJECT_ID_RE.test(targetUserId)) {
+        return reply.code(400).send({ error: 'Invalid userId.' })
+      }
+
+      const room = await ensureRoomByCode(request.params.roomCode.trim())
+      if (!room) {
+        return reply.code(404).send({ error: 'Room not found' })
+      }
+
+      if (isDefaultInternalAdminRoom(room)) {
+        const targetUser = await prisma.user.findUnique({
+          where: { id: targetUserId },
+          select: { officialTier: true },
+        })
+        if (targetUser?.officialTier === 'INTERNAL') {
+          return reply.code(400).send({
+            error: 'Internal official users are default admins of this room and cannot be removed.',
+          })
+        }
+      }
+
+      await prisma.roomAdmin.deleteMany({
+        where: {
+          roomId: room.id,
+          userId: targetUserId,
+        },
+      })
+
+      return reply.send({ userId: targetUserId, isRoomAdmin: false })
+    },
+  )
+
+  // Remove a follower from a room (INTERNAL official users only)
+  app.delete<{ Params: { roomCode: string; userId: string } }>(
+    '/api/v1/rooms/:roomCode/followers/:userId',
+    async (request, reply) => {
+      const caller = await requireActiveUser(request, reply)
+      if (!caller) return
+
+      if (caller.officialTier !== 'INTERNAL') {
+        return reply.code(403).send({ error: 'Only internal official users can remove followers.' })
+      }
+
+      const targetUserId = request.params.userId.trim()
+      if (!OBJECT_ID_RE.test(targetUserId)) {
+        return reply.code(400).send({ error: 'Invalid userId.' })
+      }
+
+      const room = await ensureRoomByCode(request.params.roomCode.trim())
+      if (!room) {
+        return reply.code(404).send({ error: 'Room not found' })
+      }
+
+      const followersCount = await prisma.$transaction(async (tx) => {
+        const deleted = await tx.roomFollow.deleteMany({
+          where: {
+            roomId: room.id,
+            userId: targetUserId,
+          },
+        })
+
+        // Also clear room admin role if the removed follower was an admin
+        await tx.roomAdmin.deleteMany({
+          where: {
+            roomId: room.id,
+            userId: targetUserId,
+          },
+        })
+
+        if (deleted.count > 0) {
+          await tx.room.updateMany({
+            where: { id: room.id, followersCount: { gt: 0 } },
+            data: { followersCount: { decrement: 1 } },
+          })
+          const fresh = await tx.room.findUnique({
+            where: { id: room.id },
+            select: { followersCount: true },
+          })
+          return Math.max(0, fresh?.followersCount ?? 0)
+        }
+
+        return Math.max(0, room.followersCount)
+      })
+
+      return reply.send({ userId: targetUserId, removed: true, followersCount })
+    },
+  )
 
   app.post<{ Params: { roomCode: string } }>(
     '/api/v1/rooms/:roomCode/follow',

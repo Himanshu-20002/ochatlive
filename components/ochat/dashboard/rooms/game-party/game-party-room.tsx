@@ -2,7 +2,6 @@
 
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ChevronRight,
   Eye,
   Gamepad2,
   Gift,
@@ -35,6 +34,7 @@ import { useDashboardSession } from '../../dashboard-session-provider'
 import { useUserProfileSheet } from '../../user-profile-sheet'
 import { useActiveRoom, useActiveRoomSpeakers } from '../shared/active-room-provider'
 import {
+  AdminEmptySeatSheet,
   RoomClearChatModal,
   RoomKickCooldownOverlay,
   RoomSeatEmojiSheet,
@@ -53,6 +53,12 @@ import { RoomProfileSheet } from '../shared/room-profile-sheet'
 import { RoomThemeSheet } from '../shared/room-theme-sheet'
 import { RoomTopNavbar } from '../shared/room-top-navbar'
 import { RoomEventTopBadge } from '../shared/room-event-top-badge'
+import { QUICK_CHAT_CHIPS, RoomHubGridIcon } from '../shared/room-hub-grid-icon'
+import {
+  SeatRequestPopup,
+  TakeMicButton,
+  type SeatRequestItem,
+} from '../shared/seat-request-popup'
 import { useRoomControls } from '../shared/use-room-controls'
 import { ThroneSeat } from './throne-seat'
 
@@ -94,6 +100,10 @@ export function GamePartyRoom() {
   const currentUserSeatGender: SeatGender = user?.gender === 'GIRL' ? 'girl' : 'boy'
 
   const [partySeats, setPartySeats] = useState<PartySeat[]>(createEmptySeats)
+  const [lockedSeats, setLockedSeats] = useState<number[]>([])
+  const [seatRequests, setSeatRequests] = useState<SeatRequestItem[]>([])
+  const [hasRequestedMic, setHasRequestedMic] = useState(false)
+  const [emptySeatAction, setEmptySeatAction] = useState<number | null>(null)
   const [viewers, setViewers] = useState<RoomViewer[]>([])
   const [liveCount, setLiveCount] = useState(1)
   const [isMicOn, setIsMicOn] = useState(false)
@@ -114,7 +124,6 @@ export function GamePartyRoom() {
   const chatListRef = useRef<HTMLUListElement>(null)
   const toastTimerRef = useRef<number | null>(null)
 
-  const activeGame = roomMiniGames.find((g) => g.id === activeGameId) ?? roomMiniGames[0]
   const mySeat = useMemo(() => partySeats.find((s) => s.occupant?.isCurrentUser) ?? null, [partySeats])
 
   const showToast = useCallback((text: string) => {
@@ -177,6 +186,53 @@ export function GamePartyRoom() {
     user?.officialTier === 'INTERNAL' ||
     user?.officialTier === 'EXTERNAL' ||
     Boolean(roomProfile?.canEdit)
+
+  const lockedSeatSet = useMemo(() => new Set(lockedSeats), [lockedSeats])
+  const allSeatsLocked = useMemo(
+    () => partySeats.every((s) => Boolean(s.occupant) || lockedSeatSet.has(s.seatNumber)),
+    [partySeats, lockedSeatSet],
+  )
+  const handleToggleLockAllSeats = useCallback(() => {
+    socketRef.current?.emit('seat:lock_toggle', {
+      roomCode: gamePartyRoomMeta.roomId,
+      all: true,
+      locked: !allSeatsLocked,
+    })
+  }, [allSeatsLocked])
+  const handleToggleSingleSeatLock = useCallback((seatNumber: number, nextLocked: boolean) => {
+    socketRef.current?.emit('seat:lock_toggle', {
+      roomCode: gamePartyRoomMeta.roomId,
+      seatNumber,
+      locked: nextLocked,
+    })
+    setEmptySeatAction(null)
+    showToast(nextLocked ? `Seat #${seatNumber} locked` : `Seat #${seatNumber} unlocked`)
+  }, [showToast])
+  const handleAdminSitOnSeat = useCallback((seatNumber: number) => {
+    setEmptySeatAction(null)
+    socketRef.current?.emit('seat:take', {
+      roomCode: gamePartyRoomMeta.roomId,
+      seatNumber,
+      isMuted: !isMicOnRef.current,
+    })
+    showToast(`Seated on Seat ${seatNumber}!`)
+  }, [showToast])
+  const handleTakeMicClick = useCallback(() => {
+    if (hasRequestedMic) {
+      socketRef.current?.emit('seat:request_cancel', { roomCode: gamePartyRoomMeta.roomId })
+      setHasRequestedMic(false)
+      showToast('Mic request cancelled')
+      return
+    }
+    socketRef.current?.emit('seat:request_mic', { roomCode: gamePartyRoomMeta.roomId })
+  }, [hasRequestedMic, showToast])
+  const handleRespondSeatRequest = useCallback((userId: string, approve: boolean) => {
+    socketRef.current?.emit('seat:request_respond', {
+      roomCode: gamePartyRoomMeta.roomId,
+      targetUserId: userId,
+      approve,
+    })
+  }, [])
 
   const handlePruneExpiredMessages = useCallback((expiredIds: string[]) => {
     const expiredSet = new Set(expiredIds)
@@ -290,6 +346,8 @@ export function GamePartyRoom() {
     onState: (payload) => {
       setLiveCount(Math.max(1, payload.liveCount))
       applyServerSeats(payload.seats)
+      if (Array.isArray(payload.lockedSeats)) setLockedSeats(payload.lockedSeats)
+      if (Array.isArray(payload.seatRequests)) setSeatRequests(payload.seatRequests)
       if (payload.viewers) setViewers(payload.viewers)
       const cutoff = Date.now() - 30_000
       setMessages(
@@ -304,6 +362,18 @@ export function GamePartyRoom() {
     onSeatsUpdated: (payload) => {
       applyServerSeats(payload.seats)
       if (payload.viewers) setViewers(payload.viewers)
+    },
+    onSeatLocksUpdated: setLockedSeats,
+    onSeatRequestReceived: (req) => {
+      setSeatRequests((prev) => [req, ...prev.filter((r) => r.userId !== req.userId)])
+    },
+    onSeatRequestResolved: (userId) => {
+      setSeatRequests((prev) => prev.filter((r) => r.userId !== userId))
+      if (userId === currentUserId) setHasRequestedMic(false)
+    },
+    onSeatRequestSent: () => {
+      setHasRequestedMic(true)
+      showToast('Mic request sent to room admins!')
     },
     onPresence: (payload) => {
       setLiveCount(Math.max(1, payload.liveCount))
@@ -357,6 +427,10 @@ export function GamePartyRoom() {
       }
 
       if (!seat.occupant) {
+        if (isRoomAdminRef.current) {
+          setEmptySeatAction(seat.seatNumber)
+          return
+        }
         socket?.emit('seat:take', {
           roomCode: gamePartyRoomMeta.roomId,
           seatNumber: seat.seatNumber,
@@ -434,6 +508,13 @@ export function GamePartyRoom() {
     })
   }, [])
 
+  const handleQuickChip = useCallback((chip: string) => {
+    socketRef.current?.emit('room:chat', {
+      roomCode: gamePartyRoomMeta.roomId,
+      text: chip,
+    })
+  }, [])
+
   const handleSendGift = (gift: RoomGiftItem) => {
     setActiveSheet('none')
     socketRef.current?.emit('room:gift', {
@@ -443,13 +524,6 @@ export function GamePartyRoom() {
       coins: gift.coins,
     })
     showToast(`${gift.emoji} Sent ${gift.name}!`)
-  }
-
-  const handleReactionBurst = () => {
-    socketRef.current?.emit('room:reaction', {
-      roomCode: gamePartyRoomMeta.roomId,
-      emoji: '❤️',
-    })
   }
 
   const handleConfirmExit = () => {
@@ -491,6 +565,8 @@ export function GamePartyRoom() {
         avatarUrl={roomProfile?.avatarUrl ?? gamePartyRoomMeta.avatar}
         liveCount={liveCount}
         canManageRoom={isRoomAdmin}
+        allSeatsLocked={allSeatsLocked}
+        onToggleLockAllSeats={isRoomAdmin ? handleToggleLockAllSeats : undefined}
         isFollowed={isRoomFollowed}
         onProfileClick={handleOpenRoomProfile}
         onToggleFollow={handleToggleRoomFollow}
@@ -534,7 +610,7 @@ export function GamePartyRoom() {
           </button>
         </div>
       )}
-      <div className="relative z-20 flex h-8 shrink-0 items-center justify-end px-3.5">
+      <div className="relative z-20 mt-1 mb-1 flex h-9 shrink-0 items-center justify-end px-3.5">
         {viewers.length > 0 ? (
           <button
             type="button"
@@ -589,12 +665,13 @@ export function GamePartyRoom() {
       </div>
 
       {/* 20-Seat Royal Throne Grid (Always 20 Royal Thrones, + button when empty) */}
-      <section aria-label="20 party seats" className="relative z-10 px-2 pt-1 [contain:layout_style]">
-        <div className="grid grid-cols-5 gap-x-1 gap-y-1.5">
+      <section aria-label="20 party seats" className="relative z-10 px-2 pt-2.5 [contain:layout_style]">
+        <div className="grid grid-cols-5 gap-x-1 gap-y-0">
           {partySeats.map((seat) => (
             <ThroneSeat
               key={seat.id}
               seat={seat}
+              isLocked={lockedSeatSet.has(seat.seatNumber)}
               onSelect={handleSeatClick}
               activeEmoji={seat.occupant?.userId ? seatEmojis[seat.occupant.userId] : null}
             />
@@ -602,32 +679,16 @@ export function GamePartyRoom() {
         </div>
       </section>
 
-      {/* Compact Active Mini-Game Pill */}
-      <div className="relative z-20 mt-2.5 px-3.5">
-        <button
-          type="button"
-          onClick={() => setActiveSheet((prev) => (prev === 'games' ? 'none' : 'games'))}
-          className="flex w-full items-center justify-between rounded-2xl border border-amber-300/35 bg-white/10 px-3.5 py-2 text-left backdrop-blur-md transition-colors hover:bg-white/15"
-        >
-          <span className="flex items-center gap-2 text-xs font-bold text-surface">
-            <span aria-hidden="true" className="text-base">
-              {activeGame.emoji}
-            </span>
-            <span>{activeGame.title}</span>
-            <span className="rounded-full bg-amber-400/25 px-2 py-0.5 text-[10px] font-extrabold text-amber-200">
-              {activeGame.status}
-            </span>
-          </span>
-          <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-blush">
-            Play
-            <ChevronRight className="size-3.5" aria-hidden="true" />
-          </span>
-        </button>
-      </div>
-
       {/* Compact Translucent Glass Room Chat */}
       <section aria-label="Room chat" className="relative z-10 mt-2 flex min-h-0 flex-1 flex-col px-3.5 pb-2">
-        {/* Right-Bottom Floating Widgets & Reaction Bursts (consistent with Official Chat Room) */}
+        {/* Admin-only Mic Request Approval Popup */}
+        {isRoomAdmin && seatRequests.length > 0 && (
+          <div className="mb-1.5 z-30">
+            <SeatRequestPopup requests={seatRequests} onRespond={handleRespondSeatRequest} />
+          </div>
+        )}
+
+        {/* Right-Bottom Floating Widgets & Reaction Bursts */}
         <div className="pointer-events-none absolute right-3 bottom-3 z-30 flex flex-col items-center gap-2">
           <div aria-hidden="true" className="relative h-16 w-9">
             {reactionBursts.map((id) => (
@@ -637,6 +698,10 @@ export function GamePartyRoom() {
               />
             ))}
           </div>
+
+          {!mySeat && !isRoomAdmin && allSeatsLocked && (
+            <TakeMicButton requested={hasRequestedMic} onClick={handleTakeMicClick} />
+          )}
 
           <button
             type="button"
@@ -649,20 +714,11 @@ export function GamePartyRoom() {
 
           <button
             type="button"
-            onClick={handleReactionBurst}
-            aria-label="Send heart reaction"
-            className="pointer-events-auto grid size-9 place-items-center rounded-full border border-rose-300/35 bg-night-deep/80 text-rose-300 shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
-          >
-            <Heart className="size-4 fill-rose-400 text-rose-300" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
             onClick={() => setActiveSheet((prev) => (prev === 'games' ? 'none' : 'games'))}
             aria-label="Open party games"
-            className="pointer-events-auto grid size-9 place-items-center rounded-full border border-purple-300/40 bg-night-deep/80 text-amber-200 shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
+            className="pointer-events-auto grid size-9 place-items-center rounded-full border border-amber-300/40 bg-night-deep/85 shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
           >
-            <Gamepad2 className="size-4 text-amber-300" aria-hidden="true" />
+            <RoomHubGridIcon className="size-5" />
           </button>
         </div>
 
@@ -673,6 +729,20 @@ export function GamePartyRoom() {
           variant="party"
           className="pr-14"
         />
+
+        {/* Quick Reaction Chips */}
+        <div className="relative z-10 mt-1.5 flex shrink-0 gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {QUICK_CHAT_CHIPS.map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              onClick={() => handleQuickChip(chip)}
+              className="shrink-0 rounded-full border border-white/15 bg-[#261646]/85 px-2.5 py-0.5 text-[10px] font-semibold text-white/90 transition-transform active:scale-95"
+            >
+              {chip}
+            </button>
+          ))}
+        </div>
       </section>
 
       {/* Streamlined Right-Handed Bottom Control Dock */}
@@ -693,7 +763,7 @@ export function GamePartyRoom() {
         />
       </footer>
 
-      {/* Bottom Sheet: Mini Games Picker */}
+      {/* Bottom Sheet: Party Games (opened from 2x2 Grid Hub icon) */}
       {activeSheet === 'games' && (
         <div
           role="dialog"
@@ -707,7 +777,10 @@ export function GamePartyRoom() {
             className="w-full rounded-t-[26px] border-t border-white/20 bg-[#25153D] p-5 pb-8 text-surface shadow-phone"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold">Party Games</h2>
+              <div className="flex items-center gap-2">
+                <Gamepad2 className="size-4 text-amber-300" aria-hidden="true" />
+                <h2 className="text-base font-extrabold">Party Games</h2>
+              </div>
               <button
                 type="button"
                 onClick={() => setActiveSheet('none')}
@@ -741,7 +814,9 @@ export function GamePartyRoom() {
                         <span className="text-2xl">{game.emoji}</span>
                         <span>
                           <span className="block text-sm font-bold text-surface">{game.title}</span>
-                          <span className="block text-[11px] text-surface/70">{game.players}</span>
+                          <span className="block text-[11px] text-surface/70">
+                            {game.players} · {game.status}
+                          </span>
                         </span>
                       </span>
                       <span className="rounded-full bg-amber-400 px-3 py-1 text-[11px] font-black text-ink">
@@ -756,7 +831,7 @@ export function GamePartyRoom() {
         </div>
       )}
 
-      {/* Bottom Sheet: Gift Tray */}
+      {/* Bottom Sheet: Gift Tray (opened from amber Gift button) */}
       {activeSheet === 'gifts' && (
         <div
           role="dialog"
@@ -770,7 +845,10 @@ export function GamePartyRoom() {
             className="w-full rounded-t-[26px] border-t border-white/20 bg-[#25153D] p-5 pb-8 text-surface shadow-phone"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold">Send a Gift</h2>
+              <div className="flex items-center gap-2">
+                <Gift className="size-4 text-amber-300" aria-hidden="true" />
+                <h2 className="text-base font-extrabold">Send a Gift</h2>
+              </div>
               <button
                 type="button"
                 onClick={() => setActiveSheet('none')}
@@ -980,9 +1058,21 @@ export function GamePartyRoom() {
 
       <RoomModerationSheet
         target={moderationTarget}
+        isSeatLocked={
+          moderationTarget?.seatNumber ? lockedSeatSet.has(moderationTarget.seatNumber) : false
+        }
+        onToggleSeatLock={isRoomAdmin ? handleToggleSingleSeatLock : undefined}
         onClose={handleCloseModeration}
         onViewProfile={handleViewModeratedProfile}
         onModerate={handleModerateTarget}
+      />
+
+      <AdminEmptySeatSheet
+        seatNumber={emptySeatAction}
+        isLocked={emptySeatAction !== null && lockedSeatSet.has(emptySeatAction)}
+        onClose={() => setEmptySeatAction(null)}
+        onSit={handleAdminSitOnSeat}
+        onToggleLock={handleToggleSingleSeatLock}
       />
 
       <RoomUnmuteRequestModal
