@@ -62,6 +62,7 @@ import { BlockedUsersSheet } from './moments/blocked-users-sheet'
 import { useMoments } from './moments/moments-provider'
 import { UserMomentsSection } from './moments/user-moments-section'
 import { ProfileMusicPlayer } from './profile-music-player'
+import { OfficialPromoteDrawer } from './official-promote-drawer'
 import { ProfileSettingsDrawer } from './profile-settings-drawer'
 import { ProfileZoneBadge } from './profile-zone-badge'
 import { useUserProfileSheet } from './user-profile-sheet'
@@ -109,6 +110,7 @@ export function DashboardProfile() {
   const { openUserProfile } = useUserProfileSheet()
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [isOfficialManagerOpen, setIsOfficialManagerOpen] = useState(false)
   const [isBlockedUsersOpen, setIsBlockedUsersOpen] = useState(false)
   const { openNotifications } = useMoments()
   const [isConnectionsOpen, setIsConnectionsOpen] = useState(false)
@@ -363,14 +365,26 @@ export function DashboardProfile() {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              aria-label="Profile settings"
-              className="grid size-9 shrink-0 place-items-center rounded-full border border-white/25 bg-night-deep/45 text-surface backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface"
-            >
-              <Settings className="size-4.5" aria-hidden="true" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {user?.officialTier === 'INTERNAL' && (
+                <button
+                  type="button"
+                  onClick={() => setIsOfficialManagerOpen(true)}
+                  aria-label="Manage external officials"
+                  className="grid size-9 shrink-0 place-items-center rounded-full border border-amber-300/40 bg-night-deep/55 text-amber-300 backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                >
+                  <ShieldCheck className="size-4.5" aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                aria-label="Profile settings"
+                className="grid size-9 shrink-0 place-items-center rounded-full border border-white/25 bg-night-deep/45 text-surface backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface"
+              >
+                <Settings className="size-4.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <div className="flex justify-end px-4 pb-11">
@@ -839,6 +853,14 @@ export function DashboardProfile() {
         {/* My Published Moments (Unlimited Posts, independent of 6-photo gallery) */}
         <MyPublishedMomentsSection currentUserId={user?.id ?? 'guest-user'} />
       </div>
+
+      {/* Internal Official Only: External Official Manager Drawer */}
+      {user?.officialTier === 'INTERNAL' && (
+        <OfficialPromoteDrawer
+          open={isOfficialManagerOpen}
+          onClose={() => setIsOfficialManagerOpen(false)}
+        />
+      )}
 
       {/* Settings Menu Drawer (opened from top-right Settings gear) */}
       <ProfileSettingsDrawer

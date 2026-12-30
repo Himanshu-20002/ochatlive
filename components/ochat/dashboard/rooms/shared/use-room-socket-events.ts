@@ -24,6 +24,20 @@ type UseRoomSocketEventsOptions<TSeat, TViewer, TMsg> = {
       seatNumber?: number
       requestedAt: number
     }>
+    music?: {
+      track: {
+        trackId: string
+        title: string
+        artist: string
+        coverUrl: string
+        previewUrl: string
+        duration: number
+      } | null
+      volume: number
+      startedAt: number
+      startedByUserId?: string
+      updatedBy: string
+    } | null
     viewers?: TViewer[]
     messages: TMsg[]
   }) => void
@@ -39,6 +53,22 @@ type UseRoomSocketEventsOptions<TSeat, TViewer, TMsg> = {
   }) => void
   onSeatRequestResolved?: (userId: string, approved: boolean) => void
   onSeatRequestSent?: () => void
+  onMusicUpdated?: (
+    music: {
+      track: {
+        trackId: string
+        title: string
+        artist: string
+        coverUrl: string
+        previewUrl: string
+        duration: number
+      } | null
+      volume: number
+      startedAt: number
+      startedByUserId?: string
+      updatedBy: string
+    } | null,
+  ) => void
   onPresence: (payload: { liveCount: number; viewers?: TViewer[] }) => void
   onChatMessage: (msg: TMsg) => void
   onChatCleared: () => void
@@ -117,6 +147,25 @@ export function useRoomSocketEvents<TSeat, TViewer, TMsg>(
 
     const onSeatRequestSent = () => {
       optsRef.current.onSeatRequestSent?.()
+    }
+
+    const onMusicUpdated = (payload: {
+      music?: {
+        track: {
+          trackId: string
+          title: string
+          artist: string
+          coverUrl: string
+          previewUrl: string
+          duration: number
+        } | null
+        volume: number
+        startedAt: number
+        startedByUserId?: string
+        updatedBy: string
+      } | null
+    }) => {
+      optsRef.current.onMusicUpdated?.(payload?.music ?? null)
     }
 
     const onSeatsUpdated = (payload: { seats: TSeat[]; viewers?: TViewer[] }) => {
@@ -234,6 +283,7 @@ export function useRoomSocketEvents<TSeat, TViewer, TMsg>(
     socket.on('seat:request_received', onSeatRequestReceived)
     socket.on('seat:request_resolved', onSeatRequestResolved)
     socket.on('seat:request_sent', onSeatRequestSent)
+    socket.on('room:music_updated', onMusicUpdated)
     socket.on('room:toast', onToast)
     socket.on('room:error', onError)
 
@@ -255,6 +305,7 @@ export function useRoomSocketEvents<TSeat, TViewer, TMsg>(
       socket.off('seat:request_received', onSeatRequestReceived)
       socket.off('seat:request_resolved', onSeatRequestResolved)
       socket.off('seat:request_sent', onSeatRequestSent)
+      socket.off('room:music_updated', onMusicUpdated)
       socket.off('room:toast', onToast)
       socket.off('room:error', onError)
     }

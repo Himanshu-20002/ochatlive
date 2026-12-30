@@ -76,7 +76,7 @@ export function BlockedUsersSheet({
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-            className="relative z-10 flex max-h-[80dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border-t border-line bg-surface shadow-2xl sm:rounded-3xl"
+            className="relative z-10 flex max-h-[80dvh] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-line bg-surface shadow-2xl sm:rounded-3xl"
           >
             <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
               <div className="flex items-center gap-2">

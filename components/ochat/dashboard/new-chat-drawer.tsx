@@ -101,7 +101,7 @@ export function NewChatDrawer({ isOpen, onClose, onConversationReady }: NewChatD
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 30, stiffness: 340 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[84dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border-t border-x border-line bg-surface shadow-lavender"
+            className="flex max-h-[84dvh] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-x border-line bg-surface shadow-lavender"
           >
             <div className="flex justify-center pt-2.5 pb-1">
               <span aria-hidden="true" className="h-1.5 w-11 rounded-full bg-line" />

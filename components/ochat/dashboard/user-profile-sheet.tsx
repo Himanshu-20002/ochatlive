@@ -316,7 +316,7 @@ export function UserProfileSheetProvider({ children }: { children: ReactNode }) 
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 34 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative mt-14 w-full max-w-md rounded-t-[30px] bg-gradient-to-b from-[#fdf9ff] via-[#fbf6ff] to-white px-5 pt-14 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-ink shadow-[0_-18px_50px_rgba(32,12,56,0.38)]"
+            className="relative mt-14 w-full rounded-t-[30px] bg-gradient-to-b from-[#fdf9ff] via-[#fbf6ff] to-white px-5 pt-14 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-ink shadow-[0_-18px_50px_rgba(32,12,56,0.38)]"
           >
             {/* Floating Overlapping Avatar — Tap to Open Full Profile Page */}
             <div className="absolute -top-12 left-1/2 -translate-x-1/2">

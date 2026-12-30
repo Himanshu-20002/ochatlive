@@ -120,7 +120,7 @@ export function ConnectionsGuideDrawer({
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 34 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[86dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border-x border-t border-line bg-surface shadow-lavender"
+            className="flex max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-[28px] border-x border-t border-line bg-surface shadow-lavender"
           >
             {/* Drag Handle */}
             <div className="flex justify-center pt-2.5 pb-1">

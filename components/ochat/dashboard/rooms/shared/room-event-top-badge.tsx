@@ -2,22 +2,44 @@
 
 import { motion } from 'framer-motion'
 import { CalendarClock, Sparkles } from 'lucide-react'
+import { memo } from 'react'
 
 import { formatEventBadgeIst } from '@/lib/date-time'
 import type { NextRoomEventSummary, RoomEventSummary } from '@/lib/rooms-client'
 import { cn } from '@/lib/utils'
 
-export function RoomEventTopBadge({
+type BadgeEvent = Pick<NextRoomEventSummary | RoomEventSummary, 'title' | 'startsAt' | 'endsAt' | 'status'>
+
+export function pickActiveOrUpcomingRoomEvent<T extends BadgeEvent>(
+  events?: readonly T[] | null,
+): T | null {
+  if (!events || events.length === 0) return null
+  const now = Date.now()
+  return (
+    events.find((e) => {
+      const endMs = Date.parse(e.endsAt)
+      return e.status !== 'ENDED' && (Number.isNaN(endMs) || endMs > now)
+    }) ?? null
+  )
+}
+
+export const RoomEventTopBadge = memo(function RoomEventTopBadge({
   event,
   onClick,
   className,
 }: {
-  event: Pick<NextRoomEventSummary | RoomEventSummary, 'title' | 'startsAt' | 'status'>
+  event: BadgeEvent
   onClick?: () => void
   className?: string
 }) {
-  const isLive = event.status === 'LIVE'
-  const timeLabel = formatEventBadgeIst(event.startsAt)
+  const now = Date.now()
+  const startsMs = Date.parse(event.startsAt)
+  const endsMs = Date.parse(event.endsAt)
+  // Hide any event whose end time has already passed (even if cached status was stale)
+  if (!Number.isNaN(endsMs) && endsMs <= now) return null
+
+  const isLive = event.status === 'LIVE' || (!Number.isNaN(startsMs) && startsMs <= now && endsMs > now)
+  const timeLabel = formatEventBadgeIst(event.startsAt).replace(/\s*IST$/i, '')
 
   const content = (
     <motion.div
@@ -65,4 +87,4 @@ export function RoomEventTopBadge({
       {content}
     </button>
   )
-}
+})
