@@ -30,7 +30,9 @@ import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { resolveAvatarUrl } from '@/lib/auth-client'
 import { getRoomKickRemainingSeconds } from '@/lib/room-kick-cooldown'
 import { cn } from '@/lib/utils'
+import type { OChatProfileMusic } from '@/lib/auth-client'
 import { useDashboardSession } from '../../dashboard-session-provider'
+import { ProfileMusicPlayer } from '../../profile-music-player'
 import { useUserProfileSheet } from '../../user-profile-sheet'
 import { useActiveRoom, useActiveRoomSpeakers } from '../shared/active-room-provider'
 import {
@@ -52,14 +54,19 @@ import {
 import { RoomProfileSheet } from '../shared/room-profile-sheet'
 import { RoomThemeSheet } from '../shared/room-theme-sheet'
 import { RoomTopNavbar } from '../shared/room-top-navbar'
-import { RoomEventTopBadge } from '../shared/room-event-top-badge'
+import {
+  pickActiveOrUpcomingRoomEvent,
+  RoomEventTopBadge,
+} from '../shared/room-event-top-badge'
 import { QUICK_CHAT_CHIPS, RoomHubGridIcon } from '../shared/room-hub-grid-icon'
+import { RoomMusicHubCard } from '../shared/room-music-card'
 import {
   SeatRequestPopup,
   TakeMicButton,
   type SeatRequestItem,
 } from '../shared/seat-request-popup'
 import { useRoomControls } from '../shared/use-room-controls'
+import { type RoomMusicState, useRoomBackgroundMusic } from '../shared/use-room-music'
 import { PalaceSeat } from './palace-seat'
 
 function createEmptyOfficialSeats(): OfficialSeat[] {
@@ -149,6 +156,8 @@ export function OfficialChatRoom() {
   const [seatRequests, setSeatRequests] = useState<SeatRequestItem[]>([])
   const [hasRequestedMic, setHasRequestedMic] = useState(false)
   const [emptySeatAction, setEmptySeatAction] = useState<number | null>(null)
+  const [roomMusic, setRoomMusic] = useState<RoomMusicState | null>(null)
+  const [showMusicPicker, setShowMusicPicker] = useState(false)
   const [kickCooldownSec, setKickCooldownSec] = useState(() =>
     getRoomKickRemainingSeconds(officialChatRoomMeta.roomId),
   )
@@ -268,6 +277,51 @@ export function OfficialChatRoom() {
   } = useActiveRoom()
   const { audioBlocked, activeSpeakerIds, unlockAudio } = useActiveRoomSpeakers()
 
+  const { musicBlocked, unlockMusic } = useRoomBackgroundMusic({
+    music: roomMusic,
+    isAudioOn,
+    activeSpeakerIds,
+  })
+
+  const canControlMusic =
+    user?.officialTier === 'INTERNAL' || user?.officialTier === 'EXTERNAL'
+  const handleSelectRoomMusic = useCallback((track: OChatProfileMusic | null) => {
+    socketRef.current?.emit('room:music_set', {
+      roomCode: officialChatRoomMeta.roomId,
+      track,
+    })
+    showToast(track ? `🎵 Playing ${track.title}` : 'Room music stopped')
+  }, [showToast])
+  const handleAdjustMusicVolume = useCallback(
+    (delta: number) => {
+      setRoomMusic((prev) => {
+        const current = prev?.volume ?? 0.35
+        const next = Math.min(1, Math.max(0, Number((current + delta).toFixed(2))))
+        socketRef.current?.emit('room:music_volume', {
+          roomCode: officialChatRoomMeta.roomId,
+          volume: next,
+        })
+        return prev ? { ...prev, volume: next } : prev
+      })
+    },
+    [],
+  )
+  const handleOpenMusicFromHub = useCallback(() => {
+    setActiveSheet('none')
+    setShowMusicPicker(true)
+  }, [])
+  const activeOrNextEvent = useMemo(
+    () => pickActiveOrUpcomingRoomEvent(roomProfile?.events),
+    [roomProfile?.events],
+  )
+  const handleStopRoomMusic = useCallback(() => {
+    socketRef.current?.emit('room:music_set', {
+      roomCode: officialChatRoomMeta.roomId,
+      track: null,
+    })
+    showToast('Room music stopped')
+  }, [showToast])
+
   useEffect(() => {
     const socket = enterRoom({
       roomCode: officialChatRoomMeta.roomId,
@@ -301,6 +355,7 @@ export function OfficialChatRoom() {
       applyServerSeats(payload.seats)
       if (Array.isArray(payload.lockedSeats)) setLockedSeats(payload.lockedSeats)
       if (Array.isArray(payload.seatRequests)) setSeatRequests(payload.seatRequests)
+      if (payload.music !== undefined) setRoomMusic(payload.music ?? null)
       if (payload.viewers) setViewers(payload.viewers)
       if (typeof (payload as { hostSeatsUnlocked?: boolean }).hostSeatsUnlocked === 'boolean') {
         setHostSeatsUnlocked(Boolean((payload as { hostSeatsUnlocked?: boolean }).hostSeatsUnlocked))
@@ -339,6 +394,7 @@ export function OfficialChatRoom() {
       setHasRequestedMic(true)
       showToast('Mic request sent to room admins!')
     },
+    onMusicUpdated: setRoomMusic,
     onPresence: (payload) => {
       setLiveCount(Math.max(1, payload.liveCount))
       if (payload.viewers) setViewers(payload.viewers)
@@ -754,22 +810,21 @@ export function OfficialChatRoom() {
         )}
       />
 
-      {(() => {
-        const activeOrNext = roomProfile?.events?.find((e) => e.status !== 'ENDED')
-        if (!activeOrNext) return null
-        return (
-          <div className="relative z-30 flex justify-center px-4 pb-1">
-            <RoomEventTopBadge event={activeOrNext} onClick={handleOpenRoomProfile} />
-          </div>
-        )
-      })()}
+      {activeOrNextEvent && (
+        <div className="relative z-30 flex justify-center px-4 pb-1">
+          <RoomEventTopBadge event={activeOrNextEvent} onClick={handleOpenRoomProfile} />
+        </div>
+      )}
 
       {/* Minimal Top-Right Audience Avatars */}
-      {audioBlocked && (
+      {(audioBlocked || musicBlocked) && (
         <div className="relative z-30 flex justify-center px-4 pb-1">
           <button
             type="button"
-            onClick={unlockAudio}
+            onClick={() => {
+              unlockAudio()
+              unlockMusic()
+            }}
             className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/90 px-3.5 py-1 text-[11px] font-extrabold text-ink shadow-md transition active:scale-95"
           >
             <Volume2 className="size-3.5" aria-hidden="true" />
@@ -1035,6 +1090,70 @@ export function OfficialChatRoom() {
         />
       </footer>
 
+      {/* 2x2 Grid Hub Sheet: Room Music (Officials) & Lounge Activities */}
+      {activeSheet === 'games' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Room hub"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px] md:mx-auto md:max-w-md"
+          onClick={() => setActiveSheet('none')}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full rounded-t-3xl border-t border-amber-300/30 bg-[#24163e] px-4 pt-4 pb-[max(env(safe-area-inset-bottom),1.25rem)] text-surface shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-black text-white">
+                <Gamepad2 className="size-4 text-amber-300" aria-hidden="true" />
+                Room Hub
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveSheet('none')}
+                aria-label="Close"
+                className="grid size-7 place-items-center rounded-full bg-white/10 text-white/80"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {canControlMusic && (
+              <div className="mt-3.5">
+                <RoomMusicHubCard
+                  music={roomMusic}
+                  onOpenPicker={handleOpenMusicFromHub}
+                  onAdjustVolume={handleAdjustMusicVolume}
+                  onStopMusic={handleStopRoomMusic}
+                />
+              </div>
+            )}
+
+            <ul className="mt-2.5 flex flex-col gap-2">
+              {LOUNGE_ACTIVITIES.map((act) => (
+                <li key={act.id}>
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    className="flex w-full cursor-not-allowed items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-left opacity-60"
+                  >
+                    <span className="text-xl grayscale-[35%]">{act.emoji}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-extrabold text-white">{act.title}</span>
+                      <span className="block text-[10.5px] text-white/60">{act.desc}</span>
+                    </span>
+                    <span className="shrink-0 rounded-full border border-amber-300/40 bg-amber-400/15 px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-amber-200 uppercase">
+                      Coming Soon
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
       {/* Royal Gift Sheet */}
       {activeSheet === 'gifts' && (
         <div
@@ -1292,6 +1411,17 @@ export function OfficialChatRoom() {
         onSit={handleAdminSitOnSeat}
         onToggleLock={handleToggleSingleSeatLock}
       />
+
+      {canControlMusic && (
+        <ProfileMusicPlayer
+          hideCard
+          music={roomMusic?.track ?? null}
+          onMusicChange={() => {}}
+          open={showMusicPicker}
+          onOpenChange={setShowMusicPicker}
+          onSelectOnly={handleSelectRoomMusic}
+        />
+      )}
 
       <RoomUnmuteRequestModal
         requestedBy={unmuteRequestBy}

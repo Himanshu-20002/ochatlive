@@ -386,6 +386,20 @@ export function attachSockets(
     seatNumber?: number
     requestedAt: number
   }
+  type LiveRoomMusicState = {
+    track: {
+      trackId: string
+      title: string
+      artist: string
+      coverUrl: string
+      previewUrl: string
+      duration: number
+    } | null
+    volume: number
+    startedAt: number
+    startedByUserId: string
+    updatedBy: string
+  }
   type LiveRoomState = {
     members: Map<string, LiveRoomMember>
     seats: (LiveSeatOccupant | null)[]
@@ -394,6 +408,7 @@ export function attachSockets(
     recentMessages: LiveRoomMessage[]
     kickedUsers: Map<string, number>
     hostSeatsUnlocked: boolean
+    music: LiveRoomMusicState | null
   }
 
   const liveRooms = new Map<string, LiveRoomState>()
@@ -481,6 +496,7 @@ export function attachSockets(
         recentMessages: [],
         kickedUsers: new Map(),
         hostSeatsUnlocked: false,
+        music: null,
       }
       liveRooms.set(roomCode, state)
     }
@@ -578,6 +594,24 @@ export function attachSockets(
         userId: member.userId,
         approved: false,
       })
+    }
+
+    // Stop room music automatically if the official/host playing it left the room
+    if (member && state.music?.startedByUserId === member.userId) {
+      let stillInRoom = false
+      for (const other of state.members.values()) {
+        if (other.userId === member.userId) {
+          stillInRoom = true
+          break
+        }
+      }
+      if (!stillInRoom) {
+        state.music = null
+        roomNs.to(`room:${roomCode}`).emit('room:music_updated', {
+          roomCode,
+          music: null,
+        })
+      }
     }
 
     let seatChanged = false
@@ -703,6 +737,7 @@ export function attachSockets(
           viewers: serializeViewers(state),
           messages: state.recentMessages,
           hostSeatsUnlocked: state.hostSeatsUnlocked,
+          music: state.music,
         })
 
         // Broadcast updated live count + viewers + join notification to everyone
@@ -1383,6 +1418,93 @@ export function attachSockets(
             message: `Seat ${targetIdx + 1} approved by ${name}!`,
           })
         }
+      },
+    )
+
+    socket.on(
+      'room:music_set',
+      async (payload: {
+        roomCode?: string
+        track?: {
+          trackId?: string
+          title?: string
+          artist?: string
+          coverUrl?: string
+          previewUrl?: string
+          duration?: number
+        } | null
+      }) => {
+        const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+        const verifiedId =
+          typeof socket.data.verifiedUserId === 'string'
+            ? socket.data.verifiedUserId
+            : await authUserPromise
+        if (!roomCode || !verifiedId) return
+
+        const { isAdmin, name } = await isUserRoomAdmin(roomCode, verifiedId, socket)
+        if (!isAdmin) {
+          socket.emit('room:error', { message: 'Only official members can control room music.' })
+          return
+        }
+
+        const state = getOrCreateRoom(roomCode)
+        const rawTrack = payload?.track
+        if (!rawTrack || !rawTrack.previewUrl) {
+          state.music = null
+          roomNs.to(`room:${roomCode}`).emit('room:music_updated', { roomCode, music: null })
+          return
+        }
+
+        const nextVolume = state.music?.volume ?? 0.35
+        state.music = {
+          track: {
+            trackId: String(rawTrack.trackId ?? 'room-track').slice(0, 120),
+            title: String(rawTrack.title ?? 'Room Track').slice(0, 120),
+            artist: String(rawTrack.artist ?? '').slice(0, 120),
+            coverUrl: String(rawTrack.coverUrl ?? '').slice(0, 500),
+            previewUrl: String(rawTrack.previewUrl).slice(0, 1000),
+            duration: Math.max(0, Number(rawTrack.duration) || 20),
+          },
+          volume: nextVolume,
+          startedAt: Date.now(),
+          startedByUserId: verifiedId,
+          updatedBy: name,
+        }
+        roomNs.to(`room:${roomCode}`).emit('room:music_updated', {
+          roomCode,
+          music: state.music,
+        })
+      },
+    )
+
+    socket.on(
+      'room:music_volume',
+      async (payload: { roomCode?: string; volume?: number }) => {
+        const roomCode = payload?.roomCode || (socket.data.roomCode as string | undefined)
+        const verifiedId =
+          typeof socket.data.verifiedUserId === 'string'
+            ? socket.data.verifiedUserId
+            : await authUserPromise
+        if (!roomCode || !verifiedId) return
+
+        const { isAdmin } = await isUserRoomAdmin(roomCode, verifiedId, socket)
+        if (!isAdmin) {
+          socket.emit('room:error', { message: 'Only official members can adjust room music volume.' })
+          return
+        }
+
+        const state = getOrCreateRoom(roomCode)
+        if (!state.music) return
+        const vol = Number(payload?.volume)
+        if (!Number.isFinite(vol)) return
+        state.music = {
+          ...state.music,
+          volume: Math.min(1, Math.max(0, Number(vol.toFixed(2)))),
+        }
+        roomNs.to(`room:${roomCode}`).emit('room:music_updated', {
+          roomCode,
+          music: state.music,
+        })
       },
     )
 

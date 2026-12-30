@@ -50,17 +50,38 @@ type ProfileMusicPlayerProps = {
   music: OChatProfileMusic | null
   isOwner?: boolean
   onMusicChange: (music: OChatProfileMusic | null) => void
+  /** Optional controlled open state to reuse the existing picker modal inside rooms */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** When provided, selecting/removing returns the track without mutating user profile music */
+  onSelectOnly?: (track: OChatProfileMusic | null) => void
+  /** When true, hides the profile vinyl card and renders only the picker modal */
+  hideCard?: boolean
 }
 
-export function ProfileMusicPlayer({ music, isOwner = true, onMusicChange }: ProfileMusicPlayerProps) {
+export function ProfileMusicPlayer({
+  music,
+  isOwner = true,
+  onMusicChange,
+  open,
+  onOpenChange,
+  onSelectOnly,
+  hideCard = false,
+}: ProfileMusicPlayerProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const previewAudioRef = useRef<HTMLAudioElement | null>(null)
   const audioFileInputRef = useRef<HTMLInputElement | null>(null)
 
   const [isPlaying, setIsPlaying] = useState(false)
 
-  // Picker modal state
-  const [isPickerOpen, setIsPickerOpen] = useState(false)
+  // Picker modal state (supports both uncontrolled profile mode & controlled room mode)
+  const [internalPickerOpen, setInternalPickerOpen] = useState(false)
+  const isPickerControlled = typeof open === 'boolean'
+  const isPickerOpen = isPickerControlled ? open : internalPickerOpen
+  const setIsPickerOpen = (next: boolean) => {
+    if (!isPickerControlled) setInternalPickerOpen(next)
+    onOpenChange?.(next)
+  }
   const [activeTab, setActiveTab] = useState<PickerTab>('platform')
   const [query, setQuery] = useState('')
   const [activeMood, setActiveMood] = useState<string>('Romantic')
@@ -228,6 +249,12 @@ export function ProfileMusicPlayer({ music, isOwner = true, onMusicChange }: Pro
     setSavingTrackId(track.trackId)
     setPickerError(null)
     try {
+      if (onSelectOnly) {
+        onSelectOnly(track)
+        onMusicChange(track)
+        setIsPickerOpen(false)
+        return
+      }
       const saved = await saveProfileMusic(track)
       onMusicChange(saved)
       setIsPickerOpen(false)
@@ -296,6 +323,7 @@ export function ProfileMusicPlayer({ music, isOwner = true, onMusicChange }: Pro
         title: uploadTitle.trim() || undefined,
         artist: uploadArtist.trim() || undefined,
       })
+      onSelectOnly?.(saved)
       onMusicChange(saved)
       setSelectedFile(null)
       setAudioDuration(0)
@@ -317,6 +345,12 @@ export function ProfileMusicPlayer({ music, isOwner = true, onMusicChange }: Pro
     setRemoving(true)
     setPickerError(null)
     try {
+      if (onSelectOnly) {
+        onSelectOnly(null)
+        onMusicChange(null)
+        setIsPickerOpen(false)
+        return
+      }
       await removeProfileMusic()
       onMusicChange(null)
       setIsPickerOpen(false)
@@ -351,7 +385,7 @@ export function ProfileMusicPlayer({ music, isOwner = true, onMusicChange }: Pro
         className="hidden"
       />
 
-      {music ? (
+      {!hideCard && (music ? (
         <div className="relative inline-flex items-center">
           {/* Compact Spinning Vinyl Disc */}
           <button
@@ -408,7 +442,7 @@ export function ProfileMusicPlayer({ music, isOwner = true, onMusicChange }: Pro
           <span>Add Profile Song</span>
           <Plus className="size-3.5 text-white/80" aria-hidden="true" />
         </button>
-      ) : null}
+      ) : null)}
 
       {/* Profile Song Picker Bottom-Up Animated Drawer (Portaled above Bottom Nav) */}
       {mounted &&
@@ -434,7 +468,7 @@ export function ProfileMusicPlayer({ music, isOwner = true, onMusicChange }: Pro
                   exit={{ y: '100%' }}
                   transition={{ type: 'spring', damping: 30, stiffness: 340 }}
                   onClick={(e) => e.stopPropagation()}
-                  className="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border-t border-x border-line bg-surface shadow-lavender"
+                  className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-x border-line bg-surface shadow-lavender"
                 >
                   {/* Grab Handle */}
                   <div className="flex justify-center pt-2.5 pb-1">

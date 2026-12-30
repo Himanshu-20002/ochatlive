@@ -480,3 +480,71 @@ export function fetchDiscoverUsers(opts?: {
 }): Promise<SocialUserPage> {
   return fetchSocialList('/api/v1/users/discover', opts)
 }
+
+export type AdminOfficialUser = {
+  id: string
+  numericId: number
+  name: string
+  avatarUrl: string | null
+  level: number
+  officialTier: 'NONE' | 'INTERNAL' | 'EXTERNAL'
+  purchasedGoldCoins: number
+}
+
+export async function fetchExternalOfficials(): Promise<AdminOfficialUser[]> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Unauthorized')
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/officials`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error ?? 'Could not load external officials')
+  return Array.isArray(data.users) ? (data.users as AdminOfficialUser[]) : []
+}
+
+export async function lookupUserForOfficial(
+  query: string,
+  signal?: AbortSignal,
+): Promise<AdminOfficialUser[]> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Unauthorized')
+  const q = query.trim()
+  if (!q) return []
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/users/lookup?q=${encodeURIComponent(q)}`,
+    { headers: { Authorization: `Bearer ${token}` }, signal },
+  )
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error ?? 'Could not search users')
+  return Array.isArray(data.users) ? (data.users as AdminOfficialUser[]) : []
+}
+
+export async function promoteUserToExternalOfficial(userId: string): Promise<AdminOfficialUser> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Unauthorized')
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/users/${encodeURIComponent(userId)}/promote-external`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  )
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error ?? 'Could not promote user')
+  return data.user as AdminOfficialUser
+}
+
+export async function revokeExternalOfficial(userId: string): Promise<AdminOfficialUser> {
+  const token = getStoredAuthToken()
+  if (!token) throw new Error('Unauthorized')
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/users/${encodeURIComponent(userId)}/revoke-external`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  )
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error ?? 'Could not remove official status')
+  return data.user as AdminOfficialUser
+}

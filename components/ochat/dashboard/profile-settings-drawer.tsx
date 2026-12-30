@@ -96,7 +96,7 @@ export function ProfileSettingsDrawer({
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 34, mass: 0.85 }}
-            className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[28px] border-t border-line bg-canvas px-4 pt-4 pb-[max(env(safe-area-inset-bottom),1.25rem)] shadow-2xl"
+            className="relative z-10 w-full overflow-hidden rounded-t-[28px] border-t border-line bg-canvas px-4 pt-4 pb-[max(env(safe-area-inset-bottom),1.25rem)] shadow-2xl"
           >
             <div className="mb-3 flex items-center justify-between px-1">
               <h2 id="profile-settings-title" className="font-serif text-lg font-bold tracking-tight text-ink">

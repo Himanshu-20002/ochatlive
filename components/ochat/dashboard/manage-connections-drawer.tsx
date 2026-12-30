@@ -133,7 +133,7 @@ export function ManageConnectionsDrawer({
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 34, mass: 0.85 }}
-            className="relative z-10 flex max-h-[84dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border-t border-line bg-surface shadow-2xl"
+            className="relative z-10 flex max-h-[84dvh] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-line bg-surface shadow-2xl"
           >
             {/* Drag handle */}
             <div className="flex justify-center pt-2.5 pb-1">

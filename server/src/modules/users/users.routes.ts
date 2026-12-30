@@ -1427,4 +1427,194 @@ export async function usersRoutes(app: FastifyInstance) {
     const nextCursor = hasMore && last ? encodeSocialCursor(last.createdAt, last.id) : null
     return reply.send({ items, nextCursor })
   })
+
+  // ── INTERNAL OFFICIAL ONLY: Promote / Manage External Official Users ──
+  const requireInternalOfficial = async (request: { jwtVerify: <T>() => Promise<T> }) => {
+    let decoded: { sub: string }
+    try {
+      decoded = await request.jwtVerify<{ sub: string }>()
+    } catch {
+      return { status: 401 as const, error: 'Unauthorized' }
+    }
+    if (!decoded?.sub || !OBJECT_ID_RE.test(decoded.sub)) {
+      return { status: 401 as const, error: 'Unauthorized' }
+    }
+    const caller = await prisma.user.findUnique({
+      where: { id: decoded.sub },
+      select: { id: true, officialTier: true, isBanned: true },
+    })
+    if (!caller || caller.isBanned) {
+      return { status: 401 as const, error: 'Unauthorized' }
+    }
+    if (caller.officialTier !== 'INTERNAL') {
+      return {
+        status: 403 as const,
+        error: 'Only internal official users can manage external officials.',
+      }
+    }
+    return { status: 200 as const, caller }
+  }
+
+  const ADMIN_OFFICIAL_USER_SELECT = {
+    id: true,
+    numericId: true,
+    name: true,
+    avatarUrl: true,
+    level: true,
+    officialTier: true,
+    wallet: { select: { purchasedGoldCoins: true } },
+  } as const
+
+  const serializeAdminOfficialUser = (u: {
+    id: string
+    numericId: number
+    name: string
+    avatarUrl: string | null
+    level: number
+    officialTier: string
+    wallet: { purchasedGoldCoins: number } | null
+  }) => ({
+    id: u.id,
+    numericId: u.numericId,
+    name: u.name,
+    avatarUrl: sanitizePublicMediaUrl(u.avatarUrl),
+    level: u.level,
+    officialTier: u.officialTier,
+    purchasedGoldCoins: u.wallet?.purchasedGoldCoins ?? 0,
+  })
+
+  app.get('/api/v1/admin/officials', async (request, reply) => {
+    const auth = await requireInternalOfficial(request)
+    if (auth.status !== 200) return reply.code(auth.status).send({ error: auth.error })
+
+    const officials = await prisma.user.findMany({
+      where: { officialTier: 'EXTERNAL', isBanned: false },
+      orderBy: { updatedAt: 'desc' },
+      take: 50,
+      select: ADMIN_OFFICIAL_USER_SELECT,
+    })
+
+    return reply.send({ users: officials.map(serializeAdminOfficialUser) })
+  })
+
+  app.get<{ Querystring: { q?: string } }>(
+    '/api/v1/admin/users/lookup',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const auth = await requireInternalOfficial(request)
+      if (auth.status !== 200) return reply.code(auth.status).send({ error: auth.error })
+
+      const q = (request.query.q ?? '').trim()
+      if (!q) return reply.send({ users: [] })
+
+      const isNumeric = /^\d{1,10}$/.test(q)
+      const numericVal = isNumeric ? Number(q) : NaN
+      if (isNumeric && (!Number.isSafeInteger(numericVal) || numericVal > 2_147_483_647)) {
+        return reply.code(400).send({ error: 'Invalid numeric user ID.' })
+      }
+
+      const users = await prisma.user.findMany({
+        where: {
+          isBanned: false,
+          ...(isNumeric
+            ? { numericId: numericVal }
+            : { name: { contains: q, mode: 'insensitive' } }),
+        },
+        take: 10,
+        select: ADMIN_OFFICIAL_USER_SELECT,
+      })
+
+      return reply.send({ users: users.map(serializeAdminOfficialUser) })
+    },
+  )
+
+  app.post<{ Params: { userId: string } }>(
+    '/api/v1/admin/users/:userId/promote-external',
+    async (request, reply) => {
+      const auth = await requireInternalOfficial(request)
+      if (auth.status !== 200) return reply.code(auth.status).send({ error: auth.error })
+
+      const targetId = request.params.userId.trim()
+      if (!OBJECT_ID_RE.test(targetId)) {
+        return reply.code(400).send({ error: 'Invalid user ID.' })
+      }
+
+      const target = await prisma.user.findUnique({
+        where: { id: targetId },
+        include: { wallet: true },
+      })
+      if (!target || target.isBanned) {
+        return reply.code(404).send({ error: 'User not found.' })
+      }
+      if (target.officialTier === 'INTERNAL') {
+        return reply.code(400).send({ error: 'Cannot modify an internal official user.' })
+      }
+
+      const prevCoins = target.wallet?.purchasedGoldCoins ?? 0
+      const nextCoins = Math.max(prevCoins, 300)
+      const coinDelta = nextCoins - prevCoins
+      const nextLevel = Math.max(target.level, 5)
+
+      const updated = await prisma.$transaction(async (tx) => {
+        await tx.wallet.upsert({
+          where: { userId: target.id },
+          create: { userId: target.id, purchasedGoldCoins: 300 },
+          update: { purchasedGoldCoins: nextCoins },
+        })
+        if (coinDelta > 0) {
+          await tx.coinTransaction.create({
+            data: {
+              userId: target.id,
+              kind: 'OFFICIAL_GRANT',
+              amount: coinDelta,
+              balanceType: 'PURCHASED',
+              referenceId: auth.caller.id,
+            },
+          })
+        }
+        return tx.user.update({
+          where: { id: target.id },
+          data: {
+            officialTier: 'EXTERNAL',
+            level: nextLevel,
+          },
+          select: ADMIN_OFFICIAL_USER_SELECT,
+        })
+      })
+
+      return reply.send({ user: serializeAdminOfficialUser(updated) })
+    },
+  )
+
+  app.post<{ Params: { userId: string } }>(
+    '/api/v1/admin/users/:userId/revoke-external',
+    async (request, reply) => {
+      const auth = await requireInternalOfficial(request)
+      if (auth.status !== 200) return reply.code(auth.status).send({ error: auth.error })
+
+      const targetId = request.params.userId.trim()
+      if (!OBJECT_ID_RE.test(targetId)) {
+        return reply.code(400).send({ error: 'Invalid user ID.' })
+      }
+
+      const target = await prisma.user.findUnique({
+        where: { id: targetId },
+        select: { id: true, officialTier: true, isBanned: true },
+      })
+      if (!target || target.isBanned) {
+        return reply.code(404).send({ error: 'User not found.' })
+      }
+      if (target.officialTier === 'INTERNAL') {
+        return reply.code(400).send({ error: 'Cannot demote an internal official user.' })
+      }
+
+      const updated = await prisma.user.update({
+        where: { id: target.id },
+        data: { officialTier: 'NONE' },
+        select: ADMIN_OFFICIAL_USER_SELECT,
+      })
+
+      return reply.send({ user: serializeAdminOfficialUser(updated) })
+    },
+  )
 }

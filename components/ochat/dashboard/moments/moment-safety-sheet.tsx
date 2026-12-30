@@ -148,7 +148,7 @@ export function MomentSafetySheet() {
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 320 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md overflow-hidden rounded-t-3xl border border-line bg-surface p-4 shadow-lavender sm:rounded-3xl"
+            className="w-full overflow-hidden rounded-t-3xl border border-line bg-surface p-4 shadow-lavender sm:rounded-3xl"
           >
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-extrabold text-ink">

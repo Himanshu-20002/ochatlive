@@ -30,7 +30,9 @@ import { PRESET_AVATARS } from '@/Data/onboarding-data'
 import { resolveAvatarUrl } from '@/lib/auth-client'
 import { getRoomKickRemainingSeconds } from '@/lib/room-kick-cooldown'
 import { cn } from '@/lib/utils'
+import type { OChatProfileMusic } from '@/lib/auth-client'
 import { useDashboardSession } from '../../dashboard-session-provider'
+import { ProfileMusicPlayer } from '../../profile-music-player'
 import { useUserProfileSheet } from '../../user-profile-sheet'
 import { useActiveRoom, useActiveRoomSpeakers } from '../shared/active-room-provider'
 import {
@@ -52,14 +54,19 @@ import {
 import { RoomProfileSheet } from '../shared/room-profile-sheet'
 import { RoomThemeSheet } from '../shared/room-theme-sheet'
 import { RoomTopNavbar } from '../shared/room-top-navbar'
-import { RoomEventTopBadge } from '../shared/room-event-top-badge'
+import {
+  pickActiveOrUpcomingRoomEvent,
+  RoomEventTopBadge,
+} from '../shared/room-event-top-badge'
 import { QUICK_CHAT_CHIPS, RoomHubGridIcon } from '../shared/room-hub-grid-icon'
+import { RoomMusicHubCard } from '../shared/room-music-card'
 import {
   SeatRequestPopup,
   TakeMicButton,
   type SeatRequestItem,
 } from '../shared/seat-request-popup'
 import { useRoomControls } from '../shared/use-room-controls'
+import { type RoomMusicState, useRoomBackgroundMusic } from '../shared/use-room-music'
 import { ThroneSeat } from './throne-seat'
 
 function createEmptySeats(): PartySeat[] {
@@ -104,6 +111,8 @@ export function GamePartyRoom() {
   const [seatRequests, setSeatRequests] = useState<SeatRequestItem[]>([])
   const [hasRequestedMic, setHasRequestedMic] = useState(false)
   const [emptySeatAction, setEmptySeatAction] = useState<number | null>(null)
+  const [roomMusic, setRoomMusic] = useState<RoomMusicState | null>(null)
+  const [showMusicPicker, setShowMusicPicker] = useState(false)
   const [viewers, setViewers] = useState<RoomViewer[]>([])
   const [liveCount, setLiveCount] = useState(1)
   const [isMicOn, setIsMicOn] = useState(false)
@@ -261,6 +270,51 @@ export function GamePartyRoom() {
   } = useActiveRoom()
   const { audioBlocked, activeSpeakerIds, unlockAudio } = useActiveRoomSpeakers()
 
+  const { musicBlocked, unlockMusic } = useRoomBackgroundMusic({
+    music: roomMusic,
+    isAudioOn: isSpeakerOn,
+    activeSpeakerIds,
+  })
+
+  const canControlMusic =
+    user?.officialTier === 'INTERNAL' || user?.officialTier === 'EXTERNAL'
+  const handleSelectRoomMusic = useCallback((track: OChatProfileMusic | null) => {
+    socketRef.current?.emit('room:music_set', {
+      roomCode: gamePartyRoomMeta.roomId,
+      track,
+    })
+    showToast(track ? `🎵 Playing ${track.title}` : 'Room music stopped')
+  }, [showToast])
+  const handleAdjustMusicVolume = useCallback(
+    (delta: number) => {
+      setRoomMusic((prev) => {
+        const current = prev?.volume ?? 0.35
+        const next = Math.min(1, Math.max(0, Number((current + delta).toFixed(2))))
+        socketRef.current?.emit('room:music_volume', {
+          roomCode: gamePartyRoomMeta.roomId,
+          volume: next,
+        })
+        return prev ? { ...prev, volume: next } : prev
+      })
+    },
+    [],
+  )
+  const handleOpenMusicFromHub = useCallback(() => {
+    setActiveSheet('none')
+    setShowMusicPicker(true)
+  }, [])
+  const activeOrNextEvent = useMemo(
+    () => pickActiveOrUpcomingRoomEvent(roomProfile?.events),
+    [roomProfile?.events],
+  )
+  const handleStopRoomMusic = useCallback(() => {
+    socketRef.current?.emit('room:music_set', {
+      roomCode: gamePartyRoomMeta.roomId,
+      track: null,
+    })
+    showToast('Room music stopped')
+  }, [showToast])
+
   useEffect(() => {
     syncVoiceState({
       isSeated: Boolean(mySeat),
@@ -348,6 +402,7 @@ export function GamePartyRoom() {
       applyServerSeats(payload.seats)
       if (Array.isArray(payload.lockedSeats)) setLockedSeats(payload.lockedSeats)
       if (Array.isArray(payload.seatRequests)) setSeatRequests(payload.seatRequests)
+      if (payload.music !== undefined) setRoomMusic(payload.music ?? null)
       if (payload.viewers) setViewers(payload.viewers)
       const cutoff = Date.now() - 30_000
       setMessages(
@@ -375,6 +430,7 @@ export function GamePartyRoom() {
       setHasRequestedMic(true)
       showToast('Mic request sent to room admins!')
     },
+    onMusicUpdated: setRoomMusic,
     onPresence: (payload) => {
       setLiveCount(Math.max(1, payload.liveCount))
       if (payload.viewers) setViewers(payload.viewers)
@@ -576,15 +632,11 @@ export function GamePartyRoom() {
         onLeave={handleOpenExitModal}
       />
 
-      {(() => {
-        const activeOrNext = roomProfile?.events?.find((e) => e.status !== 'ENDED')
-        if (!activeOrNext) return null
-        return (
-          <div className="relative z-30 flex justify-center px-4 pb-1">
-            <RoomEventTopBadge event={activeOrNext} onClick={handleOpenRoomProfile} />
-          </div>
-        )
-      })()}
+      {activeOrNextEvent && (
+        <div className="relative z-30 flex justify-center px-4 pb-1">
+          <RoomEventTopBadge event={activeOrNextEvent} onClick={handleOpenRoomProfile} />
+        </div>
+      )}
 
       {/* Floating Status Toast */}
       {toastText && (
@@ -598,11 +650,14 @@ export function GamePartyRoom() {
       )}
 
       {/* Minimal Top-Right Audience Avatars (only shown when unseated viewers are present) */}
-      {audioBlocked && (
+      {(audioBlocked || musicBlocked) && (
         <div className="relative z-30 flex justify-center px-4 pb-1">
           <button
             type="button"
-            onClick={unlockAudio}
+            onClick={() => {
+              unlockAudio()
+              unlockMusic()
+            }}
             className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/90 px-3.5 py-1 text-[11px] font-extrabold text-ink shadow-md transition active:scale-95"
           >
             <Volume2 className="size-3.5" aria-hidden="true" />
@@ -791,7 +846,18 @@ export function GamePartyRoom() {
               </button>
             </div>
 
-            <ul className="mt-4 flex flex-col gap-2.5">
+            {canControlMusic && (
+              <div className="mt-4">
+                <RoomMusicHubCard
+                  music={roomMusic}
+                  onOpenPicker={handleOpenMusicFromHub}
+                  onAdjustVolume={handleAdjustMusicVolume}
+                  onStopMusic={handleStopRoomMusic}
+                />
+              </div>
+            )}
+
+            <ul className="mt-3 flex flex-col gap-2.5">
               {roomMiniGames.map((game) => {
                 const isSelected = game.id === activeGameId
                 return (
@@ -1074,6 +1140,17 @@ export function GamePartyRoom() {
         onSit={handleAdminSitOnSeat}
         onToggleLock={handleToggleSingleSeatLock}
       />
+
+      {canControlMusic && (
+        <ProfileMusicPlayer
+          hideCard
+          music={roomMusic?.track ?? null}
+          onMusicChange={() => {}}
+          open={showMusicPicker}
+          onOpenChange={setShowMusicPicker}
+          onSelectOnly={handleSelectRoomMusic}
+        />
+      )}
 
       <RoomUnmuteRequestModal
         requestedBy={unmuteRequestBy}

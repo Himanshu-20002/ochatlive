@@ -174,7 +174,7 @@ export function MomentShareSheet() {
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 320 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-line bg-surface shadow-lavender sm:rounded-3xl"
+            className="flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-line bg-surface shadow-lavender sm:rounded-3xl"
           >
             <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
               <h2 className="text-sm font-extrabold text-ink">Share Post</h2>

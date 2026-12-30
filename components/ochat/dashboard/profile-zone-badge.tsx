@@ -154,7 +154,7 @@ export function ProfileZoneBadge({ zone, isOwner = true, onChangeZone }: Profile
                   exit={{ y: '100%' }}
                   transition={{ type: 'spring', damping: 30, stiffness: 340 }}
                   onClick={(e) => e.stopPropagation()}
-                  className="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border-t border-x border-line bg-surface shadow-lavender"
+                  className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-x border-line bg-surface shadow-lavender"
                 >
                   {/* Grab Handle */}
                   <div className="flex justify-center pt-2.5 pb-1">
