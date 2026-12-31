@@ -47,7 +47,7 @@ export const EVENT_POPUPS: EventPopupItem[] = [
       "Happy Birthday, Freya Ma'am! Wishing you endless happiness, success, and may you live a thousand joyful years! 🎂✨",
     layout: 'celebration',
     frequency: 'every-visit',
-    enabled: true,
+    enabled: false,
   },
   {
     id: 'new-year-2027',
@@ -58,7 +58,7 @@ export const EVENT_POPUPS: EventPopupItem[] = [
     ctaHref: '/dashboard/rooms',
     layout: 'overlay-countdown',
     frequency: 'every-visit',
-    enabled: false,
+    enabled: true,
     countdownTargetAt: '2027-01-01T00:00:00',
     countdownLabel: 'Countdown to 2027',
     countdownEndedLabel: '🎉 Happy New Year 2027!',
